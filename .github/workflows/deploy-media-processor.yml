@@ -1432,6 +1432,48 @@ jobs:
             exit 1
           fi
           say 'Probe recognised the file, the MP3 plays, and every bad option was refused. Conversion works end to end.'
+
+      - name: Prove it can make a montage
+        if: inputs.action == 'selftest'
+        env:
+          TOKEN: ${{ secrets.PROCESSOR_TOKEN }}
+        run: |
+          set -uo pipefail
+          say() { echo "$*"; echo "$*" >>"$GITHUB_STEP_SUMMARY"; }
+
+          # The image's ffmpeg is older than a developer's, and the suite cannot
+          # run either: this is the only place the montage filters are executed.
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null 2>&1
+            sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1
+          fi
+          # Generated here, so no recording and no music is committed or sent.
+          # A tone with a pause stands for speech; a second tone for the music.
+          ffmpeg -nostdin -hide_banner -loglevel error -y \
+            -f lavfi -i "aevalsrc='0.5*sin(2*PI*300*t)*(lt(t,3)+gt(t,4))':d=7" /tmp/vx-voice.wav
+          ffmpeg -nostdin -hide_banner -loglevel error -y -f lavfi -i 'sine=frequency=880:duration=4' /tmp/vx-music.wav
+          printf '%s\n' 'بيت الاختبار الأول' 'بيت الاختبار الثاني' > /tmp/vx-verses.txt
+          cat /tmp/vx-voice.wav /tmp/vx-music.wav /tmp/vx-verses.txt > /tmp/vx-montage.bin
+          PARTS="voice=$(stat -c%s /tmp/vx-voice.wav)&music=$(stat -c%s /tmp/vx-music.wav)&verses=$(stat -c%s /tmp/vx-verses.txt)"
+
+          say '## Montage self-test'
+          say '```'
+          FAILED=0
+          for OUTPUT in mp3 mp4; do
+            HTTP=$(curl -s --max-time 118 -o "/tmp/vx-montage.$OUTPUT" -w '%{http_code}' \
+              -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream' \
+              --data-binary @/tmp/vx-montage.bin \
+              "https://visionex.app/internal/media/montage?output=$OUTPUT&style=calm&shape=square&$PARTS")
+            DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "/tmp/vx-montage.$OUTPUT" 2>/dev/null || echo 0)
+            STREAMS=$(ffprobe -v error -show_entries stream=codec_name -of csv=p=0 "/tmp/vx-montage.$OUTPUT" 2>/dev/null | paste -sd ' ' -)
+            say "$OUTPUT: HTTP $HTTP, streams $STREAMS duration ${DUR}s"
+            [ "$HTTP" = "200" ] || { echo "::error::Montage ($OUTPUT) answered $HTTP: $(head -c 200 "/tmp/vx-montage.$OUTPUT")"; FAILED=1; }
+            # Five seconds of intro, about seven of voice, six of outro.
+            awk -v d="$DUR" 'BEGIN { exit !(d > 15 && d < 21) }' || { echo "::error::Montage ($OUTPUT) lasted ${DUR}s."; FAILED=1; }
+          done
+          say '```'
+          exit $FAILED
+
       - name: Forget the key
         if: always()
         run: rm -f ~/.ssh/id_deploy ~/.ssh/config

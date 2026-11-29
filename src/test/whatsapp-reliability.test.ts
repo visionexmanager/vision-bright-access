@@ -491,7 +491,7 @@ describe("a delivery that fails still answers", () => {
     // claim, the rate limiter, the transcription or the answer.
     const stages = [...webhook.matchAll(/stage = "([a-z_]+)"/g)].map((m) => m[1]);
     expect(new Set(stages)).toEqual(
-      new Set(["start", "received", "claimed", "subscription_gate", "rate_limit", "onboarding", "media", "transcribe", "route"]),
+      new Set(["start", "received", "claimed", "subscription_gate", "rate_limit", "onboarding", "montage", "media", "transcribe", "route"]),
     );
     // Assigned before the work each one names, never after it.
     expect(webhook.indexOf('stage = "claimed"')).toBeLessThan(webhook.indexOf('stage = "subscription_gate"'));

@@ -20,6 +20,11 @@
  * answered "requires server processing. Available in Phase 12" since the day it
  * shipped. Phase 12 was never built. This is the server processing.
  *
+ * It is also the door to the montage studio (`?kind=montage`): the same gate,
+ * the same daily allowance and the same box, so it is this function rather
+ * than another one. That upload is raw bytes, not JSON — several files in
+ * base64 would not fit this runtime's memory comfortably.
+ *
  * ── What it deliberately does not do ────────────────────────────────────────
  *
  * No queue, no job row, no storage. This is a request the browser is waiting
@@ -39,7 +44,10 @@ import {
   convertMediaLocally,
   fetchDocJob,
   MAX_CONVERT_UPLOAD_BYTES,
+  MONTAGE_BODY_LIMIT,
+  montageLocally,
   processorConfig,
+  readMontageUpload,
 } from "../_shared/whatsappProcessor.ts";
 
 const json = (data: unknown, status: number, cors: Record<string, string>) =>
@@ -138,11 +146,15 @@ Deno.serve(async (req: Request) => {
   // ceiling below is checked against the decoded length rather than the
   // encoded one. Read before the allowance is counted, because asking about a
   // job is not a conversion.
-  let body: Record<string, unknown>;
-  try {
-    body = await req.json() as Record<string, unknown>;
-  } catch {
-    return json({ error: "Invalid JSON body" }, 400, cors);
+  const url = new URL(req.url);
+  const isMontage = url.searchParams.get("kind") === "montage";
+  let body: Record<string, unknown> = {};
+  if (!isMontage) {
+    try {
+      body = await req.json() as Record<string, unknown>;
+    } catch {
+      return json({ error: "Invalid JSON body" }, 400, cors);
+    }
   }
 
   // ── Collecting a long document ────────────────────────────────────────────
@@ -198,6 +210,34 @@ Deno.serve(async (req: Request) => {
   }
 
   if (!processorConfig()) return json({ error: "Conversion is unavailable" }, 503, cors);
+
+  // ── A montage ─────────────────────────────────────────────────────────────
+
+  if (isMontage) {
+    const declared = Number(req.headers.get("content-length") ?? "0");
+    if (declared > MONTAGE_BODY_LIMIT) return json({ error: "conversion_failed", code: "too_large" }, 413, cors);
+    const upload = readMontageUpload(url.searchParams, new Uint8Array(await req.arrayBuffer()));
+    if (!upload) return json({ error: "conversion_failed", code: "bad_request" }, 400, cors);
+
+    const made = await montageLocally(upload);
+    if (!made.ok || !made.bytes || !made.mime) {
+      const code = made.code ?? "render_failed";
+      const status = code === "busy" ? 503 : code === "timeout" ? 504 : code === "too_large" ? 413 : 422;
+      // A label only. Never a file, a line of the poem or the user.
+      console.error(`[file-convert] montage refused: ${code}`);
+      return json({ error: "conversion_failed", code }, status, cors);
+    }
+    return new Response(made.bytes as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        ...cors,
+        "Content-Type": made.mime,
+        "Content-Length": String(made.bytes.byteLength),
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
 
   // ── The request ───────────────────────────────────────────────────────────
 

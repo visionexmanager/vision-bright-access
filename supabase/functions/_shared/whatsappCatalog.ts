@@ -80,6 +80,7 @@ export type HandlerId =
   | "info"            // answers with what this is and where the rest of it lives
   | "services"        // the Service Center: browse the hubs, or say what you need
   | "games"           // the Arcade: browse the categories, or name a game
+  | "montage"         // the montage studio: a recitation and music, step by step
   | "coming_soon";    // declared, announced, not built yet
 
 export interface CatalogNode {
@@ -943,6 +944,25 @@ const BASE_CATALOG: readonly CatalogNode[] = [
     description: { ar: "محطات من كل العالم", en: "Stations from around the world" },
     aliases: { ar: ["راديو", "إذاعة", "أغاني", "اغاني"], en: ["radio", "music", "songs"] },
     phrase: { ar: "موسيقى", en: "music" },
+    accepts: ["text"],
+  },
+  {
+    // A recitation laid over music, returned as audio or as a video. Under
+    // Listen because the file menu is full: Meta allows ten rows, and its eight
+    // children plus Back and Main menu are all ten. The steps themselves are in
+    // `whatsappMontage.ts`; the render is ffmpeg on our own server.
+    id: "listen.montage",
+    parent: "listen",
+    order: 6,
+    kind: "action",
+    enabled: true,
+    title: { ar: "استوديو المونتاج", en: "Montage studio" },
+    description: { ar: "إلقاؤك فوق موسيقى: صوت أو فيديو", en: "Your recitation over music: audio or video" },
+    aliases: {
+      ar: ["مونتاج", "المونتاج", "اعمل مونتاج", "مونتاج صوتي"],
+      en: ["montage", "make a montage", "montage studio"],
+    },
+    handler: "montage",
     accepts: ["text"],
   },
   {

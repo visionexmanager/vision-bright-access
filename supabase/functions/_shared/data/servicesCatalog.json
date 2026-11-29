@@ -585,6 +585,19 @@
     "text": "File Studio. استوديو الملفات. creative-studio. tool. Convert, compress and repair files without installing anything.. حوّل واضغط وأصلح الملفات دون تثبيت أي برنامج.. convert. compress. pdf. image. audio. files. تحويل. ضغط. بي دي إف. صورة. صوت. ملفات. create-something. grow-my-work"
   },
   {
+    "id": "montage-studio",
+    "title_en": "Montage Studio",
+    "title_ar": "استوديو المونتاج",
+    "tagline_en": "Lay your recitation over music and get it back as audio or video.",
+    "tagline_ar": "ضع إلقاءك فوق الموسيقى واحصل عليه صوتاً أو فيديو.",
+    "hub": "creative-studio",
+    "kind": "tool",
+    "path": "/services/montage-studio",
+    "difficulty": "starter",
+    "vx": 20,
+    "text": "Montage Studio. استوديو المونتاج. creative-studio. tool. Lay your recitation over music and get it back as audio or video.. ضع إلقاءك فوق الموسيقى واحصل عليه صوتاً أو فيديو.. montage. poetry. recitation. music. audio. video. مونتاج. شعر. إلقاء. موسيقى. صوت. فيديو. create-something"
+  },
+  {
     "id": "live-tv",
     "title_en": "VisionTV",
     "title_ar": "فيجن تي في",

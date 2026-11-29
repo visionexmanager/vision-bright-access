@@ -482,7 +482,21 @@ import {
   MAX_ATTEMPTS,
   queuedNotice,
 } from "../_shared/whatsappMediaJobs.ts";
-import { runMediaJob, runTranslateJob } from "../_shared/whatsappMediaWorker.ts";
+import { runMediaJob, runMontageJob, runTranslateJob } from "../_shared/whatsappMediaWorker.ts";
+import {
+  advanceMontage,
+  isMontageTap,
+  MONTAGE_AUDIO_MIMES,
+  MONTAGE_DAILY_LIMIT,
+  MONTAGE_OPERATION,
+  montageJobOptions,
+  montagePrompt,
+  readMontageDraft,
+  startMontage,
+  type MontageInput,
+  type MontageStep,
+} from "../_shared/whatsappMontage.ts";
+import { montageSay } from "../_shared/whatsappMontageStrings.ts";
 import { buildDocx, DOCX_MIME } from "../_shared/docxDocument.ts";
 import { documentFileName, documentFromAnswer, wantsWordDocument, WORD_DOCUMENT_DIRECTIVE } from "../_shared/whatsappWordDocument.ts";
 import {
@@ -497,7 +511,7 @@ import { translateWithChain } from "../_shared/whatsappQueryTranslate.ts";
 import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
 import { extractPdfText } from "../_shared/whatsappPdfText.ts";
 import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
-import { convertMediaLocally, overpassViaProcessor, processorAvailable } from "../_shared/whatsappProcessor.ts";
+import { convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable } from "../_shared/whatsappProcessor.ts";
 import { installChatAttemptRecording } from "../_shared/chatRecorder.ts";
 
 // Record each chat/vision provider attempt in the registry (Phase 2K-4). Recording only.
@@ -536,6 +550,8 @@ import {
   releaseFloor,
   sessionColumns,
   sessionTimeoutMs,
+  withPending,
+  type Json,
 } from "../_shared/whatsappSession.ts";
 import {
   asksForMenu,
@@ -2103,6 +2119,76 @@ Deno.serve(async (req) => {
             }
           };
 
+          if (job.operation === "montage") {
+            const montage = await runMontageJob(
+              {
+                id: job.id,
+                target: job.target,
+                source_media_id: job.source_media_id,
+                options: job.options ?? {},
+                attempts: job.attempts,
+              },
+              {
+                download: async (mediaId, kind) => {
+                  if (!token) return null;
+                  const media = await downloadMedia({
+                    mediaId,
+                    kind,
+                    // A music file is usually shared as a document, under any of these names.
+                    extraMimes: kind === "audio" ? MONTAGE_AUDIO_MIMES : undefined,
+                    token,
+                    trace: correlationId,
+                  });
+                  return media.ok ? media.bytes : null;
+                },
+                render: (input) => montageLocally(input),
+                deliver: async (bytes, mimeType, filename): Promise<DeliveryResult> => {
+                  if (!token || !phoneNumberId) return { outcome: "failed", reason: "whatsapp_transport_error", ms: 0 };
+                  const delivered = await deliverAsset({
+                    phoneNumberId,
+                    token,
+                    to: jobTo,
+                    asset: { bytes, mimeType, fileName: filename, caption: deliveryCaption(mimeType, jobLanguage) },
+                  });
+                  log("asset_delivery", { flow: "montage", ...deliveryLogFields(delivered, "bytes", mimeType) });
+                  return delivered;
+                },
+                finish: async (status, errorCode) => {
+                  await db.rpc("whatsapp_finish_media_job", { _id: job.id, _status: status, _error_code: errorCode });
+                },
+                notify: async (kind) => {
+                  if (!token || !phoneNumberId) return;
+                  await sendWhatsAppText({
+                    phoneNumberId,
+                    token,
+                    to: jobTo,
+                    body: kind === "too_long" ? montageSay("tooLong", jobLanguage)
+                      : kind === "too_large" ? say("assetTooLarge", jobLanguage)
+                      : montageSay("failed", jobLanguage),
+                  });
+                },
+                // Only while the draft is still open: somebody who has moved on
+                // is not handed buttons for a flow they left.
+                offerAdjustments: async () => {
+                  if (!token || !phoneNumberId) return;
+                  const { data: held } = await db
+                    .from("whatsapp_conversations")
+                    .select("pending_operation")
+                    .eq("id", job.conversation_id)
+                    .maybeSingle();
+                  const pending = held?.pending_operation as Parameters<typeof readMontageDraft>[0];
+                  if (readMontageDraft(pending, Date.now())?.stage !== "done") return;
+                  await sendTappable(
+                    { phoneNumberId, token, to: jobTo, trace: correlationId },
+                    montagePrompt("done", jobLanguage),
+                  );
+                },
+              },
+            );
+            log("media_job", { outcome: montage, target: "montage", attempt: job.attempts });
+            return;
+          }
+
           // Two kinds of work, one queue. The claim does not care which, and
           // neither does the lease or the sweep — only the middle differs.
           if (job.operation === "translate") {
@@ -3657,6 +3743,88 @@ Deno.serve(async (req) => {
         continue;
       }
 
+      // ── The montage studio ────────────────────────────────────────────
+      //
+      // Ahead of the attachment branches, because while a montage is being put
+      // together a voice note is the recitation and not a question. Anything
+      // that does not answer the current step falls through untouched. Like a
+      // conversion it sits above `maySpend()`: the render is ffmpeg on our own
+      // server, limited by a daily count instead.
+      const playMontageStep = async (step: MontageStep): Promise<void> => {
+        const hold = (context: Json) =>
+          withPending(releaseFloor(session), {
+            operation: MONTAGE_OPERATION,
+            startedAt: new Date().toISOString(),
+            context,
+          });
+
+        if (step.render) {
+          if (!isOwner(incoming.from, configuredOwner)) {
+            const { count } = await db
+              .from("whatsapp_media_jobs")
+              .select("id", { count: "exact", head: true })
+              .eq("conversation_id", conversationId)
+              .eq("operation", "montage")
+              .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString());
+            if ((count ?? 0) >= MONTAGE_DAILY_LIMIT) {
+              log("media_job", { outcome: "limit", target: "montage" });
+              await replyWith(false, montageSay("limit", answerLanguage).replace("{limit}", String(MONTAGE_DAILY_LIMIT)), "unsupported");
+              return;
+            }
+          }
+          const { error: queueError } = await db.from("whatsapp_media_jobs").insert({
+            conversation_id: conversationId,
+            wa_message_id: incoming.messageId,
+            operation: "montage",
+            target: step.render.output ?? "mp3",
+            options: montageJobOptions(step.render),
+            source_media_id: step.render.voice!.id,
+            language: answerLanguage,
+            spoken_input: false,
+          });
+          if (queueError && queueError.code !== "23505") {
+            console.error("[whatsapp] could not queue a montage:", describeError(queueError));
+            await reply(featureErrorNotice(answerLanguage), "unsupported");
+            return;
+          }
+        }
+
+        // Saved before anything is sent, so the next message meets the new step.
+        session = step.draft ? hold(step.draft as unknown as Json) : releaseFloor(session);
+        await saveSession();
+
+        if (step.render) {
+          await replyWith(false, montageSay("queued", answerLanguage), "reply");
+          log("media_job", { outcome: "queued", target: "montage", kind: step.render.output ?? "mp3" });
+          EdgeRuntime.waitUntil(drainOneMediaJob());
+        } else if (step.message) {
+          await sendTappable(delivery, step.message);
+        } else if (step.note) {
+          await replyWith(false, step.note, "reply");
+        }
+      };
+
+      if (!humanOwnsThis && featureOn("listen.montage")) {
+        const draft = readMontageDraft(session.pending, Date.now());
+        const input: MontageInput | null = incoming.media
+          ? { kind: "media", media: incoming.media }
+          : isMontageTap(incoming.selection)
+          ? { kind: "tap", id: incoming.selection as string }
+          : incoming.selection || incoming.location
+          ? null
+          : { kind: "text", text: questionText };
+        if (!draft && input?.kind === "tap") {
+          await replyWith(false, montageSay("expired", answerLanguage), "unsupported");
+          continue;
+        }
+        const step = draft && input ? advanceMontage(draft, input, answerLanguage) : null;
+        if (step) {
+          stage = "montage";
+          await playMontageStep(step);
+          continue;
+        }
+      }
+
       if (incoming.media) {
         stage = "media";
         if (!token) {
@@ -4624,6 +4792,9 @@ Deno.serve(async (req) => {
             session = releaseFloor(session);
             await saveSession();
             // falls through, still carrying what they asked
+          } else if (node.handler === "montage") {
+            await playMontageStep(startMontage(answerLanguage));
+            continue;
           } else if (node.handler === "coming_soon") {
             await reply(
               node.intro

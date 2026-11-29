@@ -148,7 +148,7 @@ const clip = (text: string, limit: number): string =>
  * words and an ellipsis: «Поговорить с челове…» read aloud is not a choice
  * anybody can make. The shape gives way, never the label.
  */
-function compose(header: string, body: string, rows: Row[], language: Language): InteractiveMessage {
+export function compose(header: string, body: string, rows: Row[], language: Language): InteractiveMessage {
   const fitsOnButtons = rows.every((row) => [...row.title].length <= LIST_LIMITS.buttonTitle);
   if (rows.length <= LIST_LIMITS.buttons && fitsOnButtons) {
     return {
@@ -181,7 +181,7 @@ function compose(header: string, body: string, rows: Row[], language: Language):
 }
 
 /** The same choices as words, for when Meta refuses the message above. */
-function asText(header: string, body: string, rows: Row[], language: Language): string {
+export function asText(header: string, body: string, rows: Row[], language: Language): string {
   const lines = rows.map((row) => `• ${row.title}${row.description ? ` — ${row.description}` : ""}`);
   return [`*${header}*`, body, "", ...lines, "", say("textMenuHint", language)]
     .filter((line, index) => index !== 1 || !!body)

@@ -352,6 +352,7 @@ const EducationalEmpire = lazyWithRetry(() => import("./pages/services/Education
 const EmpathyOasis = lazyWithRetry(() => import("./pages/services/EmpathyOasis"));
 const OCRScan = lazyWithRetry(() => import("./pages/services/OCRScan"));
 const FileStudio = lazyWithRetry(() => import("./pages/services/FileStudio"));
+const MontageStudio = lazyWithRetry(() => import("./pages/services/MontageStudio"));
 const LiveTV          = lazyWithRetry(() => import("./pages/services/LiveTV"));
 const LiveTVWatch     = lazyWithRetry(() => import("./pages/services/LiveTVWatch"));
 const LiveTVSubscribe = lazyWithRetry(() => import("./pages/services/LiveTVSubscribe"));
@@ -1093,6 +1094,7 @@ function AppRoutes() {
                     <Route path="/services/radar-ai" element={<RadarAI />} />
                     <Route path="/services/ocr-scan" element={<OCRScan />} />
                     <Route path="/services/file-studio" element={<FileStudio />} />
+                    <Route path="/services/montage-studio" element={<MontageStudio />} />
                     <Route path="/services/educational-empire" element={<EducationalEmpire />} />
                     <Route path="/services/empathy-oasis" element={<EmpathyOasis />} />
                     <Route path="/services/live-tv"                      element={<LiveTV />} />

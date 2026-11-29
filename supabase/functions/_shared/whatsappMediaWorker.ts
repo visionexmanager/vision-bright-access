@@ -191,6 +191,102 @@ export async function runMediaJob(job: MediaJob, ports: WorkerPorts): Promise<Jo
   return status;
 }
 
+// ── A montage ────────────────────────────────────────────────────────────────
+//
+// The same queue, claim and sweep. What differs is that it gathers up to three
+// files before the service is asked for anything.
+
+export interface MontageJob {
+  id: string;
+  /** "mp3" or "mp4". */
+  target: string;
+  /** The recitation. The music and the picture are named in the options. */
+  source_media_id: string;
+  options?: Record<string, unknown> | null;
+  attempts: number;
+}
+
+export type MontageNotice = "failed" | "too_large" | "too_long";
+
+export interface MontagePorts {
+  download(mediaId: string, kind: "audio" | "video" | "image"): Promise<Uint8Array | null>;
+  render(input: {
+    voice: Uint8Array;
+    music: Uint8Array;
+    picture: Uint8Array | null;
+    verses: string | null;
+    options: Record<string, string>;
+  }): Promise<ConvertResult>;
+  deliver(bytes: Uint8Array, mime: string, filename: string): Promise<DeliveryResult>;
+  finish(status: JobStatus, errorCode: string | null): Promise<void>;
+  notify(kind: MontageNotice): Promise<void>;
+  /** After a delivery: offer the changes that need no file sent again. */
+  offerAdjustments(): Promise<void>;
+}
+
+const word = (value: unknown, fallback: string): string => (typeof value === "string" && value ? value : fallback);
+const sourceKind = (value: unknown): "audio" | "video" => (value === "video" ? "video" : "audio");
+
+/** Run one claimed montage to its end. Never throws, for the reason `runMediaJob` does not. */
+export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promise<JobStatus> {
+  let code: string | null = null;
+  const options = job.options ?? {};
+
+  try {
+    const musicId = word(options.music_id, "");
+    const pictureId = word(options.picture_id, "");
+    if (!musicId) code = "bad_request";
+
+    const voice = code ? null : await ports.download(job.source_media_id, sourceKind(options.voice_kind));
+    const music = code || !voice?.length ? null : await ports.download(musicId, sourceKind(options.music_kind));
+    let picture: Uint8Array | null = null;
+    if (!code && music?.length && pictureId) picture = await ports.download(pictureId, "image");
+    if (!code && (!voice?.length || !music?.length || (pictureId && !picture?.length))) code = "upstream";
+
+    if (!code) {
+      const query: Record<string, string> = {
+        output: job.target,
+        style: word(options.style, "calm"),
+        level: word(options.level, "normal"),
+        shape: word(options.shape, "portrait"),
+      };
+      if (typeof options.intro === "string" && options.intro) query.intro = options.intro;
+      if (options.denoise === true) query.denoise = "1";
+
+      const made = await ports.render({
+        voice: voice as Uint8Array,
+        music: music as Uint8Array,
+        picture,
+        verses: typeof options.verses === "string" ? options.verses : null,
+        options: query,
+      });
+      if (made.ok && made.bytes?.length && made.mime) {
+        const delivered = await ports.deliver(made.bytes, made.mime, `visionex-montage.${job.target}`);
+        if (!delivered.outcome.startsWith("delivered_")) {
+          const reason = "reason" in delivered ? delivered.reason : "whatsapp_transport_error";
+          code = reason === "asset_too_large" ? "too_large"
+            : reason === "whatsapp_transport_error" ? "upstream"
+            : reason;
+        }
+      } else {
+        code = made.code ?? "render_failed";
+      }
+    }
+  } catch {
+    code = "network";
+  }
+
+  const status = nextStatus({ errorCode: code, attempts: job.attempts });
+  await ports.finish(status, code);
+  if (status === "done") await ports.offerAdjustments();
+  if (status === "failed") {
+    await ports.notify(
+      code === "voice_too_long" ? "too_long" : code === "too_large" || code === "output_too_large" ? "too_large" : "failed",
+    );
+  }
+  return status;
+}
+
 // ── Translating a document ───────────────────────────────────────────────────
 //
 // The second thing that cannot happen inside a webhook, and for a sharper
