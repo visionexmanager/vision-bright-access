@@ -25,7 +25,11 @@ export interface MontageSettings {
   intro: "" | "0" | "3" | "5" | "8" | "12";
   /** The videos' own sound; "" is muted under a recitation and full without one. */
   sound: "" | "off" | "low" | "full";
-  transition: "fade" | "cut";
+  transition: "fade" | "white" | "cut";
+  /** "auto" is the mood's own echo with music, and nothing without it. */
+  voicefx: "auto" | "none" | "room" | "hall" | "warm" | "clear" | "radio";
+  fx: "none" | "chime" | "whoosh" | "rain" | "waves";
+  look: "none" | "warm" | "bw" | "vintage" | "cinema" | "vivid";
   motion: boolean;
   denoise: boolean;
 }
@@ -112,6 +116,9 @@ export function montageRequest(files: MontageFiles, settings: MontageSettings): 
     style: settings.style,
     level: settings.level,
     ...(video ? { shape: settings.shape, transition: settings.transition, motion: settings.motion ? "1" : "0" } : {}),
+    ...(video && settings.look !== "none" ? { look: settings.look } : {}),
+    ...(settings.voicefx !== "auto" ? { voicefx: settings.voicefx } : {}),
+    ...(settings.fx !== "none" ? { fx: settings.fx } : {}),
     ...(settings.intro ? { intro: settings.intro } : {}),
     ...(settings.sound ? { sound: settings.sound } : {}),
     ...(settings.denoise ? { denoise: "1" } : {}),

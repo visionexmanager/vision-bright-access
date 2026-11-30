@@ -23,7 +23,7 @@ const field = "w-full rounded-md border border-input bg-background p-3 text-fore
 
 const START: MontageSettings = {
   output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "",
-  transition: "fade", motion: true, denoise: false,
+  transition: "fade", motion: true, denoise: false, voicefx: "auto", fx: "none", look: "none",
 };
 
 type ListName = "voices" | "music" | "clips";
@@ -64,6 +64,24 @@ export default function MontageStudio() {
 
   const set = <K extends keyof MontageSettings>(key: K, value: MontageSettings[K]) =>
     setSettings((current) => ({ ...current, [key]: value }));
+
+  // Only what the chosen files can use is asked about.
+  const hasVoice = lists.voices.length > 0;
+  const hasMusic = lists.music.length > 0;
+  const hasClips = lists.clips.length > 0;
+  const hasVideo = lists.clips.some((entry) => entry.file.type.startsWith("video/"));
+  const hasPhoto = lists.clips.some((entry) => entry.file.type.startsWith("image/"));
+  // Pictures with nothing to hear can only be a video.
+  const silentPictures = hasClips && !hasVoice && !hasMusic && !hasVideo;
+  // Without a picture or a video the result is audio, and a video is never mentioned.
+  const output = !hasClips ? "mp3" : silentPictures ? "mp4" : settings.output;
+  const scenes = output === "mp4" && lists.clips.length > 1;
+  // A choice that stopped applying is neither shown nor sent.
+  const effects = {
+    voicefx: !hasVoice || (!hasMusic && settings.voicefx === "none") ? "auto" : settings.voicefx,
+    fx: !scenes && settings.fx === "whoosh" ? "none" : settings.fx,
+    look: hasClips ? settings.look : "none",
+  } satisfies Partial<MontageSettings>;
 
   // The old file is released when a new one replaces it, and when the page closes.
   useEffect(() => {
@@ -110,16 +128,16 @@ export default function MontageStudio() {
       clips: lists.clips.map((e) => e.file),
       verses, title, credit,
     };
-    const refused = checkMontageFiles(files, settings.output);
+    const refused = checkMontageFiles(files, output);
     if (refused) return setError(m(refused));
 
     setWorking(true);
-    const outcome = await renderMontage(files, settings);
+    const outcome = await renderMontage(files, { ...settings, ...effects, output });
     setWorking(false);
     if (outcome.ok !== true) return setError(m(outcome.error));
     setResult({
       url: URL.createObjectURL(outcome.blob),
-      output: settings.output,
+      output,
       repeated: outcome.repeated,
       moments: outcome.timeline.map((moment) => ({
         ...moment,
@@ -201,6 +219,20 @@ export default function MontageStudio() {
     </div>
   );
 
+  const choose = <K extends "voicefx" | "fx" | "look">(
+    name: K, label: string, options: Array<[MontageSettings[K], string]>,
+  ) => (
+    <div className="space-y-2">
+      <label htmlFor={`montage-${name}`} className="block font-semibold">{label}</label>
+      <select
+        id={`montage-${name}`} className={field} value={effects[name]}
+        onChange={(e) => set(name, e.target.value as MontageSettings[K])}
+      >
+        {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+      </select>
+    </div>
+  );
+
   return (
     <Layout>
       <div className="mx-auto max-w-2xl space-y-6 px-4 py-8">
@@ -220,47 +252,78 @@ export default function MontageStudio() {
           {files("clips", m("clips"), m("clipsHint"), "image/jpeg,image/png,video/mp4,video/quicktime,video/webm")}
           <p role="status" className="sr-only">{change}</p>
 
-          {radios("style", m("style"), [["calm", m("calm")], ["emotional", m("emotional")], ["powerful", m("powerful")]])}
-          {radios("level", m("level"), [["low", m("softer")], ["normal", m("normal")], ["high", m("louder")]])}
-          {radios("sound", m("soundTitle"), [["", m("auto")], ["off", m("soundOff")], ["low", m("soundLow")], ["full", m("soundFull")]])}
+          {hasMusic && radios("style", m("style"), [["calm", m("calm")], ["emotional", m("emotional")], ["powerful", m("powerful")]])}
+          {hasMusic && (hasVoice || hasVideo) &&
+            radios("level", m("level"), [["low", m("softer")], ["normal", m("normal")], ["high", m("louder")]])}
+          {hasVideo &&
+            radios("sound", m("soundTitle"), [["", m("auto")], ["off", m("soundOff")], ["low", m("soundLow")], ["full", m("soundFull")]])}
 
-          <div className="space-y-2">
-            <label htmlFor="montage-intro" className="block font-semibold">{m("leadIn")}</label>
-            <select
-              id="montage-intro" className={field} value={settings.intro}
-              onChange={(e) => set("intro", e.target.value as MontageSettings["intro"])}
-            >
-              <option value="">{m("auto")}</option>
-              {["0", "3", "5", "8", "12"].map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </div>
+          {hasMusic && hasVoice && (
+            <div className="space-y-2">
+              <label htmlFor="montage-intro" className="block font-semibold">{m("leadIn")}</label>
+              <select
+                id="montage-intro" className={field} value={settings.intro}
+                onChange={(e) => set("intro", e.target.value as MontageSettings["intro"])}
+              >
+                <option value="">{m("auto")}</option>
+                {["0", "3", "5", "8", "12"].map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+          )}
 
-          <label className="flex min-h-11 items-center gap-2">
-            <input
-              type="checkbox" className="h-5 w-5" checked={settings.denoise}
-              onChange={(e) => set("denoise", e.target.checked)}
-            />
-            <span>{m("denoise")}</span>
-          </label>
-
-          {radios("output", m("output"), [["mp3", m("audio")], ["mp4", m("video")]])}
-
-          {/* Hidden rather than unmounted, so what was typed survives a change of mind. */}
-          <div className="space-y-6" hidden={settings.output !== "mp4"}>
-            {radios("shape", m("shape"), [["portrait", m("portrait")], ["square", m("square")], ["landscape", m("landscape")]])}
-            {radios("transition", m("transition"), [["fade", m("fade")], ["cut", m("cut")]])}
+          {hasVoice && (
             <label className="flex min-h-11 items-center gap-2">
               <input
-                type="checkbox" className="h-5 w-5" checked={settings.motion}
-                onChange={(e) => set("motion", e.target.checked)}
+                type="checkbox" className="h-5 w-5" checked={settings.denoise}
+                onChange={(e) => set("denoise", e.target.checked)}
               />
-              <span>{m("motion")}</span>
+              <span>{m("denoise")}</span>
             </label>
+          )}
+
+          {(hasVoice || hasMusic || hasClips) && (
+            <fieldset className="space-y-4">
+              <legend className="font-semibold">{m("effects")}</legend>
+              {hasVoice && choose("voicefx", m("fxVoiceMenu"), [
+                ["auto", hasMusic ? m("fxAuto") : m("fxNone")],
+                ...(hasMusic ? [["none", m("fxNone")] as ["none", string]] : []),
+                ["room", m("voiceRoom")], ["hall", m("voiceHall")], ["warm", m("voiceWarm")],
+                ["clear", m("voiceClear")], ["radio", m("voiceRadio")],
+              ])}
+              {choose("fx", m("fxSoundMenu"), [
+                ["none", m("fxNone")], ["chime", m("soundChime")],
+                ...(scenes ? [["whoosh", m("soundWhoosh")] as ["whoosh", string]] : []),
+                ["rain", m("soundRain")], ["waves", m("soundWaves")],
+              ])}
+              {hasClips && output === "mp4" && choose("look", m("fxLookMenu"), [
+                ["none", m("fxNone")], ["warm", m("lookWarm")], ["bw", m("lookBw")], ["vintage", m("lookVintage")],
+                ["cinema", m("lookCinema")], ["vivid", m("lookVivid")],
+              ])}
+            </fieldset>
+          )}
+
+          {hasClips && !silentPictures && radios("output", m("output"), [["mp3", m("audio")], ["mp4", m("video")]])}
+
+          {/* Hidden rather than unmounted, so what was typed survives a change of mind. */}
+          <div className="space-y-6" hidden={output !== "mp4"}>
+            {radios("shape", m("shape"), [["portrait", m("portrait")], ["square", m("square")], ["landscape", m("landscape")]])}
+            {scenes && radios("transition", m("transition"), [["fade", m("fade")], ["white", m("transWhite")], ["cut", m("cut")]])}
+            {hasPhoto && (
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="checkbox" className="h-5 w-5" checked={settings.motion}
+                  onChange={(e) => set("motion", e.target.checked)}
+                />
+                <span>{m("motion")}</span>
+              </label>
+            )}
             {line("montage-title-text", m("heading"), title, setTitle)}
             {line("montage-credit", m("credit"), credit, setCredit)}
             <div className="space-y-2">
               <label htmlFor="montage-verses" className="block font-semibold">{m("verses")}</label>
-              <p id="montage-verses-hint" className="text-sm text-muted-foreground">{m("versesHint")}</p>
+              <p id="montage-verses-hint" className="text-sm text-muted-foreground">
+                {m("versesHint")}{hasVoice ? ` ${m("versesTiming")}` : ""}
+              </p>
               <textarea
                 id="montage-verses" dir="auto" rows={8} maxLength={MAX_VERSES_CHARS} className={field}
                 aria-describedby="montage-verses-hint" value={verses} onChange={(e) => setVerses(e.target.value)}

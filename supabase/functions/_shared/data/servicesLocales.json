@@ -1,0 +1,4502 @@
+{
+ "bn": {
+  "egg-incubator": [
+   "হ্যাচারি পরিচালনা",
+   "২১ দিনের ডিম ফোটানোর চক্র চালান এবং জানুন একটি হ্যাচারির আসল খরচ কত।"
+  ],
+  "dairy-farm": [
+   "দুগ্ধ খামার পরিচালনা",
+   "খাদ্য, দোহন ও পালের স্বাস্থ্য — দুধের আয়ের সঙ্গে ভারসাম্য করে।"
+  ],
+  "poultry-farm": [
+   "পোলট্রি খামার পরিচালনা",
+   "খাদ্য রূপান্তর, পালের স্বাস্থ্য এবং দুইয়ের মাঝের সরু মুনাফা।"
+  ],
+  "cattle-dairy": [
+   "গবাদি ও চারণভূমির ব্যবসা",
+   "চারণ, প্রজনন ও উৎপাদন, পুরো একটি মরসুম ধরে পরিকল্পিত।"
+  ],
+  "sheep-farm": [
+   "ভেড়ার মরসুম ব্যবস্থাপনা",
+   "একটি পূর্ণ মরসুম জুড়ে বাচ্চা তোলা, পশম ছাঁটা ও বিক্রি।"
+  ],
+  "perfume-lab": [
+   "সুগন্ধি প্রণয়ন গবেষণাগার",
+   "নিজস্ব একটি সুবাস তৈরি করুন এবং পণ্যসারি হিসেবে তার খরচ হিসাব করুন।"
+  ],
+  "detergent-lab": [
+   "ডিটারজেন্ট উৎপাদন গবেষণাগার",
+   "এমন পরিষ্কারক তৈরি করুন যা কাজও করে, লাভও দেয়।"
+  ],
+  "skin-care-lab": [
+   "ত্বকচর্চা পণ্য গবেষণাগার",
+   "নিরাপদ ফর্মুলা বানান এবং সেগুলো সত্যিকারের পণ্য-সিদ্ধান্তের মতো যাচাই করুন।"
+  ],
+  "chocolate-factory": [
+   "চকোলেট ফ্যাক্টরি",
+   "উৎপাদন পরিসরে সংগ্রহ, টেম্পারিং ও মান।"
+  ],
+  "global-kitchen": [
+   "রেস্তোরাঁ রান্নাঘরের কমান্ড",
+   "ভরপুর সার্ভিসের মধ্যে মেনু, কর্মী ও খাবারের খরচ।"
+  ],
+  "barber-salon": [
+   "সেলুন ব্যবসা ব্যবস্থাপনা",
+   "বুকিং, চেয়ার, দাম এবং যে আনুগত্য ভাড়া মেটায়।"
+  ],
+  "woodworking": [
+   "উডওয়ার্কিং ওয়ার্কশপ",
+   "উপকরণ, কাজের সারি এবং এমন তারিখ যা রক্ষা করা যায়।"
+  ],
+  "trade-tycoon": [
+   "বাণিজ্য ও নগদ প্রবাহ",
+   "কিনুন, বেচুন এবং মাঝখানের নগদ ঘাটতি পেরিয়ে টিকে থাকুন।"
+  ],
+  "svc-economy": [
+   "VX অর্থনীতি উপদেষ্টা",
+   "এর উপর ব্যবসা গড়ার আগে VX অর্থনীতি বুঝে নিন।"
+  ],
+  "svc-radar-ai": [
+   "বাজার ও ঝুঁকি রাডার",
+   "প্রতিশ্রুতি দেওয়ার আগে তথ্য, প্রবণতা ও কৌশলগত ঝুঁকি খতিয়ে দেখুন।"
+  ],
+  "svc-edu-empire": [
+   "শিক্ষা ব্যবসার নির্মাতা",
+   "এমন একটি প্রোগ্রাম নকশা করুন যা শেষ করতে মানুষ টাকা দেবে।"
+  ],
+  "network-noc": [
+   "নেটওয়ার্ক অপারেশন সেন্টার",
+   "সরাসরি ঘটনা, সত্যিকারের অগ্রাধিকার নির্ণয় আর এমন ঘড়ি যা থামে না।"
+  ],
+  "mobile-repair": [
+   "মোবাইল রিপেয়ার ওয়ার্কশপ",
+   "পর্দা থেকে বোর্ড পর্যন্ত — কিছু খোলার আগে রোগ নির্ণয় করুন।"
+  ],
+  "laptop-repair": [
+   "ল্যাপটপ রিপেয়ার ওয়ার্কশপ",
+   "হার্ডওয়্যার না সফটওয়্যার? যন্ত্রাংশ বদলানোর আগে প্রমাণ করুন।"
+  ],
+  "board-surgeon": [
+   "বোর্ড-স্তরের মাইক্রো সার্জারি",
+   "উপাদান স্তরে মেরামত, যেখানে একটি ভুল পদক্ষেপে বোর্ডই যায়।"
+  ],
+  "vehicle-diagnostics": [
+   "গাড়ির রোগনির্ণয় ও মেরামত",
+   "ভেতরে OBD-II কোড, বাইরে একটি যুক্তিসিদ্ধ মেরামত সিদ্ধান্ত।"
+  ],
+  "solar-energy": [
+   "সোলার এনার্জি প্ল্যান্ট",
+   "অ্যারের মাপ ঠিক করুন, উৎপাদন দেখুন, বিনিয়োগ ফেরত প্রমাণ করুন।"
+  ],
+  "hvac-systems": [
+   "HVAC সিস্টেম",
+   "যেসব ভবন ঝামেলা করে, তাদের জন্য লোড, ডাক্ট ও রক্ষণাবেক্ষণ।"
+  ],
+  "aluminum-glazing": [
+   "অ্যালুমিনিয়াম ও কাচের কাজ",
+   "মাপজোখ ও দরপত্র থেকে পরিপাটি স্থাপন পর্যন্ত।"
+  ],
+  "logistics-supply": [
+   "লজিস্টিক্স ও সাপ্লাই চেইন",
+   "গুদাম, বহর ও সরবরাহকারী, একটিই বাজেটে সেরা করে তোলা।"
+  ],
+  "marine-vessel": [
+   "সামুদ্রিক অপারেশন কেন্দ্র",
+   "আবহাওয়া, বন্দর ও খালের বিলম্বের মধ্য দিয়ে একটি বহর চালান।"
+  ],
+  "svc-delivery": [
+   "এক্সপ্রেস ডেলিভারি হাব",
+   "রুট, রাইডার এবং প্রতিশ্রুত সময় যা রক্ষা পায়।"
+  ],
+  "english-journey": [
+   "ইংলিশ জার্নি",
+   "সুসংগঠিত অনুশীলন, এমন মতামতসহ যা আপনি মাপতে পারেন।"
+  ],
+  "music-training": [
+   "মিউজিক ট্রেনিং স্টুডিও",
+   "পাঠ, অনুশীলন এবং আত্মবিশ্বাসী পরিবেশনার দিকে অগ্রগতি।"
+  ],
+  "svc-sports-coach": [
+   "স্পোর্টস ও ফিটনেস কোচ",
+   "আপনার শরীর আর আপনার সপ্তাহ ঘিরে গড়া একটি কর্মসূচি।"
+  ],
+  "svc-nutrition": [
+   "পুষ্টি ক্লিনিক",
+   "এমন খাদ্য-পরিকল্পনা যা এক সপ্তাহের বেশি ধরে রাখা যায়।"
+  ],
+  "svc-psychology": [
+   "মনোবিজ্ঞান ও মানসিক সুস্থতা",
+   "কোনো কিছু ভেবে দেখার জন্য একটি ব্যক্তিগত পরিসর।"
+  ],
+  "svc-empathy-oasis": [
+   "সহমর্মিতার মরূদ্যান",
+   "দিনটা যখন বড্ড ভারী গেছে, তখন একটি শান্ত জায়গা।"
+  ],
+  "svc-medical": [
+   "ভার্চুয়াল চিকিৎসা ক্লিনিক",
+   "নিজের উপসর্গ এতটা বুঝুন যাতে সঠিক প্রশ্নটি করতে পারেন।"
+  ],
+  "svc-skin-care": [
+   "ত্বকচর্চা ক্লিনিক",
+   "এমন রুটিন যা আপনার ত্বকের সঙ্গে মেলে, কোনো বিজ্ঞাপনের সঙ্গে নয়।"
+  ],
+  "svc-hair-care": [
+   "চুলচর্চা স্টুডিও",
+   "যে চুল সত্যিই আপনার, তার জন্য চিকিৎসা ও রুটিন।"
+  ],
+  "svc-social-guide": [
+   "সামাজিক দক্ষতা উপদেষ্টা",
+   "কথোপকথনটি করার আগে তার মহড়া দিন।"
+  ],
+  "svc-career": [
+   "কর্মজীবন উন্নয়ন কেন্দ্র",
+   "সিভি, সাক্ষাৎকার এবং আপনার কর্মজীবনের পরবর্তী সত্যিকারের ধাপ।"
+  ],
+  "academy": [
+   "Visionex Academy",
+   "পূর্ণাঙ্গ কোর্স, শেখার পথ ও যাচাইযোগ্য সনদ।"
+  ],
+  "ai-media-studio": [
+   "AI মিডিয়া স্টুডিও",
+   "ছবি, কণ্ঠ, ভিডিও ও নথি তৈরি এক জায়গাতেই।"
+  ],
+  "voice-studio": [
+   "ভয়েস স্টুডিও",
+   "আপনার শ্রোতারা যে ভাষায় কথা বলেন, সেই ভাষায় ধারাবিবরণী ও কণ্ঠদান।"
+  ],
+  "svc-studio": [
+   "ক্রিয়েটিভ ডিরেকশন স্টুডিও",
+   "শুধু ফাইল নয়, ভাবনাটি নিয়েই একজন ক্রিয়েটিভ ডিরেক্টরের সঙ্গে কাজ করুন।"
+  ],
+  "svc-music": [
+   "মিউজিক কনজারভেটরি",
+   "তত্ত্ব ও কৌশল, আপনি যে স্তরে আছেন সেখানেই শেখানো হয়।"
+  ],
+  "ocr-scan": [
+   "OCR ও নথি পাঠক",
+   "যেকোনো ছাপা পাতা এমন লেখায় বদলান যা পড়া, খোঁজা ও শোনা যায়।"
+  ],
+  "file-studio": [
+   "ফাইল স্টুডিও",
+   "কিছু ইনস্টল না করেই ফাইল রূপান্তর, সংকোচন ও মেরামত করুন।"
+  ],
+  "montage-studio": [
+   "মন্টাজ স্টুডিও",
+   "রেকর্ডিং, সঙ্গীত, ছবি ও ভিডিও জুড়ে একটি অডিও বা ভিডিও বানান।"
+  ],
+  "live-tv": [
+   "VisionTV",
+   "HD ও 4K-তে সরাসরি চ্যানেল, খেলা ও সংবাদ।"
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "সংগীত, সংবাদ ও কোরআন স্টেশন, সবসময় চালু।"
+  ],
+  "tech-consulting": [
+   "টেকনিক্যাল কনসাল্টিং",
+   "সহায়ক প্রযুক্তি ও প্রবেশগম্য ব্যবস্থাপনায় বিশেষজ্ঞ দিকনির্দেশ।"
+  ],
+  "training": [
+   "ট্রেনিং ও ডিভাইস সেটআপ",
+   "হাতে-কলমে সেশন, যতক্ষণ না যন্ত্রটি সত্যিই আপনার কাজে আসে।"
+  ],
+  "import-purchasing": [
+   "আমদানি ও ক্রয়",
+   "আমরা যাচাই করা বৈশ্বিক সরবরাহকারীদের থেকে সংগ্রহ ও আমদানি করি।"
+  ],
+  "digital-marketing": [
+   "ডিজিটাল মার্কেটিং",
+   "এমন অন্তর্ভুক্তিমূলক প্রচারে আপনার দর্শকের কাছে পৌঁছান যা ফল দেয়।"
+  ],
+  "web-design": [
+   "ওয়েবসাইট ডিজাইন",
+   "আজকের মান মেনে তৈরি প্রবেশগম্য, দ্রুতগতির ওয়েবসাইট।"
+  ],
+  "svc-legal": [
+   "আইনি পরামর্শ",
+   "চুক্তি, অধিকার ও ব্যবসায়িক আইন সহজ ভাষায়।"
+  ],
+  "travel-flights": [
+   "ফ্লাইটের অনুরোধ",
+   "কোথায় আর কবে যাবেন জানান। আমাদের ভ্রমণ ডেস্ক রুট ও ভাড়া জানিয়ে দেবে।"
+  ],
+  "travel-stays": [
+   "হোটেলের অনুরোধ",
+   "শহর, তারিখ ও কারা থাকবেন — আমরা পুরো দাম জানিয়ে দেব।"
+  ],
+  "assistive-sourcing": [
+   "সহায়ক পণ্য সংগ্রহ",
+   "সহায়ক পণ্যের বিশ্বস্ত বিক্রেতা খুঁজুন, তারপর আমাদের দিয়ে অর্ডার করান বা আমাদের দলের সঙ্গে কথা বলুন।"
+  ],
+  "global-shopping": [
+   "আন্তর্জাতিক দোকান থেকে অর্ডার",
+   "Amazon, AliExpress, eBay ও আরও অনেক — নিজে অর্ডার করুন, অথবা নতুন বা পুরোনো জিনিস আমাদের দলকে দিয়ে অর্ডার করান।"
+  ],
+  "travel-rides": [
+   "গাড়ির যাত্রার অনুরোধ",
+   "এখন বা পরে একটি গাড়ি, হুইলচেয়ার-উপযোগী গাড়িসহ।"
+  ],
+  "travel-cars": [
+   "গাড়ি ভাড়ার অনুরোধ",
+   "তারিখ, জায়গা ও চালক — আমরা পুরো দাম জানাব, দরকার হলে হাতে চালানোর নিয়ন্ত্রণসহ।"
+  ],
+  "svc-travel-agency": [
+   "ভ্রমণ পরিকল্পনা",
+   "এমন সূচি, বাজেট ও বুকিং যা একসঙ্গে খাপ খায়।"
+  ],
+  "svc-shared-trip": [
+   "দলীয় ভ্রমণ পরিকল্পক",
+   "গ্রুপ চ্যাটের হট্টগোল ছাড়াই একটি দলীয় ভ্রমণ সমন্বয় করুন।"
+  ]
+ },
+ "de": {
+  "egg-incubator": [
+   "Brütereibetrieb",
+   "Führe einen 21-tägigen Brutzyklus und lerne, was eine Brüterei wirklich kostet."
+  ],
+  "dairy-farm": [
+   "Milchviehbetrieb",
+   "Fütterung, Melken und Herdengesundheit — abgewogen gegen den Milchpreis."
+  ],
+  "poultry-farm": [
+   "Geflügelbetrieb",
+   "Futterverwertung, Bestandsgesundheit und die schmale Marge dazwischen."
+  ],
+  "cattle-dairy": [
+   "Rinderhaltung und Weide",
+   "Weide, Zucht und Leistung über eine ganze Saison geplant."
+  ],
+  "sheep-farm": [
+   "Schafhaltung über die Saison",
+   "Ablammen, Schur und Verkäufe über eine volle Saison."
+  ],
+  "perfume-lab": [
+   "Parfümlabor",
+   "Komponiere einen eigenen Duft und kalkuliere ihn als Produktlinie."
+  ],
+  "detergent-lab": [
+   "Waschmittellabor",
+   "Formuliere Reinigungsmittel, die wirken und trotzdem Geld verdienen."
+  ],
+  "skin-care-lab": [
+   "Hautpflegelabor",
+   "Entwickle sichere Rezepturen und prüfe sie wie eine echte Produktentscheidung."
+  ],
+  "chocolate-factory": [
+   "Schokoladenfabrik",
+   "Einkauf, Temperieren und Qualität im Produktionsmaßstab."
+  ],
+  "global-kitchen": [
+   "Küchenleitung",
+   "Karte, Team und Wareneinsatz im vollen Service."
+  ],
+  "barber-salon": [
+   "Salonbetrieb",
+   "Termine, Stühle, Preise und die Treue, die die Miete zahlt."
+  ],
+  "woodworking": [
+   "Holzbearbeitungs-Workshop",
+   "Material, Auftragsliste und Liefertermine, die halten."
+  ],
+  "trade-tycoon": [
+   "Handel und Liquidität",
+   "Kaufen, verkaufen und die Liquiditätslücke dazwischen überstehen."
+  ],
+  "svc-economy": [
+   "Berater der VX-Wirtschaft",
+   "Verstehe die VX-Wirtschaft, bevor du ein Geschäft darauf baust."
+  ],
+  "svc-radar-ai": [
+   "Markt- und Risikoradar",
+   "Prüfe Daten, Trends und strategisches Risiko, bevor du dich festlegst."
+  ],
+  "svc-edu-empire": [
+   "Aufbau eines Bildungsangebots",
+   "Entwirf ein Programm, für dessen Abschluss Menschen zahlen."
+  ],
+  "network-noc": [
+   "Netzbetriebszentrale",
+   "Störungen in Echtzeit, echte Triage und eine Uhr, die nicht anhält."
+  ],
+  "mobile-repair": [
+   "Mobile Reparaturwerkstatt",
+   "Vom Display bis zur Platine — diagnostiziere, bevor du etwas öffnest."
+  ],
+  "laptop-repair": [
+   "Laptop-Reparaturwerkstatt",
+   "Hardware oder Software? Beweise es, bevor du ein Teil tauschst."
+  ],
+  "board-surgeon": [
+   "Mikrochirurgie auf Platinenebene",
+   "Reparatur am Bauteil, wo ein Fehlgriff die Platine kostet."
+  ],
+  "vehicle-diagnostics": [
+   "Fahrzeugdiagnose und Reparatur",
+   "OBD-II-Codes hinein, eine belastbare Reparaturentscheidung heraus."
+  ],
+  "solar-energy": [
+   "Solarenergieanlage",
+   "Dimensioniere das Feld, verfolge den Ertrag, belege die Amortisation."
+  ],
+  "hvac-systems": [
+   "HVAC-Systeme",
+   "Lasten, Kanäle und Wartung für Gebäude, die sich schlecht benehmen."
+  ],
+  "aluminum-glazing": [
+   "Aluminium- und Glasbau",
+   "Vom Aufmaß und Angebot bis zur sauberen Montage."
+  ],
+  "logistics-supply": [
+   "Logistik & Lieferkette",
+   "Lager, Fuhrpark und Lieferanten auf ein Budget hin optimiert."
+  ],
+  "marine-vessel": [
+   "Maritime Leitstelle",
+   "Verfolge eine Flotte durch Wetter, Häfen und Kanalverzögerungen."
+  ],
+  "svc-delivery": [
+   "Express-Lieferzentrale",
+   "Touren, Fahrer und zugesagte Zeiten, die halten."
+  ],
+  "english-journey": [
+   "Englisch-Lernweg",
+   "Strukturiertes Üben mit einer Rückmeldung, die du messen kannst."
+  ],
+  "music-training": [
+   "Musik-Trainingsstudio",
+   "Unterricht, Übung und Fortschritt hin zu einem sicheren Auftritt."
+  ],
+  "svc-sports-coach": [
+   "Coach für Sport & Fitness",
+   "Ein Programm rund um deinen Körper und deine Woche."
+  ],
+  "svc-nutrition": [
+   "Ernährungsberatung",
+   "Ein Essensplan, den du länger als eine Woche durchhältst."
+  ],
+  "svc-psychology": [
+   "Psychologie und seelisches Wohl",
+   "Ein geschützter Raum, um etwas zu Ende zu denken."
+  ],
+  "svc-empathy-oasis": [
+   "Oase der Empathie",
+   "Ein ruhiger Ort, wenn der Tag zu viel war."
+  ],
+  "svc-medical": [
+   "Virtuelle Arztpraxis",
+   "Verstehe deine Beschwerden gut genug, um die richtigen Fragen zu stellen."
+  ],
+  "svc-skin-care": [
+   "Hautpflege-Sprechstunde",
+   "Eine Routine, die zu deiner Haut passt, nicht zu einer Werbung."
+  ],
+  "svc-hair-care": [
+   "Haarpflege-Studio",
+   "Behandlungen und Routinen für das Haar, das du wirklich hast."
+  ],
+  "svc-social-guide": [
+   "Berater für soziale Sicherheit",
+   "Probe das Gespräch, bevor du es führst."
+  ],
+  "svc-career": [
+   "Zentrum für Karriereentwicklung",
+   "Lebenslauf, Vorstellungsgespräch und der nächste echte Schritt."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Vollständige Kurse, Lernpfade und überprüfbare Zertifikate."
+  ],
+  "ai-media-studio": [
+   "KI-Medienstudio",
+   "Bild, Stimme, Video und Dokumente an einem Ort produziert."
+  ],
+  "voice-studio": [
+   "Stimmstudio",
+   "Sprecheraufnahmen in der Sprache, die dein Publikum spricht."
+  ],
+  "svc-studio": [
+   "Studio für kreative Leitung",
+   "Arbeite mit einer Kreativleitung an der Idee, nicht nur an der Datei."
+  ],
+  "svc-music": [
+   "Klavier",
+   "Theorie und Technik, unterrichtet auf deinem Stand."
+  ],
+  "ocr-scan": [
+   "OCR und Dokumentenleser",
+   "Mach aus jeder gedruckten Seite Text zum Lesen, Suchen und Hören."
+  ],
+  "file-studio": [
+   "Datei-Studio",
+   "Konvertiere, verkleinere und repariere Dateien, ohne etwas zu installieren."
+  ],
+  "montage-studio": [
+   "Montagestudio",
+   "Füge Aufnahmen, Musik, Fotos und Videos zu einer Audio- oder Videodatei zusammen."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Livesender, Sport und Nachrichten in HD und 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Musik, Nachrichten und Koransender, rund um die Uhr."
+  ],
+  "tech-consulting": [
+   "Technische Beratung",
+   "Fachkundige Begleitung zu Hilfsmitteln und barrierefreien Arbeitsplätzen."
+  ],
+  "training": [
+   "Training & Geräteeinrichtung",
+   "Praxissitzungen, bis das Werkzeug für dich wirklich funktioniert."
+  ],
+  "import-purchasing": [
+   "Import & Einkauf",
+   "Wir beschaffen und importieren bei geprüften Lieferanten weltweit."
+  ],
+  "digital-marketing": [
+   "Digitales Marketing",
+   "Erreiche dein Publikum mit inklusiven Kampagnen, die wirken."
+  ],
+  "web-design": [
+   "Webdesign",
+   "Barrierefreie, schnelle Websites nach heutigen Standards."
+  ],
+  "svc-legal": [
+   "Rechtsberatung",
+   "Verträge, Rechte und Wirtschaftsrecht verständlich erklärt."
+  ],
+  "travel-flights": [
+   "Flug anfragen",
+   "Sag uns wohin und wann. Unser Reiseteam meldet sich mit Verbindungen und Preisen."
+  ],
+  "travel-stays": [
+   "Hotel anfragen",
+   "Stadt, Daten und wer übernachtet — wir melden uns mit dem Gesamtpreis."
+  ],
+  "assistive-sourcing": [
+   "Beschaffung von Hilfsmitteln",
+   "Finde vertrauenswürdige Anbieter von Hilfsmitteln und lass uns eines bestellen, oder sprich mit unserem Team."
+  ],
+  "global-shopping": [
+   "Aus internationalen Shops bestellen",
+   "Amazon, AliExpress, eBay und mehr — bestell selbst oder lass unser Team für dich bestellen, neu oder gebraucht."
+  ],
+  "travel-rides": [
+   "Fahrt anfragen",
+   "Ein Auto jetzt oder später, auch rollstuhlgerechte Fahrzeuge."
+  ],
+  "travel-cars": [
+   "Mietwagen anfragen",
+   "Daten, Ort und Fahrer — wir melden uns mit dem Gesamtpreis, auf Wunsch mit Handbediengeräten."
+  ],
+  "svc-travel-agency": [
+   "Reiseplanung",
+   "Routen, Budgets und Buchungen, die zueinander passen."
+  ],
+  "svc-shared-trip": [
+   "Planer für Gruppenreisen",
+   "Organisiere eine Gruppenreise ohne das Chaos im Gruppenchat."
+  ]
+ },
+ "es": {
+  "egg-incubator": [
+   "Operación de incubadora",
+   "Lleva un ciclo de incubación de 21 días y aprende cuánto cuesta de verdad."
+  ],
+  "dairy-farm": [
+   "Explotación lechera",
+   "Alimentación, ordeño y salud del rebaño, frente a lo que paga la leche."
+  ],
+  "poultry-farm": [
+   "Explotación avícola",
+   "Conversión de pienso, salud del lote y el margen estrecho entre ambos."
+  ],
+  "cattle-dairy": [
+   "Ganadería y pastos",
+   "Pasto, reproducción y producción planificados a lo largo de una temporada."
+  ],
+  "sheep-farm": [
+   "Manejo de temporada ovina",
+   "Parición, esquila y ventas a lo largo de una temporada completa."
+  ],
+  "perfume-lab": [
+   "Laboratorio de perfumería",
+   "Compón una fragancia propia y calcula su costo como línea de producto."
+  ],
+  "detergent-lab": [
+   "Laboratorio de detergentes",
+   "Formula productos de limpieza que funcionen y aun así den ganancia."
+  ],
+  "skin-care-lab": [
+   "Laboratorio de cosmética",
+   "Crea fórmulas seguras y pruébalas como una decisión de producto real."
+  ],
+  "chocolate-factory": [
+   "Fábrica de chocolate",
+   "Abastecimiento, templado y calidad a escala de producción."
+  ],
+  "global-kitchen": [
+   "Mando de cocina",
+   "Carta, equipo y costo de alimentos durante un servicio completo."
+  ],
+  "barber-salon": [
+   "Gestión de salón",
+   "Reservas, sillones, precios y la fidelidad que paga el alquiler."
+  ],
+  "woodworking": [
+   "Taller de carpintería",
+   "Materiales, cola de trabajos y fechas de entrega que se cumplen."
+  ],
+  "trade-tycoon": [
+   "Comercio y flujo de caja",
+   "Compra, vende y sobrevive al hueco de caja que queda en medio."
+  ],
+  "svc-economy": [
+   "Asesor de la economía VX",
+   "Entiende la economía VX antes de construir un negocio sobre ella."
+  ],
+  "svc-radar-ai": [
+   "Radar de mercado y riesgo",
+   "Analiza datos, tendencias y riesgo estratégico antes de comprometerte."
+  ],
+  "svc-edu-empire": [
+   "Creador de negocio educativo",
+   "Diseña un programa que la gente pague por terminar."
+  ],
+  "network-noc": [
+   "Centro de operaciones de red",
+   "Incidentes en vivo, triaje real y un reloj que no se detiene."
+  ],
+  "mobile-repair": [
+   "Taller móvil de reparación",
+   "De la pantalla a la placa: diagnostica antes de abrir nada."
+  ],
+  "laptop-repair": [
+   "Taller de reparación de portátiles",
+   "¿Hardware o software? Demuéstralo antes de cambiar una pieza."
+  ],
+  "board-surgeon": [
+   "Microcirugía de placas",
+   "Reparación a nivel de componente, donde un mal paso cuesta la placa."
+  ],
+  "vehicle-diagnostics": [
+   "Diagnóstico y reparación de vehículos",
+   "Entran códigos OBD-II, sale una decisión de reparación defendible."
+  ],
+  "solar-energy": [
+   "Central de energía solar",
+   "Dimensiona el campo, sigue la producción, demuestra el retorno."
+  ],
+  "hvac-systems": [
+   "Sistemas de HVAC",
+   "Cargas, conductos y mantenimiento para edificios que se portan mal."
+  ],
+  "aluminum-glazing": [
+   "Aluminio y acristalamiento",
+   "Del despiece y el presupuesto hasta una instalación impecable."
+  ],
+  "logistics-supply": [
+   "Logística y cadena de suministro",
+   "Almacén, flota y proveedores optimizados con un solo presupuesto."
+  ],
+  "marine-vessel": [
+   "Centro de operaciones marítimas",
+   "Sigue una flota entre el clima, los puertos y los retrasos del canal."
+  ],
+  "svc-delivery": [
+   "Centro de entrega exprés",
+   "Rutas, repartidores y tiempos prometidos que se sostienen."
+  ],
+  "english-journey": [
+   "Viaje en inglés",
+   "Práctica estructurada con comentarios que puedes medir."
+  ],
+  "music-training": [
+   "Estudio de formación musical",
+   "Clases, práctica y avance hacia una interpretación segura."
+  ],
+  "svc-sports-coach": [
+   "Entrenador de deportes y fitness",
+   "Un programa hecho a la medida de tu cuerpo y de tu semana."
+  ],
+  "svc-nutrition": [
+   "Clínica de nutrición",
+   "Un plan de comidas que puedas sostener más de una semana."
+  ],
+  "svc-psychology": [
+   "Psicología y bienestar mental",
+   "Un espacio privado para pensar algo con calma."
+  ],
+  "svc-empathy-oasis": [
+   "Oasis de empatía",
+   "Un lugar tranquilo cuando el día ha sido demasiado."
+  ],
+  "svc-medical": [
+   "Consulta médica virtual",
+   "Entiende tus síntomas lo bastante para hacer las preguntas correctas."
+  ],
+  "svc-skin-care": [
+   "Clínica de la piel",
+   "Una rutina pensada para tu piel, no para un anuncio."
+  ],
+  "svc-hair-care": [
+   "Estudio de cuidado capilar",
+   "Tratamientos y rutinas para el pelo que de verdad tienes."
+  ],
+  "svc-social-guide": [
+   "Asesor de habilidades sociales",
+   "Ensaya la conversación antes de tenerla."
+  ],
+  "svc-career": [
+   "Centro de desarrollo profesional",
+   "CV, entrevista y el siguiente paso real en tu carrera."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Cursos completos, rutas de aprendizaje y certificados verificables."
+  ],
+  "ai-media-studio": [
+   "Estudio de medios con IA",
+   "Imagen, voz, video y documentos producidos en un mismo lugar."
+  ],
+  "voice-studio": [
+   "Estudio de voz",
+   "Narración y locución en el idioma que habla tu público."
+  ],
+  "svc-studio": [
+   "Estudio de dirección creativa",
+   "Trabaja con un director creativo sobre la idea, no solo sobre el archivo."
+  ],
+  "svc-music": [
+   "Piano",
+   "Teoría y técnica enseñadas al nivel en el que estás."
+  ],
+  "ocr-scan": [
+   "OCR y lector de documentos",
+   "Convierte cualquier página impresa en texto que puedas leer, buscar y oír."
+  ],
+  "file-studio": [
+   "Estudio de archivos",
+   "Convierte, comprime y repara archivos sin instalar nada."
+  ],
+  "montage-studio": [
+   "Estudio de montaje",
+   "Une grabaciones, música, fotos y vídeos en un solo audio o vídeo."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Canales en vivo, deportes y noticias en HD y 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Música, noticias y emisoras de Corán, siempre al aire."
+  ],
+  "tech-consulting": [
+   "Consultoría técnica",
+   "Orientación experta en tecnología de apoyo y equipos accesibles."
+  ],
+  "training": [
+   "Capacitación y configuración de dispositivos",
+   "Sesiones prácticas hasta que la herramienta te funcione de verdad."
+  ],
+  "import-purchasing": [
+   "Importación y compras",
+   "Buscamos e importamos de proveedores globales verificados."
+  ],
+  "digital-marketing": [
+   "Marketing digital",
+   "Llega a tu público con campañas inclusivas que convierten."
+  ],
+  "web-design": [
+   "Diseño web",
+   "Sitios accesibles y rápidos, hechos con estándares actuales."
+  ],
+  "svc-legal": [
+   "Asesoría legal",
+   "Contratos, derechos y derecho mercantil explicados con claridad."
+  ],
+  "travel-flights": [
+   "Solicitud de vuelo",
+   "Dinos adónde y cuándo. Nuestro equipo de viajes te responde con rutas y tarifas."
+  ],
+  "travel-stays": [
+   "Solicitud de hotel",
+   "Ciudad, fechas y quién se aloja: te respondemos con el precio completo."
+  ],
+  "assistive-sourcing": [
+   "Compra de productos de apoyo",
+   "Encuentra vendedores de confianza de productos de apoyo; luego pídenos que compremos uno o habla con nuestro equipo."
+  ],
+  "global-shopping": [
+   "Pedidos en tiendas internacionales",
+   "Amazon, AliExpress, eBay y más: compra tú o deja que nuestro equipo lo pida por ti, nuevo o usado."
+  ],
+  "travel-rides": [
+   "Solicitud de traslado",
+   "Un coche ahora o más tarde, incluidos vehículos accesibles en silla de ruedas."
+  ],
+  "travel-cars": [
+   "Solicitud de alquiler de coche",
+   "Fechas, lugar y conductor: te respondemos con el precio completo, con mandos manuales si los necesitas."
+  ],
+  "svc-travel-agency": [
+   "Planificación de viajes",
+   "Itinerarios, presupuestos y reservas que encajan entre sí."
+  ],
+  "svc-shared-trip": [
+   "Planificador de viaje en grupo",
+   "Coordina un viaje en grupo sin el caos del chat del grupo."
+  ]
+ },
+ "fa": {
+  "egg-incubator": [
+   "اداره جوجه‌کشی",
+   "یک دوره ۲۱ روزه جوجه‌کشی را اداره کن و بفهم یک مرکز جوجه‌کشی واقعاً چقدر خرج دارد."
+  ],
+  "dairy-farm": [
+   "اداره دامداری شیری",
+   "خوراک، شیردوشی و سلامت گله — در برابر درآمد شیر سنجیده می‌شود."
+  ],
+  "poultry-farm": [
+   "اداره مرغداری",
+   "ضریب تبدیل خوراک، سلامت گله و حاشیه باریک میان این دو."
+  ],
+  "cattle-dairy": [
+   "دامداری و مرتع",
+   "مرتع، اصلاح نژاد و تولید، برنامه‌ریزی‌شده برای یک فصل کامل."
+  ],
+  "sheep-farm": [
+   "مدیریت فصل گوسفندداری",
+   "زایش، پشم‌چینی و فروش در طول یک فصل کامل."
+  ],
+  "perfume-lab": [
+   "آزمایشگاه ساخت عطر",
+   "رایحه‌ای از آنِ خود بساز و آن را مثل یک خط محصول قیمت‌گذاری کن."
+  ],
+  "detergent-lab": [
+   "آزمایشگاه تولید شوینده",
+   "شوینده‌هایی فرمول کن که کار کنند و باز هم سود بدهند."
+  ],
+  "skin-care-lab": [
+   "آزمایشگاه محصولات پوست",
+   "فرمول‌های ایمن بساز و آن‌ها را مثل یک تصمیم واقعی محصول بیازما."
+  ],
+  "chocolate-factory": [
+   "کارخانه شکلات",
+   "تأمین، تمپر کردن و کیفیت در مقیاس تولید."
+  ],
+  "global-kitchen": [
+   "فرماندهی آشپزخانه رستوران",
+   "منو، کارکنان و بهای غذا در اوج یک سرویس شلوغ."
+  ],
+  "barber-salon": [
+   "مدیریت کسب‌وکار سالن",
+   "نوبت‌ها، صندلی‌ها، قیمت‌ها و وفاداری‌ای که اجاره را می‌دهد."
+  ],
+  "woodworking": [
+   "کارگاه نجاری",
+   "مواد، صف سفارش‌ها و تاریخ تحویلی که سر جایش می‌ماند."
+  ],
+  "trade-tycoon": [
+   "بازرگانی و گردش نقدینگی",
+   "بخر، بفروش و از شکاف نقدینگی میان این دو جان سالم به در ببر."
+  ],
+  "svc-economy": [
+   "مشاور اقتصاد VX",
+   "پیش از آنکه کسب‌وکاری روی اقتصاد VX بنا کنی، آن را بفهم."
+  ],
+  "svc-radar-ai": [
+   "رادار بازار و ریسک",
+   "پیش از تعهد، داده‌ها، روندها و ریسک راهبردی را بررسی کن."
+  ],
+  "svc-edu-empire": [
+   "سازنده کسب‌وکار آموزشی",
+   "برنامه‌ای طراحی کن که مردم برای به پایان رساندنش پول بدهند."
+  ],
+  "network-noc": [
+   "مرکز عملیات شبکه",
+   "رخدادهای زنده، تفکیک واقعی و ساعتی که نمی‌ایستد."
+  ],
+  "mobile-repair": [
+   "کارگاه تعمیرات موبایل",
+   "از نمایشگر تا برد — پیش از باز کردن چیزی، تشخیص بده."
+  ],
+  "laptop-repair": [
+   "کارگاه تعمیر لپ‌تاپ",
+   "سخت‌افزار یا نرم‌افزار؟ پیش از تعویض قطعه، ثابتش کن."
+  ],
+  "board-surgeon": [
+   "میکروجراحی در سطح برد",
+   "تعمیر در سطح قطعه، جایی که یک حرکت اشتباه به قیمت برد تمام می‌شود."
+  ],
+  "vehicle-diagnostics": [
+   "عیب‌یابی و تعمیر خودرو",
+   "کدهای OBD-II وارد می‌شود، تصمیم تعمیر قابل دفاع بیرون می‌آید."
+  ],
+  "solar-energy": [
+   "نیروگاه انرژی خورشیدی",
+   "آرایه را اندازه بگیر، بازده را دنبال کن، بازگشت سرمایه را ثابت کن."
+  ],
+  "hvac-systems": [
+   "سیستم‌های HVAC",
+   "بار، کانال و نگهداری برای ساختمان‌هایی که بدقلق‌اند."
+  ],
+  "aluminum-glazing": [
+   "کارهای آلومینیوم و شیشه",
+   "از متره و برآورد تا یک نصب تمیز."
+  ],
+  "logistics-supply": [
+   "لجستیک و زنجیره تأمین",
+   "انبار، ناوگان و تأمین‌کنندگان، بهینه‌شده روی یک بودجه."
+  ],
+  "marine-vessel": [
+   "مرکز عملیات دریایی",
+   "ناوگانی را از میان هوا، بنادر و تأخیر کانال‌ها هدایت کن."
+  ],
+  "svc-delivery": [
+   "مرکز ارسال سریع",
+   "مسیرها، پیک‌ها و زمان‌های وعده‌داده‌شده‌ای که سر می‌رسند."
+  ],
+  "english-journey": [
+   "سفر انگلیسی",
+   "تمرین ساختارمند با بازخوردی که می‌توانی اندازه بگیری."
+  ],
+  "music-training": [
+   "استودیوی آموزش موسیقی",
+   "درس، تمرین و پیشرفت تا یک اجرای مطمئن."
+  ],
+  "svc-sports-coach": [
+   "مربی ورزش و تناسب اندام",
+   "برنامه‌ای ساخته‌شده حول بدن تو و هفته تو."
+  ],
+  "svc-nutrition": [
+   "کلینیک تغذیه",
+   "برنامه غذایی‌ای که بیش از یک هفته دوام می‌آورد."
+  ],
+  "svc-psychology": [
+   "روان‌شناسی و سلامت روان",
+   "فضایی خصوصی برای اینکه چیزی را تا ته فکر کنی."
+  ],
+  "svc-empathy-oasis": [
+   "واحه همدلی",
+   "جایی آرام، وقتی روز بیش از حد سنگین بوده."
+  ],
+  "svc-medical": [
+   "کلینیک پزشکی مجازی",
+   "نشانه‌هایت را آن‌قدر بفهم که بتوانی پرسش درست را بپرسی."
+  ],
+  "svc-skin-care": [
+   "کلینیک مراقبت از پوست",
+   "روتینی متناسب با پوست تو، نه با یک تبلیغ."
+  ],
+  "svc-hair-care": [
+   "استودیوی مراقبت از مو",
+   "درمان‌ها و روتین‌هایی برای مویی که واقعاً داری."
+  ],
+  "svc-social-guide": [
+   "مشاور مهارت‌های اجتماعی",
+   "گفت‌وگو را پیش از آنکه انجام دهی، تمرین کن."
+  ],
+  "svc-career": [
+   "مرکز توسعه شغلی",
+   "رزومه، مصاحبه و گام واقعی بعدی در مسیر شغلی‌ات."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "دوره‌های کامل، مسیرهای یادگیری و گواهی‌های قابل راستی‌آزمایی."
+  ],
+  "ai-media-studio": [
+   "استودیوی رسانه هوش مصنوعی",
+   "تولید تصویر، صدا، ویدیو و سند، همه در یک جا."
+  ],
+  "voice-studio": [
+   "استودیوی صدا",
+   "روایت و صداگذاری به زبانی که مخاطبت با آن حرف می‌زند."
+  ],
+  "svc-studio": [
+   "استودیوی مدیریت خلاق",
+   "با یک مدیر خلاق روی ایده کار کن، نه فقط روی فایل."
+  ],
+  "svc-music": [
+   "پیانو",
+   "تئوری و تکنیک، آموزش‌داده‌شده در همان سطحی که هستی."
+  ],
+  "ocr-scan": [
+   "OCR و خوانشگر سند",
+   "هر صفحه چاپی را به متنی تبدیل کن که بخوانی، جست‌وجو کنی و بشنوی."
+  ],
+  "file-studio": [
+   "استودیوی فایل",
+   "فایل‌ها را بدون نصب چیزی تبدیل، فشرده و ترمیم کن."
+  ],
+  "montage-studio": [
+   "استودیوی مونتاژ",
+   "ضبط‌ها، موسیقی، عکس‌ها و ویدیوها را در یک فایل صوتی یا ویدیویی ادغام کنید."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "کانال‌های زنده، ورزش و خبر با کیفیت HD و 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "موسیقی، خبر و ایستگاه‌های قرآنی، همیشه روی آنتن."
+  ],
+  "tech-consulting": [
+   "مشاوره فنی",
+   "راهنمایی تخصصی در فناوری کمکی و چیدمان‌های دسترس‌پذیر."
+  ],
+  "training": [
+   "آموزش و راه‌اندازی دستگاه",
+   "جلسه‌های عملی تا وقتی ابزار واقعاً برای تو کار کند."
+  ],
+  "import-purchasing": [
+   "واردات و خرید",
+   "از تأمین‌کنندگان معتبر جهانی تأمین و وارد می‌کنیم."
+  ],
+  "digital-marketing": [
+   "بازاریابی دیجیتال",
+   "با کمپین‌های فراگیری که نتیجه می‌دهند به مخاطبت برس."
+  ],
+  "web-design": [
+   "طراحی وب‌سایت",
+   "وب‌سایت‌های دسترس‌پذیر و سریع، ساخته‌شده بر پایه استانداردهای امروز."
+  ],
+  "svc-legal": [
+   "مشاوره حقوقی",
+   "قرارداد، حقوق و حقوق تجارت، ساده و روشن."
+  ],
+  "travel-flights": [
+   "درخواست پرواز",
+   "بگویید کجا و کی. بخش سفر ما با مسیرها و قیمت‌ها پاسخ می‌دهد."
+  ],
+  "travel-stays": [
+   "درخواست هتل",
+   "شهر، تاریخ‌ها و اینکه چه کسانی می‌مانند — قیمت کامل را برایتان می‌فرستیم."
+  ],
+  "assistive-sourcing": [
+   "تهیه محصولات کمکی",
+   "فروشندگان معتبر وسایل کمکی را پیدا کنید، سپس از ما بخواهید سفارش بدهیم یا با تیم ما صحبت کنید."
+  ],
+  "global-shopping": [
+   "سفارش از فروشگاه‌های جهانی",
+   "آمازون، علی‌اکسپرس، ای‌بی و بیشتر — خودتان سفارش دهید یا بگذارید تیم ما نو یا دست‌دوم برایتان سفارش دهد."
+  ],
+  "travel-rides": [
+   "درخواست خودرو",
+   "خودرو همین حالا یا بعداً، از جمله خودروهای مناسب ویلچر."
+  ],
+  "travel-cars": [
+   "درخواست اجارهٔ خودرو",
+   "تاریخ، مکان و راننده — قیمت کامل را می‌فرستیم، در صورت نیاز با کنترل دستی."
+  ],
+  "svc-travel-agency": [
+   "برنامه‌ریزی سفر",
+   "برنامه سفر، بودجه و رزروهایی که با هم جور درمی‌آیند."
+  ],
+  "svc-shared-trip": [
+   "برنامه‌ریز سفر گروهی",
+   "سفر گروهی را بدون آشوب گروه پیام‌رسان هماهنگ کن."
+  ]
+ },
+ "fr": {
+  "egg-incubator": [
+   "Couvoir en activité",
+   "Menez un cycle d'incubation de 21 jours et découvrez ce que coûte vraiment un couvoir."
+  ],
+  "dairy-farm": [
+   "Exploitation laitière",
+   "Alimentation, traite et santé du troupeau — mises en balance avec la paie du lait."
+  ],
+  "poultry-farm": [
+   "Élevage avicole",
+   "Indice de consommation, santé du cheptel et la marge étroite entre les deux."
+  ],
+  "cattle-dairy": [
+   "Élevage bovin et pâturage",
+   "Pâture, reproduction et production planifiées sur toute une saison."
+  ],
+  "sheep-farm": [
+   "Conduite d'un troupeau ovin",
+   "Agnelage, tonte et ventes sur une saison complète."
+  ],
+  "perfume-lab": [
+   "Laboratoire de parfumerie",
+   "Composez une fragrance signature et chiffrez-la comme une gamme."
+  ],
+  "detergent-lab": [
+   "Laboratoire de détergents",
+   "Formulez des produits d'entretien efficaces et malgré tout rentables."
+  ],
+  "skin-care-lab": [
+   "Laboratoire de soins de la peau",
+   "Créez des formules sûres et testez-les comme une vraie décision produit."
+  ],
+  "chocolate-factory": [
+   "Fabrique de chocolat",
+   "Approvisionnement, tempérage et qualité à l'échelle de la production."
+  ],
+  "global-kitchen": [
+   "Commandement de cuisine",
+   "Carte, équipe et coût matière pendant un service complet."
+  ],
+  "barber-salon": [
+   "Gestion d'un salon",
+   "Réservations, fauteuils, tarifs et la fidélité qui paie le loyer."
+  ],
+  "woodworking": [
+   "Atelier de menuiserie",
+   "Matériaux, file de commandes et délais qui tiennent."
+  ],
+  "trade-tycoon": [
+   "Négoce et trésorerie",
+   "Acheter, vendre et survivre au décalage de trésorerie entre les deux."
+  ],
+  "svc-economy": [
+   "Conseiller de l'économie VX",
+   "Comprenez l'économie VX avant d'y bâtir une activité."
+  ],
+  "svc-radar-ai": [
+   "Radar marché et risques",
+   "Analysez données, tendances et risque stratégique avant de vous engager."
+  ],
+  "svc-edu-empire": [
+   "Bâtisseur d'offre de formation",
+   "Concevez un programme que les gens paieront pour terminer."
+  ],
+  "network-noc": [
+   "Centre d'exploitation réseau",
+   "Incidents en direct, vrai tri, et un chronomètre qui ne s'arrête pas."
+  ],
+  "mobile-repair": [
+   "Atelier de réparation mobile",
+   "De l'écran à la carte — diagnostiquez avant d'ouvrir quoi que ce soit."
+  ],
+  "laptop-repair": [
+   "Atelier de réparation d’ordinateurs portables",
+   "Matériel ou logiciel ? Prouvez-le avant de remplacer une pièce."
+  ],
+  "board-surgeon": [
+   "Micro-soudure sur carte",
+   "Réparation au composant, là où un faux geste coûte la carte."
+  ],
+  "vehicle-diagnostics": [
+   "Diagnostic et réparation auto",
+   "Codes OBD-II en entrée, une décision de réparation défendable en sortie."
+  ],
+  "solar-energy": [
+   "Centrale d’énergie solaire",
+   "Dimensionnez le champ, suivez le rendement, prouvez le retour."
+  ],
+  "hvac-systems": [
+   "Systèmes CVC",
+   "Charges, gaines et entretien pour des bâtiments qui se tiennent mal."
+  ],
+  "aluminum-glazing": [
+   "Menuiserie aluminium et vitrage",
+   "Du métré au devis jusqu'à une pose impeccable."
+  ],
+  "logistics-supply": [
+   "Logistique & chaîne d’approvisionnement",
+   "Entrepôt, flotte et fournisseurs optimisés sur un seul budget."
+  ],
+  "marine-vessel": [
+   "Centre d'opérations maritimes",
+   "Suivez une flotte à travers la météo, les ports et les retards de canal."
+  ],
+  "svc-delivery": [
+   "Hub de livraison express",
+   "Tournées, coursiers et délais promis qui tiennent."
+  ],
+  "english-journey": [
+   "Parcours d’anglais",
+   "Une pratique structurée, avec un retour que vous pouvez mesurer."
+  ],
+  "music-training": [
+   "Studio de formation musicale",
+   "Cours, travail personnel et progrès vers une prestation assurée."
+  ],
+  "svc-sports-coach": [
+   "Coach sport & fitness",
+   "Un programme construit autour de votre corps et de votre semaine."
+  ],
+  "svc-nutrition": [
+   "Cabinet de nutrition",
+   "Un plan alimentaire que vous pouvez tenir plus d'une semaine."
+  ],
+  "svc-psychology": [
+   "Psychologie et bien-être mental",
+   "Un espace privé pour démêler quelque chose."
+  ],
+  "svc-empathy-oasis": [
+   "Oasis d'écoute",
+   "Un endroit calme quand la journée a été de trop."
+  ],
+  "svc-medical": [
+   "Cabinet médical virtuel",
+   "Comprenez vos symptômes assez bien pour poser les bonnes questions."
+  ],
+  "svc-skin-care": [
+   "Clinique de soins de la peau",
+   "Une routine adaptée à votre peau, pas à une publicité."
+  ],
+  "svc-hair-care": [
+   "Studio de soins capillaires",
+   "Soins et routines pour les cheveux que vous avez vraiment."
+  ],
+  "svc-social-guide": [
+   "Conseiller en aisance sociale",
+   "Répétez la conversation avant de l'avoir."
+  ],
+  "svc-career": [
+   "Pôle développement de carrière",
+   "CV, entretien et la prochaine vraie étape de votre parcours."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Des cours complets, des parcours et des certificats vérifiables."
+  ],
+  "ai-media-studio": [
+   "Studio média IA",
+   "Image, voix, vidéo et documents produits au même endroit."
+  ],
+  "voice-studio": [
+   "Studio vocal",
+   "Narration et voix off dans la langue que parle votre public."
+  ],
+  "svc-studio": [
+   "Studio de direction créative",
+   "Travaillez avec un directeur créatif sur l'idée, pas seulement sur le fichier."
+  ],
+  "svc-music": [
+   "Piano",
+   "Théorie et technique enseignées à votre niveau."
+  ],
+  "ocr-scan": [
+   "OCR et lecteur de documents",
+   "Transformez toute page imprimée en texte à lire, chercher et écouter."
+  ],
+  "file-studio": [
+   "Studio de fichiers",
+   "Convertissez, compressez et réparez vos fichiers sans rien installer."
+  ],
+  "montage-studio": [
+   "Studio de montage",
+   "Réunissez enregistrements, musiques, photos et vidéos en un seul fichier audio ou vidéo."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Chaînes en direct, sport et information en HD et 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Musique, informations et stations coraniques, en continu."
+  ],
+  "tech-consulting": [
+   "Conseil technique",
+   "Un accompagnement expert en technologie d'assistance et postes accessibles."
+  ],
+  "training": [
+   "Formation & configuration des appareils",
+   "Des séances pratiques jusqu'à ce que l'outil fonctionne vraiment pour vous."
+  ],
+  "import-purchasing": [
+   "Importation & achats",
+   "Nous sourçons et importons auprès de fournisseurs mondiaux vérifiés."
+  ],
+  "digital-marketing": [
+   "Marketing digital",
+   "Touchez votre public avec des campagnes inclusives qui convertissent."
+  ],
+  "web-design": [
+   "Conception de sites web",
+   "Des sites accessibles et rapides, aux standards actuels."
+  ],
+  "svc-legal": [
+   "Conseil juridique",
+   "Contrats, droits et droit des affaires expliqués simplement."
+  ],
+  "travel-flights": [
+   "Demande de vol",
+   "Dites-nous où et quand. Notre service voyages revient avec les trajets et les tarifs."
+  ],
+  "travel-stays": [
+   "Demande d'hôtel",
+   "Ville, dates et voyageurs : nous revenons avec le prix complet."
+  ],
+  "assistive-sourcing": [
+   "Achat de produits d'assistance",
+   "Trouvez des vendeurs fiables de produits d'assistance, puis faites-nous en commander un ou parlez à notre équipe."
+  ],
+  "global-shopping": [
+   "Commander dans les boutiques mondiales",
+   "Amazon, AliExpress, eBay et d'autres : commandez vous-même ou laissez notre équipe commander pour vous, neuf ou d'occasion."
+  ],
+  "travel-rides": [
+   "Demande de trajet",
+   "Une voiture maintenant ou plus tard, y compris des véhicules accessibles en fauteuil roulant."
+  ],
+  "travel-cars": [
+   "Demande de location de voiture",
+   "Dates, lieu et conducteur : nous revenons avec le prix complet, avec commandes au volant si besoin."
+  ],
+  "svc-travel-agency": [
+   "Organisation de voyage",
+   "Itinéraires, budgets et réservations qui s'emboîtent."
+  ],
+  "svc-shared-trip": [
+   "Organisateur de voyage à plusieurs",
+   "Coordonnez un voyage de groupe sans le chaos de la conversation de groupe."
+  ]
+ },
+ "hi": {
+  "egg-incubator": [
+   "हैचरी संचालन",
+   "21 दिन का इन्क्यूबेशन चक्र चलाएँ और जानें कि हैचरी की असली लागत क्या है।"
+  ],
+  "dairy-farm": [
+   "डेयरी फ़ार्म संचालन",
+   "चारा, दुहाई और झुंड की सेहत — दूध की कमाई के मुक़ाबले।"
+  ],
+  "poultry-farm": [
+   "पोल्ट्री फ़ार्म संचालन",
+   "चारा रूपांतरण, झुंड की सेहत और दोनों के बीच का पतला मुनाफ़ा।"
+  ],
+  "cattle-dairy": [
+   "पशुपालन और चरागाह",
+   "चरागाह, प्रजनन और उत्पादन, पूरे मौसम के लिए नियोजित।"
+  ],
+  "sheep-farm": [
+   "भेड़ मौसम प्रबंधन",
+   "एक पूरे मौसम में मेमने, ऊन कटाई और बिक्री।"
+  ],
+  "perfume-lab": [
+   "इत्र निर्माण प्रयोगशाला",
+   "अपनी पहचान वाली ख़ुशबू बनाएँ और उसे उत्पाद शृंखला की तरह लागत दें।"
+  ],
+  "detergent-lab": [
+   "डिटर्जेंट उत्पादन प्रयोगशाला",
+   "ऐसे सफ़ाई उत्पाद बनाएँ जो काम करें और फिर भी कमाई दें।"
+  ],
+  "skin-care-lab": [
+   "त्वचा उत्पाद प्रयोगशाला",
+   "सुरक्षित फ़ॉर्मूले बनाएँ और उन्हें असली उत्पाद निर्णय की तरह परखें।"
+  ],
+  "chocolate-factory": [
+   "चॉकलेट फैक्ट्री",
+   "उत्पादन पैमाने पर ख़रीद, टेम्परिंग और गुणवत्ता।"
+  ],
+  "global-kitchen": [
+   "रेस्तराँ रसोई कमान",
+   "भरे हुए सर्विस के दौरान मेन्यू, स्टाफ़ और खाने की लागत।"
+  ],
+  "barber-salon": [
+   "सैलून व्यवसाय प्रबंधन",
+   "बुकिंग, कुर्सियाँ, दाम और वह वफ़ादारी जो किराया चुकाती है।"
+  ],
+  "woodworking": [
+   "वुडवर्किंग वर्कशॉप",
+   "सामग्री, काम की क़तार और ऐसी तारीख़ें जो टिकें।"
+  ],
+  "trade-tycoon": [
+   "व्यापार और नक़दी प्रवाह",
+   "ख़रीदें, बेचें और बीच के नक़दी अंतराल से पार पाएँ।"
+  ],
+  "svc-economy": [
+   "VX अर्थव्यवस्था सलाहकार",
+   "उस पर कारोबार खड़ा करने से पहले VX अर्थव्यवस्था को समझें।"
+  ],
+  "svc-radar-ai": [
+   "बाज़ार और जोखिम रडार",
+   "प्रतिबद्ध होने से पहले आँकड़े, रुझान और रणनीतिक जोखिम परखें।"
+  ],
+  "svc-edu-empire": [
+   "शिक्षा व्यवसाय निर्माता",
+   "ऐसा कार्यक्रम बनाएँ जिसे पूरा करने के लिए लोग पैसे दें।"
+  ],
+  "network-noc": [
+   "नेटवर्क संचालन केंद्र",
+   "लाइव घटनाएँ, असली प्राथमिकता-निर्धारण और एक घड़ी जो रुकती नहीं।"
+  ],
+  "mobile-repair": [
+   "मोबाइल रिपेयर वर्कशॉप",
+   "स्क्रीन से बोर्ड तक — कुछ खोलने से पहले निदान करें।"
+  ],
+  "laptop-repair": [
+   "लैपटॉप रिपेयर वर्कशॉप",
+   "हार्डवेयर या सॉफ़्टवेयर? पुर्ज़ा बदलने से पहले साबित करें।"
+  ],
+  "board-surgeon": [
+   "बोर्ड-स्तरीय सूक्ष्म शल्य",
+   "पुर्ज़े के स्तर पर मरम्मत, जहाँ एक ग़लत क़दम पूरा बोर्ड ले डूबे।"
+  ],
+  "vehicle-diagnostics": [
+   "वाहन निदान और मरम्मत",
+   "अंदर OBD-II कोड, बाहर एक बचाव-योग्य मरम्मत निर्णय।"
+  ],
+  "solar-energy": [
+   "सोलर एनर्जी प्लांट",
+   "सरणी का आकार तय करें, उपज देखें, वापसी साबित करें।"
+  ],
+  "hvac-systems": [
+   "HVAC सिस्टम्स",
+   "उन इमारतों के लिए भार, डक्टिंग और रखरखाव जो परेशान करती हैं।"
+  ],
+  "aluminum-glazing": [
+   "एल्युमिनियम और काँच का काम",
+   "माप और कोटेशन से लेकर साफ़-सुथरी स्थापना तक।"
+  ],
+  "logistics-supply": [
+   "लॉजिस्टिक्स और सप्लाई चेन",
+   "गोदाम, बेड़ा और आपूर्तिकर्ता, एक ही बजट पर अनुकूलित।"
+  ],
+  "marine-vessel": [
+   "समुद्री संचालन केंद्र",
+   "मौसम, बंदरगाहों और नहर की देरी के बीच एक बेड़ा चलाएँ।"
+  ],
+  "svc-delivery": [
+   "एक्सप्रेस डिलीवरी हब",
+   "रास्ते, राइडर और वादा किए गए समय जो टिकते हैं।"
+  ],
+  "english-journey": [
+   "इंग्लिश जर्नी",
+   "व्यवस्थित अभ्यास, ऐसी प्रतिक्रिया के साथ जिसे आप माप सकें।"
+  ],
+  "music-training": [
+   "म्यूज़िक ट्रेनिंग स्टूडियो",
+   "पाठ, अभ्यास और एक आत्मविश्वासी प्रस्तुति की ओर प्रगति।"
+  ],
+  "svc-sports-coach": [
+   "स्पोर्ट्स और फिटनेस कोच",
+   "आपके शरीर और आपके हफ़्ते के इर्द-गिर्द बना कार्यक्रम।"
+  ],
+  "svc-nutrition": [
+   "पोषण क्लिनिक",
+   "ऐसा भोजन-प्लान जिसे आप एक हफ़्ते से ज़्यादा निभा सकें।"
+  ],
+  "svc-psychology": [
+   "मनोविज्ञान और मानसिक स्वास्थ्य",
+   "किसी बात को पूरी तरह सोचने के लिए एक निजी जगह।"
+  ],
+  "svc-empathy-oasis": [
+   "सहानुभूति का नखलिस्तान",
+   "जब दिन बहुत भारी रहा हो, तो एक शांत जगह।"
+  ],
+  "svc-medical": [
+   "आभासी चिकित्सा क्लिनिक",
+   "अपने लक्षण इतना समझें कि सही सवाल पूछ सकें।"
+  ],
+  "svc-skin-care": [
+   "त्वचा देखभाल क्लिनिक",
+   "ऐसी दिनचर्या जो आपकी त्वचा से मेल खाए, किसी विज्ञापन से नहीं।"
+  ],
+  "svc-hair-care": [
+   "बाल देखभाल स्टूडियो",
+   "उन बालों के लिए उपचार और दिनचर्या जो सचमुच आपके हैं।"
+  ],
+  "svc-social-guide": [
+   "सामाजिक कौशल सलाहकार",
+   "बातचीत करने से पहले उसका अभ्यास करें।"
+  ],
+  "svc-career": [
+   "करियर विकास केंद्र",
+   "सीवी, साक्षात्कार और आपके करियर का अगला असली क़दम।"
+  ],
+  "academy": [
+   "Visionex Academy",
+   "पूरे कोर्स, सीखने के रास्ते और सत्यापन-योग्य प्रमाणपत्र।"
+  ],
+  "ai-media-studio": [
+   "AI मीडिया स्टूडियो",
+   "छवि, आवाज़, वीडियो और दस्तावेज़ का निर्माण एक ही जगह।"
+  ],
+  "voice-studio": [
+   "वॉइस स्टूडियो",
+   "उस भाषा में वर्णन और वॉइस-ओवर जो आपके श्रोता बोलते हैं।"
+  ],
+  "svc-studio": [
+   "क्रिएटिव निर्देशन स्टूडियो",
+   "सिर्फ़ फ़ाइल पर नहीं, विचार पर एक क्रिएटिव डायरेक्टर के साथ काम करें।"
+  ],
+  "svc-music": [
+   "पियानो",
+   "सिद्धांत और तकनीक, उसी स्तर पर सिखाए जाते हैं जहाँ आप हैं।"
+  ],
+  "ocr-scan": [
+   "OCR और दस्तावेज़ रीडर",
+   "किसी भी छपे पन्ने को ऐसे पाठ में बदलें जिसे पढ़ा, खोजा और सुना जा सके।"
+  ],
+  "file-studio": [
+   "फ़ाइल स्टूडियो",
+   "कुछ इंस्टॉल किए बिना फ़ाइलें बदलें, दबाएँ और ठीक करें।"
+  ],
+  "montage-studio": [
+   "मोंटाज स्टूडियो",
+   "रिकॉर्डिंग, संगीत, तस्वीरें और वीडियो जोड़कर एक ऑडियो या वीडियो बनाएँ।"
+  ],
+  "live-tv": [
+   "VisionTV",
+   "HD और 4K में लाइव चैनल, खेल और समाचार।"
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "संगीत, समाचार और क़ुरआन स्टेशन, हमेशा चालू।"
+  ],
+  "tech-consulting": [
+   "तकनीकी परामर्श",
+   "सहायक तकनीक और सुलभ सेटअप पर विशेषज्ञ मार्गदर्शन।"
+  ],
+  "training": [
+   "ट्रेनिंग और डिवाइस सेटअप",
+   "व्यावहारिक सत्र, जब तक उपकरण सचमुच आपके काम न आने लगे।"
+  ],
+  "import-purchasing": [
+   "आयात और खरीदारी",
+   "हम जाँचे-परखे वैश्विक आपूर्तिकर्ताओं से मँगाते और आयात करते हैं।"
+  ],
+  "digital-marketing": [
+   "डिजिटल मार्केटिंग",
+   "ऐसे समावेशी अभियानों से अपने दर्शकों तक पहुँचें जो नतीजे दें।"
+  ],
+  "web-design": [
+   "वेबसाइट डिज़ाइन",
+   "आज के मानकों पर बनी सुलभ, तेज़ वेबसाइटें।"
+  ],
+  "svc-legal": [
+   "क़ानूनी सलाह",
+   "अनुबंध, अधिकार और व्यावसायिक क़ानून सरल शब्दों में।"
+  ],
+  "travel-flights": [
+   "उड़ान का अनुरोध",
+   "बताइए कहाँ और कब। हमारी यात्रा टीम रास्ते और किराए लेकर लौटेगी।"
+  ],
+  "travel-stays": [
+   "होटल का अनुरोध",
+   "शहर, तारीखें और कौन ठहरेगा — हम पूरी कीमत बताएँगे।"
+  ],
+  "assistive-sourcing": [
+   "सहायक उत्पाद खरीद सेवा",
+   "सहायक उपकरणों के भरोसेमंद विक्रेता खोजें, फिर हमसे ऑर्डर करवाएँ या हमारी टीम से बात करें।"
+  ],
+  "global-shopping": [
+   "वैश्विक स्टोर से ऑर्डर",
+   "Amazon, AliExpress, eBay और भी — खुद ऑर्डर करें या हमारी टीम से नया या पुराना सामान मँगवाएँ।"
+  ],
+  "travel-rides": [
+   "सवारी का अनुरोध",
+   "अभी या बाद में गाड़ी, व्हीलचेयर-सुलभ वाहन भी।"
+  ],
+  "travel-cars": [
+   "कार किराए का अनुरोध",
+   "तारीखें, जगह और ड्राइवर — हम पूरी कीमत बताएँगे, ज़रूरत हो तो हाथ के नियंत्रण के साथ।"
+  ],
+  "svc-travel-agency": [
+   "यात्रा योजना",
+   "ऐसे कार्यक्रम, बजट और बुकिंग जो आपस में बैठें।"
+  ],
+  "svc-shared-trip": [
+   "समूह यात्रा योजनाकार",
+   "ग्रुप चैट की अफ़रा-तफ़री के बिना समूह यात्रा तय करें।"
+  ]
+ },
+ "id": {
+  "egg-incubator": [
+   "Operasi Penetasan",
+   "Jalankan siklus penetasan 21 hari dan pelajari berapa biaya sebenarnya."
+  ],
+  "dairy-farm": [
+   "Operasi Peternakan Sapi Perah",
+   "Pakan, pemerahan, dan kesehatan ternak — ditimbang dengan hasil susu."
+  ],
+  "poultry-farm": [
+   "Operasi Peternakan Unggas",
+   "Konversi pakan, kesehatan kawanan, dan margin tipis di antara keduanya."
+  ],
+  "cattle-dairy": [
+   "Usaha Ternak dan Padang Rumput",
+   "Padang, pembiakan, dan hasil yang direncanakan sepanjang satu musim."
+  ],
+  "sheep-farm": [
+   "Manajemen Musim Domba",
+   "Kelahiran, pencukuran, dan penjualan sepanjang satu musim penuh."
+  ],
+  "perfume-lab": [
+   "Lab Formulasi Parfum",
+   "Racik aroma khas Anda dan hitung biayanya sebagai lini produk."
+  ],
+  "detergent-lab": [
+   "Lab Produksi Deterjen",
+   "Rumuskan produk pembersih yang bekerja dan tetap menguntungkan."
+  ],
+  "skin-care-lab": [
+   "Lab Produk Perawatan Kulit",
+   "Buat formula yang aman dan uji sebagai keputusan produk yang nyata."
+  ],
+  "chocolate-factory": [
+   "Pabrik Cokelat",
+   "Pengadaan, tempering, dan mutu pada skala produksi."
+  ],
+  "global-kitchen": [
+   "Komando Dapur Restoran",
+   "Menu, staf, dan biaya bahan di tengah layanan yang padat."
+  ],
+  "barber-salon": [
+   "Manajemen Bisnis Salon",
+   "Pemesanan, kursi, harga, dan loyalitas yang membayar sewa."
+  ],
+  "woodworking": [
+   "Bengkel Pertukangan Kayu",
+   "Bahan, antrean pekerjaan, dan tanggal kirim yang ditepati."
+  ],
+  "trade-tycoon": [
+   "Perdagangan dan Arus Kas",
+   "Beli, jual, dan bertahan melewati jurang arus kas di antaranya."
+  ],
+  "svc-economy": [
+   "Penasihat Ekonomi VX",
+   "Pahami ekonomi VX sebelum membangun usaha di atasnya."
+  ],
+  "svc-radar-ai": [
+   "Radar Pasar dan Risiko",
+   "Telaah data, tren, dan risiko strategis sebelum Anda berkomitmen."
+  ],
+  "svc-edu-empire": [
+   "Pembangun Bisnis Pendidikan",
+   "Rancang program yang orang mau bayar untuk diselesaikan."
+  ],
+  "network-noc": [
+   "Pusat Operasi Jaringan",
+   "Insiden langsung, triase nyata, dan jam yang tidak berhenti."
+  ],
+  "mobile-repair": [
+   "Bengkel Perbaikan Mobile",
+   "Dari layar sampai papan — diagnosis dulu sebelum membuka apa pun."
+  ],
+  "laptop-repair": [
+   "Bengkel Perbaikan Laptop",
+   "Perangkat keras atau lunak? Buktikan sebelum mengganti komponen."
+  ],
+  "board-surgeon": [
+   "Bedah Mikro Tingkat Papan",
+   "Perbaikan pada tingkat komponen, di mana satu langkah salah menghabisi papan."
+  ],
+  "vehicle-diagnostics": [
+   "Diagnosis dan Perbaikan Kendaraan",
+   "Masuk kode OBD-II, keluar keputusan perbaikan yang bisa dipertanggungjawabkan."
+  ],
+  "solar-energy": [
+   "Pembangkit Energi Surya",
+   "Tentukan ukuran arrai, pantau hasilnya, buktikan pengembaliannya."
+  ],
+  "hvac-systems": [
+   "Sistem HVAC",
+   "Beban, saluran, dan perawatan untuk gedung yang bermasalah."
+  ],
+  "aluminum-glazing": [
+   "Pekerjaan Aluminium dan Kaca",
+   "Dari pengukuran dan penawaran hingga pemasangan yang rapi."
+  ],
+  "logistics-supply": [
+   "Logistik & Rantai Pasok",
+   "Gudang, armada, dan pemasok dioptimalkan dalam satu anggaran."
+  ],
+  "marine-vessel": [
+   "Pusat Operasi Maritim",
+   "Pandu armada melewati cuaca, pelabuhan, dan keterlambatan kanal."
+  ],
+  "svc-delivery": [
+   "Hub Pengiriman Ekspres",
+   "Rute, kurir, dan waktu yang dijanjikan dan ditepati."
+  ],
+  "english-journey": [
+   "Perjalanan Bahasa Inggris",
+   "Latihan terstruktur dengan masukan yang bisa Anda ukur."
+  ],
+  "music-training": [
+   "Studio Pelatihan Musik",
+   "Pelajaran, latihan, dan kemajuan menuju penampilan yang percaya diri."
+  ],
+  "svc-sports-coach": [
+   "Pelatih Olahraga & Kebugaran",
+   "Program yang dibangun mengelilingi tubuh dan pekan Anda."
+  ],
+  "svc-nutrition": [
+   "Klinik Gizi",
+   "Rencana makan yang bisa Anda pertahankan lebih dari sepekan."
+  ],
+  "svc-psychology": [
+   "Psikologi dan Kesehatan Mental",
+   "Ruang pribadi untuk memikirkan sesuatu sampai tuntas."
+  ],
+  "svc-empathy-oasis": [
+   "Oase Empati",
+   "Tempat yang tenang ketika hari terasa terlalu berat."
+  ],
+  "svc-medical": [
+   "Klinik Medis Virtual",
+   "Pahami gejala Anda cukup baik untuk mengajukan pertanyaan yang tepat."
+  ],
+  "svc-skin-care": [
+   "Klinik Perawatan Kulit",
+   "Rutinitas yang cocok dengan kulit Anda, bukan dengan iklan."
+  ],
+  "svc-hair-care": [
+   "Studio Perawatan Rambut",
+   "Perawatan dan rutinitas untuk rambut yang benar-benar Anda miliki."
+  ],
+  "svc-social-guide": [
+   "Penasihat Keterampilan Sosial",
+   "Latih percakapannya sebelum Anda menjalaninya."
+  ],
+  "svc-career": [
+   "Pusat Pengembangan Karier",
+   "CV, wawancara, dan langkah nyata berikutnya dalam karier Anda."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Kursus lengkap, jalur belajar, dan sertifikat yang bisa diverifikasi."
+  ],
+  "ai-media-studio": [
+   "Studio Media AI",
+   "Produksi gambar, suara, video, dan dokumen dalam satu tempat."
+  ],
+  "voice-studio": [
+   "Studio Suara",
+   "Narasi dan sulih suara dalam bahasa yang dipakai audiens Anda."
+  ],
+  "svc-studio": [
+   "Studio Arahan Kreatif",
+   "Bekerjalah dengan direktur kreatif pada gagasannya, bukan hanya pada berkasnya."
+  ],
+  "svc-music": [
+   "Konservatori Musik",
+   "Teori dan teknik diajarkan pada tingkat tempat Anda berada."
+  ],
+  "ocr-scan": [
+   "OCR dan Pembaca Dokumen",
+   "Ubah halaman cetak apa pun menjadi teks yang bisa dibaca, dicari, dan didengar."
+  ],
+  "file-studio": [
+   "Studio Berkas",
+   "Konversi, kompres, dan perbaiki berkas tanpa memasang apa pun."
+  ],
+  "montage-studio": [
+   "Studio Montase",
+   "Gabungkan rekaman, musik, foto, dan video menjadi satu audio atau video."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Saluran langsung, olahraga, dan berita dalam HD dan 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Musik, berita, dan stasiun Al-Qur'an, selalu mengudara."
+  ],
+  "tech-consulting": [
+   "Konsultasi Teknis",
+   "Panduan ahli untuk teknologi bantu dan penyiapan yang mudah diakses."
+  ],
+  "training": [
+   "Pelatihan & Penyiapan Perangkat",
+   "Sesi praktik sampai alatnya benar-benar bekerja untuk Anda."
+  ],
+  "import-purchasing": [
+   "Impor & Pembelian",
+   "Kami mencari dan mengimpor dari pemasok global yang telah diperiksa."
+  ],
+  "digital-marketing": [
+   "Pemasaran Digital",
+   "Jangkau audiens Anda dengan kampanye inklusif yang membuahkan hasil."
+  ],
+  "web-design": [
+   "Desain Website",
+   "Situs yang mudah diakses dan cepat, dibangun dengan standar terkini."
+  ],
+  "svc-legal": [
+   "Konsultasi Hukum",
+   "Kontrak, hak, dan hukum bisnis dijelaskan dengan gamblang."
+  ],
+  "travel-flights": [
+   "Permintaan penerbangan",
+   "Beri tahu kami ke mana dan kapan. Tim perjalanan kami akan membalas dengan rute dan tarif."
+  ],
+  "travel-stays": [
+   "Permintaan hotel",
+   "Kota, tanggal, dan siapa yang menginap — kami balas dengan harga lengkap."
+  ],
+  "assistive-sourcing": [
+   "Pengadaan produk bantu",
+   "Temukan penjual alat bantu yang tepercaya, lalu minta kami memesankannya atau bicara dengan tim kami."
+  ],
+  "global-shopping": [
+   "Pesan dari toko global",
+   "Amazon, AliExpress, eBay, dan lainnya — pesan sendiri, atau biarkan tim kami memesankannya, baru atau bekas."
+  ],
+  "travel-rides": [
+   "Permintaan tumpangan",
+   "Mobil sekarang atau nanti, termasuk kendaraan yang ramah kursi roda."
+  ],
+  "travel-cars": [
+   "Permintaan sewa mobil",
+   "Tanggal, tempat, dan pengemudi — kami balas dengan harga lengkap, dengan kontrol tangan bila perlu."
+  ],
+  "svc-travel-agency": [
+   "Perencanaan Perjalanan",
+   "Rencana perjalanan, anggaran, dan pemesanan yang saling cocok."
+  ],
+  "svc-shared-trip": [
+   "Perencana Perjalanan Bersama",
+   "Atur perjalanan rombongan tanpa kekacauan obrolan grup."
+  ]
+ },
+ "it": {
+  "egg-incubator": [
+   "Gestione di un incubatoio",
+   "Conduci un ciclo di incubazione di 21 giorni e scopri quanto costa davvero."
+  ],
+  "dairy-farm": [
+   "Azienda da latte",
+   "Alimentazione, mungitura e salute della mandria, a fronte di ciò che rende il latte."
+  ],
+  "poultry-farm": [
+   "Allevamento avicolo",
+   "Indice di conversione, salute del gruppo e il margine sottile tra i due."
+  ],
+  "cattle-dairy": [
+   "Allevamento bovino e pascolo",
+   "Pascolo, riproduzione e resa pianificati su un'intera stagione."
+  ],
+  "sheep-farm": [
+   "Gestione stagionale ovina",
+   "Agnellatura, tosatura e vendite lungo una stagione completa."
+  ],
+  "perfume-lab": [
+   "Laboratorio di profumeria",
+   "Componi una fragranza tua e calcolane il costo come linea di prodotto."
+  ],
+  "detergent-lab": [
+   "Laboratorio di detergenti",
+   "Formula prodotti per la pulizia che funzionino e rendano comunque."
+  ],
+  "skin-care-lab": [
+   "Laboratorio di cosmesi",
+   "Crea formule sicure e mettile alla prova come una vera scelta di prodotto."
+  ],
+  "chocolate-factory": [
+   "Fabbrica di cioccolato",
+   "Approvvigionamento, temperaggio e qualità su scala produttiva."
+  ],
+  "global-kitchen": [
+   "Comando di cucina",
+   "Menu, brigata e costo materie durante un servizio pieno."
+  ],
+  "barber-salon": [
+   "Gestione di un salone",
+   "Appuntamenti, poltrone, prezzi e la fedeltà che paga l'affitto."
+  ],
+  "woodworking": [
+   "Laboratorio di falegnameria",
+   "Materiali, coda di lavori e consegne che reggono."
+  ],
+  "trade-tycoon": [
+   "Commercio e flusso di cassa",
+   "Compra, vendi e sopravvivi al vuoto di cassa nel mezzo."
+  ],
+  "svc-economy": [
+   "Consulente dell'economia VX",
+   "Capisci l'economia VX prima di costruirci sopra un'attività."
+  ],
+  "svc-radar-ai": [
+   "Radar mercato e rischi",
+   "Esamina dati, tendenze e rischio strategico prima di impegnarti."
+  ],
+  "svc-edu-empire": [
+   "Costruttore di offerta formativa",
+   "Progetta un percorso che le persone paghino per portare a termine."
+  ],
+  "network-noc": [
+   "Centro operativo di rete",
+   "Guasti in tempo reale, triage vero e un orologio che non si ferma."
+  ],
+  "mobile-repair": [
+   "Officina di riparazione mobile",
+   "Dallo schermo alla scheda: diagnostica prima di aprire qualsiasi cosa."
+  ],
+  "laptop-repair": [
+   "Officina di riparazione laptop",
+   "Hardware o software? Dimostralo prima di sostituire un pezzo."
+  ],
+  "board-surgeon": [
+   "Microchirurgia su scheda",
+   "Riparazione a livello di componente, dove un passo falso costa la scheda."
+  ],
+  "vehicle-diagnostics": [
+   "Diagnosi e riparazione veicoli",
+   "Entrano i codici OBD-II, esce una decisione di riparazione difendibile."
+  ],
+  "solar-energy": [
+   "Impianto di energia solare",
+   "Dimensiona il campo, segui la resa, dimostra il rientro."
+  ],
+  "hvac-systems": [
+   "Impianti HVAC",
+   "Carichi, canali e manutenzione per edifici che si comportano male."
+  ],
+  "aluminum-glazing": [
+   "Serramenti in alluminio e vetro",
+   "Dal computo e dal preventivo fino a una posa pulita."
+  ],
+  "logistics-supply": [
+   "Logistica & supply chain",
+   "Magazzino, flotta e fornitori ottimizzati su un unico budget."
+  ],
+  "marine-vessel": [
+   "Centro operativo marittimo",
+   "Segui una flotta tra meteo, porti e ritardi ai canali."
+  ],
+  "svc-delivery": [
+   "Hub di consegna espressa",
+   "Giri, corrieri e tempi promessi che reggono."
+  ],
+  "english-journey": [
+   "Percorso di inglese",
+   "Pratica strutturata con un riscontro che puoi misurare."
+  ],
+  "music-training": [
+   "Studio di formazione musicale",
+   "Lezioni, esercizio e progresso verso un'esecuzione sicura."
+  ],
+  "svc-sports-coach": [
+   "Allenatore di sport e fitness",
+   "Un programma costruito sul tuo corpo e sulla tua settimana."
+  ],
+  "svc-nutrition": [
+   "Ambulatorio di nutrizione",
+   "Un piano alimentare che riesci a tenere per più di una settimana."
+  ],
+  "svc-psychology": [
+   "Psicologia e benessere mentale",
+   "Uno spazio riservato per pensare qualcosa fino in fondo."
+  ],
+  "svc-empathy-oasis": [
+   "Oasi di ascolto",
+   "Un posto tranquillo quando la giornata è stata troppo."
+  ],
+  "svc-medical": [
+   "Ambulatorio medico virtuale",
+   "Capisci i tuoi sintomi abbastanza da fare le domande giuste."
+  ],
+  "svc-skin-care": [
+   "Ambulatorio per la pelle",
+   "Una routine pensata per la tua pelle, non per una pubblicità."
+  ],
+  "svc-hair-care": [
+   "Studio per la cura dei capelli",
+   "Trattamenti e routine per i capelli che hai davvero."
+  ],
+  "svc-social-guide": [
+   "Consulente di abilità sociali",
+   "Prova la conversazione prima di affrontarla."
+  ],
+  "svc-career": [
+   "Centro di sviluppo professionale",
+   "CV, colloquio e il prossimo passo vero della tua carriera."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Corsi completi, percorsi di studio e certificati verificabili."
+  ],
+  "ai-media-studio": [
+   "Studio media con IA",
+   "Immagini, voce, video e documenti prodotti in un solo posto."
+  ],
+  "voice-studio": [
+   "Studio di voce",
+   "Narrazione e voce fuori campo nella lingua che il tuo pubblico parla."
+  ],
+  "svc-studio": [
+   "Studio di direzione creativa",
+   "Lavora con un direttore creativo sull'idea, non solo sul file."
+  ],
+  "svc-music": [
+   "Pianoforte",
+   "Teoria e tecnica insegnate al livello in cui ti trovi."
+  ],
+  "ocr-scan": [
+   "OCR e lettore di documenti",
+   "Trasforma qualsiasi pagina stampata in testo da leggere, cercare e ascoltare."
+  ],
+  "file-studio": [
+   "Studio dei file",
+   "Converti, comprimi e ripara i file senza installare nulla."
+  ],
+  "montage-studio": [
+   "Studio di montaggio",
+   "Unisci registrazioni, musica, foto e video in un unico audio o video."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Canali in diretta, sport e notizie in HD e 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Musica, notizie e stazioni coraniche, sempre in onda."
+  ],
+  "tech-consulting": [
+   "Consulenza Tecnica",
+   "Guida esperta su tecnologie assistive e postazioni accessibili."
+  ],
+  "training": [
+   "Formazione e configurazione dispositivo",
+   "Sessioni pratiche finché lo strumento non funziona davvero per te."
+  ],
+  "import-purchasing": [
+   "Import & Acquisti",
+   "Cerchiamo e importiamo da fornitori globali verificati."
+  ],
+  "digital-marketing": [
+   "Marketing Digitale",
+   "Raggiungi il tuo pubblico con campagne inclusive che convertono."
+  ],
+  "web-design": [
+   "Progettazione Sito Web",
+   "Siti accessibili e veloci, costruiti secondo gli standard attuali."
+  ],
+  "svc-legal": [
+   "Consulenza legale",
+   "Contratti, diritti e diritto d'impresa spiegati in modo chiaro."
+  ],
+  "travel-flights": [
+   "Richiesta di volo",
+   "Dicci dove e quando. Il nostro ufficio viaggi risponde con itinerari e tariffe."
+  ],
+  "travel-stays": [
+   "Richiesta di hotel",
+   "Città, date e chi soggiorna: ti rispondiamo con il prezzo completo."
+  ],
+  "assistive-sourcing": [
+   "Reperimento di prodotti per l'autonomia",
+   "Trova venditori affidabili di ausili, poi fallo ordinare a noi o parla con il nostro team."
+  ],
+  "global-shopping": [
+   "Ordina da negozi internazionali",
+   "Amazon, AliExpress, eBay e altri: ordina da te o lascia che il nostro team ordini per te, nuovo o usato."
+  ],
+  "travel-rides": [
+   "Richiesta di passaggio",
+   "Un'auto subito o più tardi, anche veicoli accessibili in sedia a rotelle."
+  ],
+  "travel-cars": [
+   "Richiesta di noleggio auto",
+   "Date, luogo e conducente: ti rispondiamo con il prezzo completo, con comandi manuali se ti servono."
+  ],
+  "svc-travel-agency": [
+   "Pianificazione di viaggi",
+   "Itinerari, budget e prenotazioni che stanno insieme."
+  ],
+  "svc-shared-trip": [
+   "Organizzatore di viaggi di gruppo",
+   "Coordina un viaggio di gruppo senza il caos della chat di gruppo."
+  ]
+ },
+ "ja": {
+  "egg-incubator": [
+   "ふ化場の運営",
+   "21日間のふ化サイクルを回し、ふ化場に本当はいくらかかるのかを知ります。"
+  ],
+  "dairy-farm": [
+   "酪農場の運営",
+   "給餌、搾乳、牛群の健康——乳代と釣り合わせながら。"
+  ],
+  "poultry-farm": [
+   "養鶏場の運営",
+   "飼料効率、群れの健康、そしてその間にある薄い利幅。"
+  ],
+  "cattle-dairy": [
+   "肉牛と放牧の経営",
+   "放牧、繁殖、生産量を一シーズン通して組み立てます。"
+  ],
+  "sheep-farm": [
+   "羊のシーズン管理",
+   "分娩、毛刈り、販売を一シーズン通して。"
+  ],
+  "perfume-lab": [
+   "調香ラボ",
+   "自分の香りを調合し、製品ラインとして原価を出します。"
+  ],
+  "detergent-lab": [
+   "洗剤製造ラボ",
+   "きちんと落ちて、それでも利益の出る洗剤を処方します。"
+  ],
+  "skin-care-lab": [
+   "スキンケア製品ラボ",
+   "安全な処方をつくり、本物の製品判断として試します。"
+  ],
+  "chocolate-factory": [
+   "チョコレート工場",
+   "生産規模での調達、テンパリング、品質。"
+  ],
+  "global-kitchen": [
+   "レストラン厨房の指揮",
+   "満席のサービス中に、メニュー、人員、原価を回します。"
+  ],
+  "barber-salon": [
+   "サロン経営",
+   "予約、席、価格、そして家賃を払ってくれる常連。"
+  ],
+  "woodworking": [
+   "木工ワークショップ",
+   "材料、仕事の順番、そして守れる納期。"
+  ],
+  "trade-tycoon": [
+   "商いと資金繰り",
+   "買い、売り、その間に空く資金の谷を越えます。"
+  ],
+  "svc-economy": [
+   "VX経済アドバイザー",
+   "その上に商売を建てる前に、VX経済を理解します。"
+  ],
+  "svc-radar-ai": [
+   "市場・リスクレーダー",
+   "踏み切る前に、データ、動向、戦略リスクを見渡します。"
+  ],
+  "svc-edu-empire": [
+   "教育事業の設計",
+   "最後まで受けたいとお金を払ってもらえる講座を設計します。"
+  ],
+  "network-noc": [
+   "ネットワーク運用センター",
+   "リアルタイムの障害、本物のトリアージ、そして止まらない時計。"
+  ],
+  "mobile-repair": [
+   "モバイル修理ワークショップ",
+   "画面から基板まで——開ける前に切り分けます。"
+  ],
+  "laptop-repair": [
+   "ラップトップ修理ワークショップ",
+   "ハードかソフトか。部品を替える前に確かめます。"
+  ],
+  "board-surgeon": [
+   "基板レベルのマイクロ修理",
+   "部品単位の修理。一手違えば基板ごと失います。"
+  ],
+  "vehicle-diagnostics": [
+   "車両診断と修理",
+   "入力はOBD-IIコード、出力は筋の通った修理判断。"
+  ],
+  "solar-energy": [
+   "太陽エネルギープラント",
+   "アレイを設計し、発電量を追い、回収を裏づけます。"
+  ],
+  "hvac-systems": [
+   "HVACシステム",
+   "手強い建物のための負荷、ダクト、保守。"
+  ],
+  "aluminum-glazing": [
+   "アルミ・ガラス工事",
+   "拾い出しと見積りから、きれいな取り付けまで。"
+  ],
+  "logistics-supply": [
+   "物流＆サプライチェーン",
+   "倉庫、車両、仕入先を一つの予算の中で最適化します。"
+  ],
+  "marine-vessel": [
+   "海運オペレーションセンター",
+   "天候、港、運河の遅れをぬって船隊を運びます。"
+  ],
+  "svc-delivery": [
+   "エクスプレス配送ハブ",
+   "ルート、配達員、そして守れる約束の時間。"
+  ],
+  "english-journey": [
+   "英語ジャーニー",
+   "測れる講評つきの、筋道だった練習。"
+  ],
+  "music-training": [
+   "音楽トレーニングスタジオ",
+   "レッスン、練習、そして自信のある演奏への前進。"
+  ],
+  "svc-sports-coach": [
+   "スポーツ＆フィットネスコーチ",
+   "あなたの体と、あなたの一週間に合わせて組んだ計画。"
+  ],
+  "svc-nutrition": [
+   "栄養クリニック",
+   "一週間より長く続けられる食事の計画。"
+  ],
+  "svc-psychology": [
+   "心理とこころの健康",
+   "ひとつのことを最後まで考えるための、閉じた場所。"
+  ],
+  "svc-empathy-oasis": [
+   "こころのオアシス",
+   "一日が重すぎたときの、静かな場所。"
+  ],
+  "svc-medical": [
+   "オンライン診療室",
+   "正しい質問ができる程度に、自分の症状を理解します。"
+  ],
+  "svc-skin-care": [
+   "スキンケア外来",
+   "広告にではなく、あなたの肌に合わせた手入れ。"
+  ],
+  "svc-hair-care": [
+   "ヘアケア・スタジオ",
+   "いま実際にある髪のための施術と日々の手入れ。"
+  ],
+  "svc-social-guide": [
+   "対人スキルの相談",
+   "その会話を、実際に交わす前に稽古します。"
+  ],
+  "svc-career": [
+   "キャリア開発センター",
+   "職務経歴書、面接、そしてキャリアの次の一歩。"
+  ],
+  "academy": [
+   "Visionex Academy",
+   "本格的な講座、学習経路、検証できる修了証。"
+  ],
+  "ai-media-studio": [
+   "AIメディアスタジオ",
+   "画像、音声、動画、文書の制作をひとところで。"
+  ],
+  "voice-studio": [
+   "ボイススタジオ",
+   "聴き手が話す言語でのナレーションと吹き替え。"
+  ],
+  "svc-studio": [
+   "クリエイティブ・ディレクション",
+   "ファイルだけでなく、着想からクリエイティブディレクターと組みます。"
+  ],
+  "svc-music": [
+   "音楽コンセルヴァトワール",
+   "いまのあなたの段階で教える理論と技術。"
+  ],
+  "ocr-scan": [
+   "OCRと文書リーダー",
+   "印刷されたどのページも、読めて、探せて、聞けるテキストに変えます。"
+  ],
+  "file-studio": [
+   "ファイルスタジオ",
+   "何もインストールせずに、変換、圧縮、修復ができます。"
+  ],
+  "montage-studio": [
+   "モンタージュスタジオ",
+   "録音、音楽、写真、動画を1つの音声または動画にまとめます。"
+  ],
+  "live-tv": [
+   "VisionTV",
+   "HDと4Kの生放送チャンネル、スポーツ、ニュース。"
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "音楽、ニュース、クルアーンの放送局が、いつでも。"
+  ],
+  "tech-consulting": [
+   "テクニカルコンサルティング",
+   "支援技術とアクセシブルな環境づくりについての専門的な助言。"
+  ],
+  "training": [
+   "トレーニング＆デバイス設定",
+   "その道具が本当に使えるようになるまでの実地セッション。"
+  ],
+  "import-purchasing": [
+   "輸入・購買",
+   "審査済みの海外サプライヤーから調達し、輸入します。"
+  ],
+  "digital-marketing": [
+   "デジタルマーケティング",
+   "成果につながる、包摂的な施策で読み手に届けます。"
+  ],
+  "web-design": [
+   "Webサイト制作",
+   "今日の標準で作った、アクセシブルで速いサイト。"
+  ],
+  "svc-legal": [
+   "法務相談",
+   "契約、権利、企業法務を、平たい言葉で。"
+  ],
+  "travel-flights": [
+   "航空券のリクエスト",
+   "行き先と日程をお知らせください。旅行デスクがルートと料金をご案内します。"
+  ],
+  "travel-stays": [
+   "ホテルのリクエスト",
+   "都市、日程、宿泊者を教えていただければ、総額をお知らせします。"
+  ],
+  "assistive-sourcing": [
+   "支援機器の調達",
+   "信頼できる支援機器の販売店を見つけて、注文を任せるか、担当チームに相談できます。"
+  ],
+  "global-shopping": [
+   "海外ショップからの注文",
+   "Amazon、AliExpress、eBayなど。自分で注文するか、新品・中古を当チームに注文してもらえます。"
+  ],
+  "travel-rides": [
+   "配車のリクエスト",
+   "今すぐでも後でも車を手配します。車いす対応車もあります。"
+  ],
+  "travel-cars": [
+   "レンタカーのリクエスト",
+   "日程、場所、運転者をお知らせください。総額をご案内します。必要なら手動運転装置にも対応します。"
+  ],
+  "svc-travel-agency": [
+   "旅行の計画",
+   "かみ合う行程、予算、予約。"
+  ],
+  "svc-shared-trip": [
+   "グループ旅行プランナー",
+   "グループチャットの混乱なしに、みんなの旅をまとめます。"
+  ]
+ },
+ "ko": {
+  "egg-incubator": [
+   "부화장 운영",
+   "21일 부화 주기를 돌려 보고 부화장의 실제 비용을 알아보세요."
+  ],
+  "dairy-farm": [
+   "낙농장 운영",
+   "사료, 착유, 그리고 소 떼의 건강 — 우유 대금과 견주어 가며."
+  ],
+  "poultry-farm": [
+   "양계장 운영",
+   "사료 효율, 무리의 건강, 그리고 그 사이의 얇은 마진."
+  ],
+  "cattle-dairy": [
+   "한우와 초지 경영",
+   "초지, 번식, 산출을 한 계절 전체로 계획합니다."
+  ],
+  "sheep-farm": [
+   "양 사육 시즌 관리",
+   "한 시즌 내내 이어지는 출산, 털깎기, 판매."
+  ],
+  "perfume-lab": [
+   "향수 조향 연구실",
+   "나만의 향을 조합하고 제품군처럼 원가를 계산하세요."
+  ],
+  "detergent-lab": [
+   "세제 생산 연구실",
+   "잘 닦이면서도 수익이 남는 세정 제품을 배합하세요."
+  ],
+  "skin-care-lab": [
+   "스킨케어 제품 연구실",
+   "안전한 처방을 만들고 실제 제품 결정처럼 검증하세요."
+  ],
+  "chocolate-factory": [
+   "초콜릿 공장",
+   "생산 규모에서의 조달, 템퍼링, 품질."
+  ],
+  "global-kitchen": [
+   "레스토랑 주방 지휘",
+   "만석 서비스 속에서 메뉴와 인력, 식자재 원가를 다룹니다."
+  ],
+  "barber-salon": [
+   "살롱 운영 관리",
+   "예약, 좌석, 가격, 그리고 임대료를 내주는 단골."
+  ],
+  "woodworking": [
+   "목공 작업장",
+   "자재, 작업 대기열, 그리고 지켜지는 납기."
+  ],
+  "trade-tycoon": [
+   "교역과 현금 흐름",
+   "사고, 팔고, 그 사이에 벌어지는 현금 공백을 버텨내세요."
+  ],
+  "svc-economy": [
+   "VX 경제 자문",
+   "그 위에 사업을 세우기 전에 VX 경제를 이해하세요."
+  ],
+  "svc-radar-ai": [
+   "시장·위험 레이더",
+   "결단하기 전에 데이터와 흐름, 전략적 위험을 훑어보세요."
+  ],
+  "svc-edu-empire": [
+   "교육 사업 설계",
+   "사람들이 끝까지 듣기 위해 돈을 낼 프로그램을 설계하세요."
+  ],
+  "network-noc": [
+   "네트워크 운영 센터",
+   "실시간 장애, 진짜 분류 대응, 그리고 멈추지 않는 시계."
+  ],
+  "mobile-repair": [
+   "모바일 수리 작업장",
+   "화면부터 기판까지 — 무엇이든 열기 전에 진단부터."
+  ],
+  "laptop-repair": [
+   "노트북 수리 작업장",
+   "하드웨어인가 소프트웨어인가? 부품을 갈기 전에 증명하세요."
+  ],
+  "board-surgeon": [
+   "기판 단위 미세 수리",
+   "한 번 잘못 짚으면 기판을 통째로 잃는, 부품 단위의 수리."
+  ],
+  "vehicle-diagnostics": [
+   "차량 진단과 수리",
+   "들어오는 건 OBD-II 코드, 나가는 건 근거 있는 수리 결정."
+  ],
+  "solar-energy": [
+   "태양 에너지 플랜트",
+   "어레이 용량을 잡고, 발전량을 추적하고, 회수 기간을 입증하세요."
+  ],
+  "hvac-systems": [
+   "HVAC 시스템",
+   "말썽 많은 건물을 위한 부하와 덕트, 그리고 유지보수."
+  ],
+  "aluminum-glazing": [
+   "알루미늄·유리 공사",
+   "물량 산출과 견적에서 깔끔한 시공까지."
+  ],
+  "logistics-supply": [
+   "물류 & 공급망",
+   "창고와 차량, 공급업체를 하나의 예산 안에서 최적화합니다."
+  ],
+  "marine-vessel": [
+   "해상 운항 센터",
+   "날씨와 항만, 운하 지연 사이로 선단을 이끄세요."
+  ],
+  "svc-delivery": [
+   "특급 배송 허브",
+   "경로와 배송원, 그리고 지켜지는 약속 시간."
+  ],
+  "english-journey": [
+   "영어 여정",
+   "측정할 수 있는 피드백이 따르는 짜임새 있는 연습."
+  ],
+  "music-training": [
+   "음악 훈련 스튜디오",
+   "수업과 연습, 그리고 자신 있는 연주로 가는 진전."
+  ],
+  "svc-sports-coach": [
+   "스포츠 & 피트니스 코치",
+   "당신의 몸과 당신의 한 주에 맞춰 짠 프로그램."
+  ],
+  "svc-nutrition": [
+   "영양 클리닉",
+   "일주일보다 오래 지킬 수 있는 식단."
+  ],
+  "svc-psychology": [
+   "심리와 마음 건강",
+   "무언가를 끝까지 생각해 볼 수 있는 사적인 공간."
+  ],
+  "svc-empathy-oasis": [
+   "공감의 오아시스",
+   "하루가 너무 무거웠을 때 찾는 조용한 곳."
+  ],
+  "svc-medical": [
+   "온라인 진료실",
+   "올바른 질문을 던질 만큼 자신의 증상을 이해하세요."
+  ],
+  "svc-skin-care": [
+   "피부 관리 클리닉",
+   "광고가 아니라 당신의 피부에 맞춘 루틴."
+  ],
+  "svc-hair-care": [
+   "모발 관리 스튜디오",
+   "실제로 가진 모발을 위한 시술과 일상 관리."
+  ],
+  "svc-social-guide": [
+   "사회성 상담",
+   "그 대화를 실제로 하기 전에 미리 연습하세요."
+  ],
+  "svc-career": [
+   "경력 개발 센터",
+   "이력서, 면접, 그리고 경력에서의 다음 실제 한 걸음."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "완결된 강좌와 학습 경로, 검증 가능한 수료증."
+  ],
+  "ai-media-studio": [
+   "AI 미디어 스튜디오",
+   "이미지와 음성, 영상과 문서 제작을 한자리에서."
+  ],
+  "voice-studio": [
+   "보이스 스튜디오",
+   "청중이 쓰는 언어로 만드는 내레이션과 더빙."
+  ],
+  "svc-studio": [
+   "크리에이티브 디렉션 스튜디오",
+   "파일만이 아니라 아이디어를 두고 크리에이티브 디렉터와 함께 작업하세요."
+  ],
+  "svc-music": [
+   "음악 콘서바토리",
+   "지금 당신이 선 자리에서 가르치는 이론과 기법."
+  ],
+  "ocr-scan": [
+   "OCR·문서 리더",
+   "인쇄된 어떤 페이지든 읽고 찾고 들을 수 있는 글로 바꿔 줍니다."
+  ],
+  "file-studio": [
+   "파일 스튜디오",
+   "아무것도 설치하지 않고 파일을 변환하고 줄이고 복구하세요."
+  ],
+  "montage-studio": [
+   "몽타주 스튜디오",
+   "녹음, 음악, 사진, 동영상을 하나의 오디오나 동영상으로 합칩니다."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "HD와 4K로 보는 실시간 채널과 스포츠, 뉴스."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "음악과 뉴스, 꾸란 방송이 언제나 흐릅니다."
+  ],
+  "tech-consulting": [
+   "기술 컨설팅",
+   "보조 기술과 접근 가능한 환경 구성에 대한 전문 안내."
+  ],
+  "training": [
+   "교육 & 기기 설정",
+   "그 도구가 정말로 쓸 만해질 때까지 이어지는 실습 시간."
+  ],
+  "import-purchasing": [
+   "수입 & 구매",
+   "검증된 해외 공급처에서 소싱하고 수입합니다."
+  ],
+  "digital-marketing": [
+   "디지털 마케팅",
+   "성과로 이어지는 포용적인 캠페인으로 청중에게 닿으세요."
+  ],
+  "web-design": [
+   "웹사이트 디자인",
+   "오늘의 표준으로 지은 접근성 좋고 빠른 웹사이트."
+  ],
+  "svc-legal": [
+   "법률 자문",
+   "계약과 권리, 상법을 알기 쉬운 말로."
+  ],
+  "travel-flights": [
+   "항공편 요청",
+   "어디로 언제 가는지 알려 주세요. 여행 데스크가 경로와 요금을 알려 드립니다."
+  ],
+  "travel-stays": [
+   "호텔 요청",
+   "도시, 날짜, 투숙객을 알려 주시면 전체 금액을 알려 드립니다."
+  ],
+  "assistive-sourcing": [
+   "보조 기기 구매 대행",
+   "믿을 수 있는 보조기기 판매처를 찾고, 주문을 맡기거나 팀과 상담하세요."
+  ],
+  "global-shopping": [
+   "해외 쇼핑몰 주문",
+   "Amazon, AliExpress, eBay 등 — 직접 주문하거나 새 상품이든 중고든 저희 팀에 맡기세요."
+  ],
+  "travel-rides": [
+   "차량 호출 요청",
+   "지금 또는 나중에 이용할 차량. 휠체어 탑승 가능 차량도 있습니다."
+  ],
+  "travel-cars": [
+   "렌터카 요청",
+   "날짜, 장소, 운전자를 알려 주시면 전체 금액을 알려 드립니다. 필요하면 핸드 컨트롤도 가능합니다."
+  ],
+  "svc-travel-agency": [
+   "여행 계획",
+   "서로 맞물리는 일정과 예산, 예약."
+  ],
+  "svc-shared-trip": [
+   "동행 여행 플래너",
+   "단체 대화방의 혼란 없이 단체 여행을 조율하세요."
+  ]
+ },
+ "nl": {
+  "egg-incubator": [
+   "Broederij in bedrijf",
+   "Draai een broedcyclus van 21 dagen en leer wat een broederij echt kost."
+  ],
+  "dairy-farm": [
+   "Melkveebedrijf",
+   "Voeren, melken en koegezondheid — afgewogen tegen de melkprijs."
+  ],
+  "poultry-farm": [
+   "Pluimveebedrijf",
+   "Voederconversie, koppelgezondheid en de smalle marge daartussen."
+  ],
+  "cattle-dairy": [
+   "Rundvee en weidegang",
+   "Weide, fokkerij en opbrengst gepland over een heel seizoen."
+  ],
+  "sheep-farm": [
+   "Schapenseizoen beheren",
+   "Lammeren, scheren en verkoop over een volledig seizoen."
+  ],
+  "perfume-lab": [
+   "Parfumlaboratorium",
+   "Meng een eigen geur en reken hem door als productlijn."
+  ],
+  "detergent-lab": [
+   "Wasmiddellaboratorium",
+   "Stel schoonmaakmiddelen samen die werken en toch geld opleveren."
+  ],
+  "skin-care-lab": [
+   "Huidverzorgingslab",
+   "Maak veilige formules en toets ze als een echte productkeuze."
+  ],
+  "chocolate-factory": [
+   "Chocoladefabriek",
+   "Inkoop, tempereren en kwaliteit op productieschaal."
+  ],
+  "global-kitchen": [
+   "Keukenleiding",
+   "Kaart, team en inkoopkosten tijdens een volle service."
+  ],
+  "barber-salon": [
+   "Salonbeheer",
+   "Afspraken, stoelen, prijzen en de trouw die de huur betaalt."
+  ],
+  "woodworking": [
+   "Werkplaats voor houtbewerking",
+   "Materiaal, orderrij en leverdata die standhouden."
+  ],
+  "trade-tycoon": [
+   "Handel en kasstroom",
+   "Kopen, verkopen en het kasgat ertussen overleven."
+  ],
+  "svc-economy": [
+   "Adviseur van de VX-economie",
+   "Begrijp de VX-economie voordat je er een bedrijf op bouwt."
+  ],
+  "svc-radar-ai": [
+   "Markt- en risicoradar",
+   "Bekijk data, trends en strategisch risico voordat je je vastlegt."
+  ],
+  "svc-edu-empire": [
+   "Bouwer van een opleidingsaanbod",
+   "Ontwerp een programma dat mensen willen betalen om af te maken."
+  ],
+  "network-noc": [
+   "Netwerkbedieningscentrum",
+   "Storingen live, echte triage en een klok die niet stopt."
+  ],
+  "mobile-repair": [
+   "Mobiele reparatiewerkplaats",
+   "Van scherm tot print — stel de diagnose voordat je iets openmaakt."
+  ],
+  "laptop-repair": [
+   "Reparatiewerkplaats voor laptops",
+   "Hardware of software? Bewijs het voordat je een onderdeel vervangt."
+  ],
+  "board-surgeon": [
+   "Microchirurgie op printniveau",
+   "Reparatie op componentniveau, waar één misstap de print kost."
+  ],
+  "vehicle-diagnostics": [
+   "Voertuigdiagnose en reparatie",
+   "OBD-II-codes erin, een verdedigbare reparatiekeuze eruit."
+  ],
+  "solar-energy": [
+   "Zonne-energiecentrale",
+   "Dimensioneer het veld, volg de opbrengst, bewijs de terugverdientijd."
+  ],
+  "hvac-systems": [
+   "HVAC-systemen",
+   "Belasting, kanalen en onderhoud voor gebouwen die zich misdragen."
+  ],
+  "aluminum-glazing": [
+   "Aluminium- en glaswerk",
+   "Van opmeting en offerte tot een strakke montage."
+  ],
+  "logistics-supply": [
+   "Logistiek & supply chain",
+   "Magazijn, wagenpark en leveranciers geoptimaliseerd op één budget."
+  ],
+  "marine-vessel": [
+   "Maritiem operatiecentrum",
+   "Volg een vloot door weer, havens en vertraging bij kanalen."
+  ],
+  "svc-delivery": [
+   "Expresbezorghub",
+   "Routes, bezorgers en beloofde tijden die kloppen."
+  ],
+  "english-journey": [
+   "Engels-leerroute",
+   "Gestructureerd oefenen met feedback die je kunt meten."
+  ],
+  "music-training": [
+   "Muziektrainingsstudio",
+   "Les, oefening en vooruitgang naar een zeker optreden."
+  ],
+  "svc-sports-coach": [
+   "Coach voor sport & fitness",
+   "Een programma rond jouw lichaam en jouw week."
+  ],
+  "svc-nutrition": [
+   "Voedingsspreekuur",
+   "Een eetplan dat je langer dan een week volhoudt."
+  ],
+  "svc-psychology": [
+   "Psychologie en mentaal welzijn",
+   "Een besloten ruimte om iets goed te doordenken."
+  ],
+  "svc-empathy-oasis": [
+   "Oase van rust",
+   "Een kalme plek als de dag te veel is geweest."
+  ],
+  "svc-medical": [
+   "Virtueel medisch spreekuur",
+   "Begrijp je klachten goed genoeg om de juiste vragen te stellen."
+  ],
+  "svc-skin-care": [
+   "Huidkliniek",
+   "Een routine die bij jouw huid past, niet bij een reclame."
+  ],
+  "svc-hair-care": [
+   "Haarverzorgingsstudio",
+   "Behandelingen en routines voor het haar dat je echt hebt."
+  ],
+  "svc-social-guide": [
+   "Adviseur sociale vaardigheden",
+   "Oefen het gesprek voordat je het voert."
+  ],
+  "svc-career": [
+   "Centrum voor loopbaanontwikkeling",
+   "Cv, sollicitatiegesprek en de volgende echte stap."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Volledige cursussen, leerroutes en verifieerbare certificaten."
+  ],
+  "ai-media-studio": [
+   "AI-mediastudio",
+   "Beeld, stem, video en documenten op één plek geproduceerd."
+  ],
+  "voice-studio": [
+   "Stemstudio",
+   "Voice-over en vertelstem in de taal die je publiek spreekt."
+  ],
+  "svc-studio": [
+   "Studio voor creatieve regie",
+   "Werk met een creatief directeur aan het idee, niet alleen aan het bestand."
+  ],
+  "svc-music": [
+   "Piano",
+   "Theorie en techniek, onderwezen op jouw niveau."
+  ],
+  "ocr-scan": [
+   "OCR en documentlezer",
+   "Maak van elke gedrukte pagina tekst om te lezen, doorzoeken en beluisteren."
+  ],
+  "file-studio": [
+   "Bestandstudio",
+   "Converteer, verklein en repareer bestanden zonder iets te installeren."
+  ],
+  "montage-studio": [
+   "Montagestudio",
+   "Voeg opnames, muziek, foto's en video's samen tot één audio- of videobestand."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Livekanalen, sport en nieuws in hd en 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Muziek, nieuws en Koranzenders, altijd in de lucht."
+  ],
+  "tech-consulting": [
+   "Technisch advies",
+   "Deskundige begeleiding bij hulpmiddelen en toegankelijke werkplekken."
+  ],
+  "training": [
+   "Training & apparaatinstelling",
+   "Praktijksessies tot het hulpmiddel echt voor je werkt."
+  ],
+  "import-purchasing": [
+   "Import & inkoop",
+   "Wij zoeken en importeren bij gecontroleerde leveranciers wereldwijd."
+  ],
+  "digital-marketing": [
+   "Digitale marketing",
+   "Bereik je publiek met inclusieve campagnes die resultaat opleveren."
+  ],
+  "web-design": [
+   "Websiteontwerp",
+   "Toegankelijke, snelle websites volgens de huidige standaarden."
+  ],
+  "svc-legal": [
+   "Juridisch advies",
+   "Contracten, rechten en ondernemingsrecht in gewone taal uitgelegd."
+  ],
+  "travel-flights": [
+   "Vlucht aanvragen",
+   "Vertel ons waarheen en wanneer. Onze reisbalie komt terug met routes en tarieven."
+  ],
+  "travel-stays": [
+   "Hotel aanvragen",
+   "Stad, data en wie er verblijft — wij komen terug met de volledige prijs."
+  ],
+  "assistive-sourcing": [
+   "Hulpmiddelen laten inkopen",
+   "Vind betrouwbare verkopers van hulpmiddelen en laat ons er een bestellen, of praat met ons team."
+  ],
+  "global-shopping": [
+   "Bestellen bij wereldwijde winkels",
+   "Amazon, AliExpress, eBay en meer — bestel zelf of laat ons team voor je bestellen, nieuw of tweedehands."
+  ],
+  "travel-rides": [
+   "Rit aanvragen",
+   "Nu of later een auto, ook rolstoeltoegankelijke voertuigen."
+  ],
+  "travel-cars": [
+   "Huurauto aanvragen",
+   "Data, plaats en bestuurder — wij komen terug met de volledige prijs, met handbediening als je die nodig hebt."
+  ],
+  "svc-travel-agency": [
+   "Reisplanning",
+   "Routes, budgetten en boekingen die op elkaar aansluiten."
+  ],
+  "svc-shared-trip": [
+   "Planner voor groepsreizen",
+   "Regel een groepsreis zonder de chaos van de groepsapp."
+  ]
+ },
+ "pl": {
+  "egg-incubator": [
+   "Prowadzenie wylęgarni",
+   "Poprowadź 21-dniowy cykl lęgu i sprawdź, ile naprawdę kosztuje wylęgarnia."
+  ],
+  "dairy-farm": [
+   "Gospodarstwo mleczne",
+   "Żywienie, dój i zdrowie stada — zestawione z ceną mleka."
+  ],
+  "poultry-farm": [
+   "Ferma drobiu",
+   "Wykorzystanie paszy, zdrowie stada i wąska marża między nimi."
+  ],
+  "cattle-dairy": [
+   "Bydło i pastwisko",
+   "Pastwisko, rozród i wydajność zaplanowane na cały sezon."
+  ],
+  "sheep-farm": [
+   "Sezon w owczarni",
+   "Wykot, strzyża i sprzedaż przez cały sezon."
+  ],
+  "perfume-lab": [
+   "Pracownia perfumeryjna",
+   "Skomponuj własny zapach i wyceń go jako linię produktową."
+  ],
+  "detergent-lab": [
+   "Pracownia detergentów",
+   "Opracuj środki czystości, które działają i mimo to zarabiają."
+  ],
+  "skin-care-lab": [
+   "Pracownia kosmetyczna",
+   "Twórz bezpieczne receptury i sprawdzaj je jak prawdziwą decyzję produktową."
+  ],
+  "chocolate-factory": [
+   "Fabryka czekolady",
+   "Zaopatrzenie, temperowanie i jakość w skali produkcyjnej."
+  ],
+  "global-kitchen": [
+   "Dowodzenie kuchnią",
+   "Karta, zespół i koszt surowca podczas pełnego serwisu."
+  ],
+  "barber-salon": [
+   "Zarządzanie salonem",
+   "Rezerwacje, fotele, ceny i lojalność, która płaci czynsz."
+  ],
+  "woodworking": [
+   "Warsztat stolarski",
+   "Materiały, kolejka zleceń i terminy, które się trzymają."
+  ],
+  "trade-tycoon": [
+   "Handel i przepływ gotówki",
+   "Kupuj, sprzedawaj i przetrwaj lukę gotówkową pomiędzy."
+  ],
+  "svc-economy": [
+   "Doradca gospodarki VX",
+   "Zrozum gospodarkę VX, zanim zbudujesz na niej biznes."
+  ],
+  "svc-radar-ai": [
+   "Radar rynku i ryzyka",
+   "Przeanalizuj dane, trendy i ryzyko strategiczne, zanim się zwiążesz."
+  ],
+  "svc-edu-empire": [
+   "Budowanie biznesu edukacyjnego",
+   "Zaprojektuj program, za którego ukończenie ludzie zapłacą."
+  ],
+  "network-noc": [
+   "Centrum operacji sieciowych",
+   "Awarie na żywo, prawdziwa triaż i zegar, który nie staje."
+  ],
+  "mobile-repair": [
+   "Mobilny warsztat napraw",
+   "Od ekranu po płytę — zdiagnozuj, zanim cokolwiek otworzysz."
+  ],
+  "laptop-repair": [
+   "Warsztat napraw laptopów",
+   "Sprzęt czy oprogramowanie? Udowodnij, zanim wymienisz część."
+  ],
+  "board-surgeon": [
+   "Mikrochirurgia płyt głównych",
+   "Naprawa na poziomie elementu, gdzie jeden błąd kosztuje płytę."
+  ],
+  "vehicle-diagnostics": [
+   "Diagnostyka i naprawa pojazdów",
+   "Na wejściu kody OBD-II, na wyjściu obroniona decyzja naprawcza."
+  ],
+  "solar-energy": [
+   "Elektrownia energii słonecznej",
+   "Dobierz instalację, śledź uzysk, wykaż zwrot."
+  ],
+  "hvac-systems": [
+   "Systemy HVAC",
+   "Obciążenia, kanały i serwis dla budynków, które sprawiają kłopoty."
+  ],
+  "aluminum-glazing": [
+   "Konstrukcje aluminiowe i szklenie",
+   "Od obmiaru i wyceny po czysty montaż."
+  ],
+  "logistics-supply": [
+   "Logistyka i łańcuch dostaw",
+   "Magazyn, flota i dostawcy zoptymalizowani w jednym budżecie."
+  ],
+  "marine-vessel": [
+   "Morskie centrum operacyjne",
+   "Prowadź flotę przez pogodę, porty i opóźnienia na kanałach."
+  ],
+  "svc-delivery": [
+   "Centrum dostaw ekspresowych",
+   "Trasy, kurierzy i obiecane terminy, które się bronią."
+  ],
+  "english-journey": [
+   "Ścieżka języka angielskiego",
+   "Uporządkowana praktyka z oceną, którą da się zmierzyć."
+  ],
+  "music-training": [
+   "Studio Treningu Muzycznego",
+   "Lekcje, ćwiczenie i postęp ku pewnemu wykonaniu."
+  ],
+  "svc-sports-coach": [
+   "Trener sportu i fitnessu",
+   "Program zbudowany wokół twojego ciała i twojego tygodnia."
+  ],
+  "svc-nutrition": [
+   "Poradnia dietetyczna",
+   "Plan żywienia, który utrzymasz dłużej niż tydzień."
+  ],
+  "svc-psychology": [
+   "Psychologia i dobrostan psychiczny",
+   "Prywatna przestrzeń, żeby coś przemyśleć do końca."
+  ],
+  "svc-empathy-oasis": [
+   "Oaza wsparcia",
+   "Spokojne miejsce, gdy dzień okazał się za ciężki."
+  ],
+  "svc-medical": [
+   "Wirtualna poradnia medyczna",
+   "Zrozum swoje objawy na tyle, by zadać właściwe pytania."
+  ],
+  "svc-skin-care": [
+   "Poradnia dermokosmetyczna",
+   "Pielęgnacja dobrana do twojej skóry, a nie do reklamy."
+  ],
+  "svc-hair-care": [
+   "Studio pielęgnacji włosów",
+   "Zabiegi i rutyny dla włosów, które naprawdę masz."
+  ],
+  "svc-social-guide": [
+   "Doradca umiejętności społecznych",
+   "Przećwicz rozmowę, zanim ją odbędziesz."
+  ],
+  "svc-career": [
+   "Centrum rozwoju kariery",
+   "CV, rozmowa i następny realny krok w twojej karierze."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Pełne kursy, ścieżki nauki i weryfikowalne certyfikaty."
+  ],
+  "ai-media-studio": [
+   "Studio mediów z AI",
+   "Obraz, głos, wideo i dokumenty tworzone w jednym miejscu."
+  ],
+  "voice-studio": [
+   "Studio głosu",
+   "Narracja i lektor w języku, którym mówi twoja publiczność."
+  ],
+  "svc-studio": [
+   "Studio kierunku twórczego",
+   "Pracuj z dyrektorem kreatywnym nad pomysłem, nie tylko nad plikiem."
+  ],
+  "svc-music": [
+   "Konserwatorium Muzyczne",
+   "Teoria i technika wykładane na twoim poziomie."
+  ],
+  "ocr-scan": [
+   "OCR i czytnik dokumentów",
+   "Zamień każdą drukowaną stronę w tekst do czytania, wyszukiwania i słuchania."
+  ],
+  "file-studio": [
+   "Studio plików",
+   "Konwertuj, kompresuj i naprawiaj pliki bez instalowania czegokolwiek."
+  ],
+  "montage-studio": [
+   "Studio montażu",
+   "Połącz nagrania, muzykę, zdjęcia i filmy w jeden plik audio lub wideo."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Kanały na żywo, sport i wiadomości w HD i 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Muzyka, wiadomości i stacje koraniczne, zawsze na antenie."
+  ],
+  "tech-consulting": [
+   "Doradztwo techniczne",
+   "Eksperckie wsparcie w technologiach wspomagających i dostępnych stanowiskach."
+  ],
+  "training": [
+   "Szkolenia i konfiguracja urządzeń",
+   "Zajęcia praktyczne, aż narzędzie naprawdę zacznie ci służyć."
+  ],
+  "import-purchasing": [
+   "Import i zakupy",
+   "Wyszukujemy i sprowadzamy od sprawdzonych dostawców na świecie."
+  ],
+  "digital-marketing": [
+   "Marketing cyfrowy",
+   "Docieraj do odbiorców włączającymi kampaniami, które działają."
+  ],
+  "web-design": [
+   "Projektowanie stron internetowych",
+   "Dostępne, szybkie strony zbudowane według dzisiejszych standardów."
+  ],
+  "svc-legal": [
+   "Doradztwo prawne",
+   "Umowy, prawa i prawo gospodarcze wyjaśnione po ludzku."
+  ],
+  "travel-flights": [
+   "Zapytanie o lot",
+   "Napisz dokąd i kiedy. Nasze biuro podróży odpowie z trasami i cenami."
+  ],
+  "travel-stays": [
+   "Zapytanie o hotel",
+   "Miasto, daty i goście — odpowiemy z pełną ceną."
+  ],
+  "assistive-sourcing": [
+   "Zakup środków pomocniczych",
+   "Znajdź zaufanych sprzedawców sprzętu wspomagającego, a potem zamów go przez nas lub porozmawiaj z zespołem."
+  ],
+  "global-shopping": [
+   "Zamówienia ze światowych sklepów",
+   "Amazon, AliExpress, eBay i inne — zamów samodzielnie albo zleć to naszemu zespołowi, nowe lub używane."
+  ],
+  "travel-rides": [
+   "Zapytanie o przejazd",
+   "Samochód teraz lub później, także pojazdy dostępne dla wózków."
+  ],
+  "travel-cars": [
+   "Zapytanie o wynajem auta",
+   "Daty, miejsce i kierowca — odpowiemy z pełną ceną, w razie potrzeby z ręcznym sterowaniem."
+  ],
+  "svc-travel-agency": [
+   "Planowanie podróży",
+   "Trasy, budżety i rezerwacje, które do siebie pasują."
+  ],
+  "svc-shared-trip": [
+   "Planer wyjazdu grupowego",
+   "Zorganizuj wyjazd grupowy bez chaosu na czacie."
+  ]
+ },
+ "pt": {
+  "egg-incubator": [
+   "Operação de incubatório",
+   "Conduza um ciclo de incubação de 21 dias e descubra quanto custa de verdade."
+  ],
+  "dairy-farm": [
+   "Operação leiteira",
+   "Alimentação, ordenha e saúde do rebanho — pesadas contra o que o leite paga."
+  ],
+  "poultry-farm": [
+   "Operação avícola",
+   "Conversão alimentar, saúde do lote e a margem estreita entre as duas."
+  ],
+  "cattle-dairy": [
+   "Pecuária e pastagem",
+   "Pasto, reprodução e produção planejados ao longo de uma safra inteira."
+  ],
+  "sheep-farm": [
+   "Manejo da safra ovina",
+   "Parição, tosquia e vendas ao longo de uma temporada completa."
+  ],
+  "perfume-lab": [
+   "Laboratório de perfumaria",
+   "Componha uma fragrância própria e precifique-a como linha de produto."
+  ],
+  "detergent-lab": [
+   "Laboratório de detergentes",
+   "Formule produtos de limpeza que funcionem e ainda deem lucro."
+  ],
+  "skin-care-lab": [
+   "Laboratório de cosméticos",
+   "Crie fórmulas seguras e teste-as como uma decisão real de produto."
+  ],
+  "chocolate-factory": [
+   "Fábrica de Chocolate",
+   "Compras, temperagem e qualidade em escala de produção."
+  ],
+  "global-kitchen": [
+   "Comando de cozinha",
+   "Cardápio, equipe e custo dos insumos durante um serviço cheio."
+  ],
+  "barber-salon": [
+   "Gestão de salão",
+   "Agenda, cadeiras, preços e a fidelidade que paga o aluguel."
+  ],
+  "woodworking": [
+   "Oficina de Marcenaria",
+   "Materiais, fila de trabalhos e prazos de entrega que se cumprem."
+  ],
+  "trade-tycoon": [
+   "Comércio e fluxo de caixa",
+   "Compre, venda e sobreviva ao vão de caixa que fica no meio."
+  ],
+  "svc-economy": [
+   "Consultor da economia VX",
+   "Entenda a economia VX antes de construir um negócio sobre ela."
+  ],
+  "svc-radar-ai": [
+   "Radar de mercado e risco",
+   "Analise dados, tendências e risco estratégico antes de se comprometer."
+  ],
+  "svc-edu-empire": [
+   "Construtor de negócio educacional",
+   "Desenhe um programa que as pessoas paguem para concluir."
+  ],
+  "network-noc": [
+   "Centro de operações de rede",
+   "Incidentes ao vivo, triagem de verdade e um relógio que não para."
+  ],
+  "mobile-repair": [
+   "Oficina de Reparação Móvel",
+   "Da tela à placa — diagnostique antes de abrir qualquer coisa."
+  ],
+  "laptop-repair": [
+   "Oficina de Reparação de Portáteis",
+   "Hardware ou software? Prove antes de trocar uma peça."
+  ],
+  "board-surgeon": [
+   "Microcirurgia em placas",
+   "Reparo no nível do componente, onde um passo errado custa a placa."
+  ],
+  "vehicle-diagnostics": [
+   "Diagnóstico e reparo automotivo",
+   "Entram códigos OBD-II, sai uma decisão de reparo defensável."
+  ],
+  "solar-energy": [
+   "Central de Energia Solar",
+   "Dimensione o arranjo, acompanhe a geração, comprove o retorno."
+  ],
+  "hvac-systems": [
+   "Sistemas de HVAC",
+   "Cargas, dutos e manutenção para prédios que se comportam mal."
+  ],
+  "aluminum-glazing": [
+   "Esquadrias de alumínio e vidros",
+   "Do levantamento e do orçamento até uma instalação impecável."
+  ],
+  "logistics-supply": [
+   "Logística e Cadeia de Abastecimento",
+   "Armazém, frota e fornecedores otimizados dentro de um só orçamento."
+  ],
+  "marine-vessel": [
+   "Centro de operações marítimas",
+   "Acompanhe uma frota entre o clima, os portos e os atrasos de canal."
+  ],
+  "svc-delivery": [
+   "Central de entrega expressa",
+   "Rotas, entregadores e prazos prometidos que se sustentam."
+  ],
+  "english-journey": [
+   "Jornada em Inglês",
+   "Prática estruturada com retorno que você consegue medir."
+  ],
+  "music-training": [
+   "Estúdio de Treino Musical",
+   "Aulas, prática e progresso rumo a uma apresentação segura."
+  ],
+  "svc-sports-coach": [
+   "Treinador de esportes & condicionamento físico",
+   "Um programa montado em torno do seu corpo e da sua semana."
+  ],
+  "svc-nutrition": [
+   "Clínica de nutrição",
+   "Um plano alimentar que você sustenta por mais de uma semana."
+  ],
+  "svc-psychology": [
+   "Psicologia e bem-estar mental",
+   "Um espaço reservado para pensar algo até o fim."
+  ],
+  "svc-empathy-oasis": [
+   "Oásis de acolhimento",
+   "Um lugar calmo quando o dia foi demais."
+  ],
+  "svc-medical": [
+   "Consultório médico virtual",
+   "Entenda seus sintomas o bastante para fazer as perguntas certas."
+  ],
+  "svc-skin-care": [
+   "Clínica de pele",
+   "Uma rotina feita para a sua pele, não para um anúncio."
+  ],
+  "svc-hair-care": [
+   "Estúdio de cuidados capilares",
+   "Tratamentos e rotinas para o cabelo que você realmente tem."
+  ],
+  "svc-social-guide": [
+   "Consultor de habilidades sociais",
+   "Ensaie a conversa antes de tê-la."
+  ],
+  "svc-career": [
+   "Centro de desenvolvimento de carreira",
+   "Currículo, entrevista e o próximo passo real na sua carreira."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Cursos completos, trilhas de aprendizagem e certificados verificáveis."
+  ],
+  "ai-media-studio": [
+   "Estúdio de mídia com IA",
+   "Imagem, voz, vídeo e documentos produzidos em um só lugar."
+  ],
+  "voice-studio": [
+   "Estúdio de Voz",
+   "Narração e locução no idioma que o seu público fala."
+  ],
+  "svc-studio": [
+   "Estúdio de direção criativa",
+   "Trabalhe com um diretor criativo na ideia, não só no arquivo."
+  ],
+  "svc-music": [
+   "Piano",
+   "Teoria e técnica ensinadas no nível em que você está."
+  ],
+  "ocr-scan": [
+   "OCR e leitor de documentos",
+   "Transforme qualquer página impressa em texto para ler, buscar e ouvir."
+  ],
+  "file-studio": [
+   "Estúdio de arquivos",
+   "Converta, comprima e repare arquivos sem instalar nada."
+  ],
+  "montage-studio": [
+   "Estúdio de montagem",
+   "Junte gravações, música, fotos e vídeos em um único áudio ou vídeo."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Canais ao vivo, esportes e notícias em HD e 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Música, notícias e estações do Alcorão, sempre no ar."
+  ],
+  "tech-consulting": [
+   "Consultoria técnica",
+   "Orientação especializada em tecnologia assistiva e ambientes acessíveis."
+  ],
+  "training": [
+   "Formação e configuração de dispositivos",
+   "Sessões práticas até a ferramenta funcionar de verdade para você."
+  ],
+  "import-purchasing": [
+   "Importação e Compras",
+   "Buscamos e importamos de fornecedores globais verificados."
+  ],
+  "digital-marketing": [
+   "Marketing digital",
+   "Alcance seu público com campanhas inclusivas que convertem."
+  ],
+  "web-design": [
+   "Design de websites",
+   "Sites acessíveis e rápidos, feitos com padrões atuais."
+  ],
+  "svc-legal": [
+   "Consultoria jurídica",
+   "Contratos, direitos e direito empresarial explicados com clareza."
+  ],
+  "travel-flights": [
+   "Pedido de voo",
+   "Diga para onde e quando. O nosso balcão de viagens responde com rotas e tarifas."
+  ],
+  "travel-stays": [
+   "Pedido de hotel",
+   "Cidade, datas e quem vai ficar — respondemos com o preço completo."
+  ],
+  "assistive-sourcing": [
+   "Compra de produtos de apoio",
+   "Encontre vendedores de confiança de produtos de apoio; depois peça que compremos um ou fale com a nossa equipa."
+  ],
+  "global-shopping": [
+   "Encomendar em lojas globais",
+   "Amazon, AliExpress, eBay e outras — encomende você mesmo ou deixe a nossa equipa encomendar por si, novo ou usado."
+  ],
+  "travel-rides": [
+   "Pedido de transporte",
+   "Um carro agora ou mais tarde, incluindo veículos acessíveis a cadeira de rodas."
+  ],
+  "travel-cars": [
+   "Pedido de aluguer de carro",
+   "Datas, local e condutor — respondemos com o preço completo, com comandos manuais se precisar."
+  ],
+  "svc-travel-agency": [
+   "Planejamento de viagem",
+   "Roteiros, orçamentos e reservas que se encaixam."
+  ],
+  "svc-shared-trip": [
+   "Planejador de viagem em grupo",
+   "Organize uma viagem em grupo sem o caos do grupo de mensagens."
+  ]
+ },
+ "ru": {
+  "egg-incubator": [
+   "Работа инкубатория",
+   "Проведите 21-дневный цикл инкубации и узнайте, во что он обходится."
+  ],
+  "dairy-farm": [
+   "Молочная ферма",
+   "Кормление, дойка и здоровье стада — в противовес выручке за молоко."
+  ],
+  "poultry-farm": [
+   "Птицеферма",
+   "Конверсия корма, здоровье поголовья и узкая маржа между ними."
+  ],
+  "cattle-dairy": [
+   "Скотоводство и пастбища",
+   "Пастбище, разведение и продуктивность, спланированные на сезон."
+  ],
+  "sheep-farm": [
+   "Овцеводческий сезон",
+   "Окот, стрижка и продажи в течение полного сезона."
+  ],
+  "perfume-lab": [
+   "Парфюмерная лаборатория",
+   "Составьте собственный аромат и посчитайте его как товарную линейку."
+  ],
+  "detergent-lab": [
+   "Лаборатория моющих средств",
+   "Разработайте средства, которые действительно моют и всё же приносят доход."
+  ],
+  "skin-care-lab": [
+   "Лаборатория ухода за кожей",
+   "Создайте безопасные формулы и проверьте их как настоящее решение о продукте."
+  ],
+  "chocolate-factory": [
+   "Шоколадная фабрика",
+   "Закупки, темперирование и качество в производственном масштабе."
+  ],
+  "global-kitchen": [
+   "Управление кухней",
+   "Меню, бригада и себестоимость в разгар полной посадки."
+  ],
+  "barber-salon": [
+   "Управление салоном",
+   "Записи, кресла, цены и лояльность, которая платит аренду."
+  ],
+  "woodworking": [
+   "Мастерская по деревообработке",
+   "Материалы, очередь заказов и сроки, которые выдерживаются."
+  ],
+  "trade-tycoon": [
+   "Торговля и денежный поток",
+   "Покупайте, продавайте и переживите кассовый разрыв между сделками."
+  ],
+  "svc-economy": [
+   "Советник по экономике VX",
+   "Разберитесь в экономике VX, прежде чем строить на ней дело."
+  ],
+  "svc-radar-ai": [
+   "Радар рынка и рисков",
+   "Изучите данные, тренды и стратегический риск, прежде чем решаться."
+  ],
+  "svc-edu-empire": [
+   "Конструктор образовательного бизнеса",
+   "Спроектируйте программу, за прохождение которой готовы платить."
+  ],
+  "network-noc": [
+   "Центр управления сетью",
+   "Инциденты в реальном времени, настоящая сортировка и часы, которые не стоят."
+  ],
+  "mobile-repair": [
+   "Мобильная ремонтная мастерская",
+   "От экрана до платы — поставьте диагноз, прежде чем что-то вскрывать."
+  ],
+  "laptop-repair": [
+   "Ремонтная мастерская для ноутбуков",
+   "Железо или софт? Докажите, прежде чем менять деталь."
+  ],
+  "board-surgeon": [
+   "Микропайка на уровне платы",
+   "Ремонт на уровне компонента, где одно неверное движение стоит платы."
+  ],
+  "vehicle-diagnostics": [
+   "Диагностика и ремонт автомобиля",
+   "На входе коды OBD-II, на выходе обоснованное решение о ремонте."
+  ],
+  "solar-energy": [
+   "Солнечная электростанция",
+   "Рассчитайте массив, следите за выработкой, докажите окупаемость."
+  ],
+  "hvac-systems": [
+   "Системы HVAC",
+   "Нагрузки, воздуховоды и обслуживание для зданий, которые ведут себя плохо."
+  ],
+  "aluminum-glazing": [
+   "Алюминиевые конструкции и остекление",
+   "От обмера и сметы до чистого монтажа."
+  ],
+  "logistics-supply": [
+   "Логистика и цепочка поставок",
+   "Склад, автопарк и поставщики, сведённые в один бюджет."
+  ],
+  "marine-vessel": [
+   "Морской операционный центр",
+   "Ведите флот сквозь погоду, порты и задержки на каналах."
+  ],
+  "svc-delivery": [
+   "Хаб экспресс-доставки",
+   "Маршруты, курьеры и обещанные сроки, которые выдерживаются."
+  ],
+  "english-journey": [
+   "Английский путь",
+   "Системная практика с обратной связью, которую можно измерить."
+  ],
+  "music-training": [
+   "Студия музыкального обучения",
+   "Занятия, практика и путь к уверенному выступлению."
+  ],
+  "svc-sports-coach": [
+   "Тренер по спорту и фитнесу",
+   "Программа, построенная вокруг вашего тела и вашей недели."
+  ],
+  "svc-nutrition": [
+   "Кабинет диетологии",
+   "План питания, которого хватит дольше, чем на неделю."
+  ],
+  "svc-psychology": [
+   "Психология и душевное здоровье",
+   "Отдельное пространство, чтобы что-то обдумать."
+  ],
+  "svc-empathy-oasis": [
+   "Оазис поддержки",
+   "Тихое место, когда день оказался слишком тяжёлым."
+  ],
+  "svc-medical": [
+   "Виртуальный медицинский кабинет",
+   "Поймите свои симптомы настолько, чтобы задать правильные вопросы."
+  ],
+  "svc-skin-care": [
+   "Кабинет ухода за кожей",
+   "Уход, подобранный под вашу кожу, а не под рекламу."
+  ],
+  "svc-hair-care": [
+   "Студия ухода за волосами",
+   "Процедуры и уход для тех волос, которые у вас есть."
+  ],
+  "svc-social-guide": [
+   "Наставник по общению",
+   "Отрепетируйте разговор до того, как он состоится."
+  ],
+  "svc-career": [
+   "Центр развития карьеры",
+   "Резюме, собеседование и следующий настоящий шаг в карьере."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Полные курсы, учебные траектории и проверяемые сертификаты."
+  ],
+  "ai-media-studio": [
+   "Медиастудия с ИИ",
+   "Изображение, голос, видео и документы — в одном месте."
+  ],
+  "voice-studio": [
+   "Студия голоса",
+   "Дикторская начитка на языке, на котором говорит ваша аудитория."
+  ],
+  "svc-studio": [
+   "Студия креативного руководства",
+   "Работайте с креативным директором над идеей, а не только над файлом."
+  ],
+  "svc-music": [
+   "Пианино",
+   "Теория и техника, объяснённые на вашем уровне."
+  ],
+  "ocr-scan": [
+   "OCR и чтение документов",
+   "Превратите любую печатную страницу в текст, который можно читать, искать и слушать."
+  ],
+  "file-studio": [
+   "Студия файлов",
+   "Конвертируйте, сжимайте и восстанавливайте файлы, ничего не устанавливая."
+  ],
+  "montage-studio": [
+   "Студия монтажа",
+   "Объедините записи, музыку, фото и видео в один аудио- или видеофайл."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Прямые каналы, спорт и новости в HD и 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Музыка, новости и коранические станции — всегда в эфире."
+  ],
+  "tech-consulting": [
+   "Технический консалтинг",
+   "Экспертная помощь по вспомогательным технологиям и доступным рабочим местам."
+  ],
+  "training": [
+   "Обучение и настройка устройств",
+   "Практические занятия, пока инструмент действительно не заработает для вас."
+  ],
+  "import-purchasing": [
+   "Импорт и закупки",
+   "Мы находим и ввозим товар у проверенных поставщиков по всему миру."
+  ],
+  "digital-marketing": [
+   "Цифровой маркетинг",
+   "Дотянитесь до аудитории инклюзивными кампаниями, которые работают."
+  ],
+  "web-design": [
+   "Дизайн сайта",
+   "Доступные и быстрые сайты, сделанные по современным стандартам."
+  ],
+  "svc-legal": [
+   "Юридическая консультация",
+   "Договоры, права и хозяйственное право простым языком."
+  ],
+  "travel-flights": [
+   "Заявка на авиаперелёт",
+   "Напишите, куда и когда. Наша служба поездок пришлёт маршруты и тарифы."
+  ],
+  "travel-stays": [
+   "Заявка на отель",
+   "Город, даты и кто будет жить — мы пришлём полную стоимость."
+  ],
+  "assistive-sourcing": [
+   "Подбор вспомогательных устройств",
+   "Найдите надёжных продавцов вспомогательных устройств, а затем закажите через нас или поговорите с нашей командой."
+  ],
+  "global-shopping": [
+   "Заказ из зарубежных магазинов",
+   "Amazon, AliExpress, eBay и другие — заказывайте сами или поручите нашей команде, новое или подержанное."
+  ],
+  "travel-rides": [
+   "Заявка на поездку",
+   "Машина сейчас или позже, включая автомобили, доступные для инвалидной коляски."
+  ],
+  "travel-cars": [
+   "Заявка на аренду авто",
+   "Даты, место и водитель — мы пришлём полную стоимость, при необходимости с ручным управлением."
+  ],
+  "svc-travel-agency": [
+   "Планирование поездок",
+   "Маршруты, бюджеты и брони, которые сходятся друг с другом."
+  ],
+  "svc-shared-trip": [
+   "Планировщик совместной поездки",
+   "Организуйте групповую поездку без хаоса в общем чате."
+  ]
+ },
+ "tr": {
+  "egg-incubator": [
+   "Kuluçkahane İşletmesi",
+   "21 günlük bir kuluçka döngüsü yürüt ve kuluçkahanenin gerçek maliyetini öğren."
+  ],
+  "dairy-farm": [
+   "Süt Çiftliği İşletmesi",
+   "Yemleme, sağım ve sürü sağlığı — süt gelirine karşı tartılır."
+  ],
+  "poultry-farm": [
+   "Kanatlı Çiftliği İşletmesi",
+   "Yem dönüşümü, sürü sağlığı ve ikisi arasındaki dar kâr payı."
+  ],
+  "cattle-dairy": [
+   "Büyükbaş ve Mera İşletmesi",
+   "Mera, damızlık ve verim bir sezon boyunca planlanır."
+  ],
+  "sheep-farm": [
+   "Koyun Sezonu Yönetimi",
+   "Tam bir sezon boyunca kuzulama, kırkım ve satış."
+  ],
+  "perfume-lab": [
+   "Parfüm Formülasyon Laboratuvarı",
+   "Kendi kokunu harmanla ve onu bir ürün hattı gibi maliyetlendir."
+  ],
+  "detergent-lab": [
+   "Deterjan Üretim Laboratuvarı",
+   "İşe yarayan ve yine de kazandıran temizlik ürünleri formüle et."
+  ],
+  "skin-care-lab": [
+   "Cilt Bakımı Ürün Laboratuvarı",
+   "Güvenli formüller oluştur ve onları gerçek bir ürün kararı gibi sına."
+  ],
+  "chocolate-factory": [
+   "Çikolata Fabrikası",
+   "Üretim ölçeğinde tedarik, temperleme ve kalite."
+  ],
+  "global-kitchen": [
+   "Restoran Mutfak Komutası",
+   "Yoğun bir servis boyunca menü, ekip ve gıda maliyeti."
+  ],
+  "barber-salon": [
+   "Salon İşletmeciliği",
+   "Randevular, koltuklar, fiyatlar ve kirayı ödeyen sadakat."
+  ],
+  "woodworking": [
+   "Marangozluk Atölyesi",
+   "Malzeme, iş sırası ve tutan teslim tarihleri."
+  ],
+  "trade-tycoon": [
+   "Ticaret ve Nakit Akışı",
+   "Al, sat ve arada kalan nakit boşluğundan sağ çık."
+  ],
+  "svc-economy": [
+   "VX Ekonomi Danışmanı",
+   "Üzerine iş kurmadan önce VX ekonomisini anla."
+  ],
+  "svc-radar-ai": [
+   "Pazar ve Risk Radarı",
+   "Karar vermeden önce veriyi, eğilimleri ve stratejik riski tara."
+  ],
+  "svc-edu-empire": [
+   "Eğitim İşi Kurucusu",
+   "İnsanların bitirmek için para ödeyeceği bir program tasarla."
+  ],
+  "network-noc": [
+   "Ağ Operasyon Merkezi",
+   "Canlı olaylar, gerçek triyaj ve durmayan bir saat."
+  ],
+  "mobile-repair": [
+   "Mobil Tamir Atölyesi",
+   "Ekrandan anakarta — bir şey açmadan önce teşhis koy."
+  ],
+  "laptop-repair": [
+   "Dizüstü Bilgisayar Tamir Atölyesi",
+   "Donanım mı yazılım mı? Parça değiştirmeden önce kanıtla."
+  ],
+  "board-surgeon": [
+   "Kart Düzeyinde Mikro Cerrahi",
+   "Yanlış hamlenin kartı götürdüğü, bileşen düzeyinde onarım."
+  ],
+  "vehicle-diagnostics": [
+   "Araç Teşhis ve Onarımı",
+   "İçeri OBD-II kodları, dışarı savunulabilir bir onarım kararı."
+  ],
+  "solar-energy": [
+   "Güneş Enerjisi Santrali",
+   "Diziyi boyutlandır, verimi izle, geri ödemeyi kanıtla."
+  ],
+  "hvac-systems": [
+   "HVAC Sistemleri",
+   "Kötü davranan binalar için yük, kanal ve bakım."
+  ],
+  "aluminum-glazing": [
+   "Alüminyum ve Cam İşleri",
+   "Metrajdan ve tekliften temiz bir montaja."
+  ],
+  "logistics-supply": [
+   "Lojistik & Tedarik Zinciri",
+   "Depo, filo ve tedarikçiler tek bir bütçeye göre iyileştirilir."
+  ],
+  "marine-vessel": [
+   "Denizcilik Operasyon Merkezi",
+   "Bir filoyu hava, limanlar ve kanal gecikmeleri arasında izle."
+  ],
+  "svc-delivery": [
+   "Hızlı Teslimat Merkezi",
+   "Rotalar, kuryeler ve tutan söz verilmiş süreler."
+  ],
+  "english-journey": [
+   "İngilizce Yolculuğu",
+   "Ölçebileceğin geri bildirimle yapılandırılmış pratik."
+  ],
+  "music-training": [
+   "Müzik Eğitim Stüdyosu",
+   "Dersler, çalışma ve güvenli bir performansa doğru ilerleme."
+  ],
+  "svc-sports-coach": [
+   "Spor ve Fitness Antrenörü",
+   "Bedenine ve haftana göre kurulmuş bir program."
+  ],
+  "svc-nutrition": [
+   "Beslenme Kliniği",
+   "Bir haftadan uzun sürdürebileceğin bir beslenme planı."
+  ],
+  "svc-psychology": [
+   "Psikoloji ve Ruh Sağlığı",
+   "Bir şeyi enine boyuna düşünmek için özel bir alan."
+  ],
+  "svc-empathy-oasis": [
+   "Şefkat Vahası",
+   "Gün ağır geldiğinde sakin bir yer."
+  ],
+  "svc-medical": [
+   "Sanal Tıp Kliniği",
+   "Doğru soruları sorabilecek kadar belirtilerini anla."
+  ],
+  "svc-skin-care": [
+   "Cilt Bakım Kliniği",
+   "Bir reklama değil, senin cildine göre bir rutin."
+  ],
+  "svc-hair-care": [
+   "Saç Bakım Stüdyosu",
+   "Gerçekten sahip olduğun saç için bakım ve rutinler."
+  ],
+  "svc-social-guide": [
+   "Sosyal Beceri Danışmanı",
+   "Konuşmayı yapmadan önce prova et."
+  ],
+  "svc-career": [
+   "Kariyer Gelişim Merkezi",
+   "Özgeçmiş, mülakat ve kariyerindeki bir sonraki gerçek adım."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Tam kurslar, öğrenme yolları ve doğrulanabilir sertifikalar."
+  ],
+  "ai-media-studio": [
+   "Yapay Zekâ Medya Stüdyosu",
+   "Görsel, ses, video ve belge üretimi tek bir yerde."
+  ],
+  "voice-studio": [
+   "Ses Stüdyosu",
+   "Kitlenin konuştuğu dilde anlatım ve seslendirme."
+  ],
+  "svc-studio": [
+   "Yaratıcı Yönetim Stüdyosu",
+   "Yalnızca dosya üzerinde değil, fikir üzerinde bir yaratıcı yönetmenle çalış."
+  ],
+  "svc-music": [
+   "Piyano",
+   "Bulunduğun seviyede anlatılan teori ve teknik."
+  ],
+  "ocr-scan": [
+   "OCR ve Belge Okuyucu",
+   "Basılı her sayfayı okunabilir, aranabilir ve dinlenebilir metne çevir."
+  ],
+  "file-studio": [
+   "Dosya Stüdyosu",
+   "Hiçbir şey kurmadan dosyaları dönüştür, küçült ve onar."
+  ],
+  "montage-studio": [
+   "Montaj Stüdyosu",
+   "Kayıtları, müziği, fotoğrafları ve videoları tek bir ses veya video dosyasında birleştirin."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "HD ve 4K canlı kanallar, spor ve haber."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Müzik, haber ve Kur'an istasyonları, hep açık."
+  ],
+  "tech-consulting": [
+   "Teknik danışmanlık",
+   "Yardımcı teknoloji ve erişilebilir kurulumlar için uzman rehberliği."
+  ],
+  "training": [
+   "Eğitim & Cihaz kurulumu",
+   "Araç senin için gerçekten çalışana kadar uygulamalı oturumlar."
+  ],
+  "import-purchasing": [
+   "İthalat & Satın Alma",
+   "Denetlenmiş küresel tedarikçilerden bulup ithal ediyoruz."
+  ],
+  "digital-marketing": [
+   "Dijital pazarlama",
+   "Kitlene dönüşüm getiren kapsayıcı kampanyalarla ulaş."
+  ],
+  "web-design": [
+   "Web sitesi tasarımı",
+   "Güncel standartlara göre kurulmuş erişilebilir, hızlı siteler."
+  ],
+  "svc-legal": [
+   "Hukuki Danışmanlık",
+   "Sözleşmeler, haklar ve ticaret hukuku sade bir dille."
+  ],
+  "travel-flights": [
+   "Uçuş talebi",
+   "Nereye ve ne zaman olduğunu yazın. Seyahat masamız rota ve ücretlerle dönüş yapar."
+  ],
+  "travel-stays": [
+   "Otel talebi",
+   "Şehir, tarihler ve kimlerin kalacağı — toplam fiyatla dönüş yaparız."
+  ],
+  "assistive-sourcing": [
+   "Yardımcı ürün temini",
+   "Yardımcı ürünlerin güvenilir satıcılarını bulun, sonra siparişi bize verin ya da ekibimizle konuşun."
+  ],
+  "global-shopping": [
+   "Global mağazalardan sipariş",
+   "Amazon, AliExpress, eBay ve daha fazlası — kendiniz sipariş verin ya da sıfır veya ikinci el ürünü ekibimize sipariş ettirin."
+  ],
+  "travel-rides": [
+   "Araç çağırma talebi",
+   "Şimdi ya da sonrası için araç, tekerlekli sandalyeye uygun araçlar dahil."
+  ],
+  "travel-cars": [
+   "Araç kiralama talebi",
+   "Tarih, yer ve sürücü — toplam fiyatla dönüş yaparız, gerekirse el kumandalı araçla."
+  ],
+  "svc-travel-agency": [
+   "Seyahat Planlama",
+   "Birbirine oturan güzergâhlar, bütçeler ve rezervasyonlar."
+  ],
+  "svc-shared-trip": [
+   "Ortak Gezi Planlayıcı",
+   "Grup sohbetinin kargaşası olmadan bir grup gezisi düzenle."
+  ]
+ },
+ "ur": {
+  "egg-incubator": [
+   "ہیچری کا نظم",
+   "21 دن کا انکیوبیشن سائیکل چلائیں اور جانیں کہ ہیچری واقعی کتنی لاگت مانگتی ہے۔"
+  ],
+  "dairy-farm": [
+   "ڈیری فارم کا نظم",
+   "خوراک، دودھ دوہنا اور ریوڑ کی صحت — دودھ کی آمدنی کے مقابل۔"
+  ],
+  "poultry-farm": [
+   "پولٹری فارم کا نظم",
+   "خوراک کی تبدیلی، ریوڑ کی صحت اور دونوں کے بیچ کا تنگ منافع۔"
+  ],
+  "cattle-dairy": [
+   "مویشی اور چراگاہ کا کاروبار",
+   "چراگاہ، افزائشِ نسل اور پیداوار، پورے موسم کے لیے منصوبہ بند۔"
+  ],
+  "sheep-farm": [
+   "بھیڑ کے موسم کا انتظام",
+   "پورے ایک موسم میں بچے دینا، اون کترنا اور فروخت۔"
+  ],
+  "perfume-lab": [
+   "عطر سازی لیبارٹری",
+   "اپنی پہچان والی خوشبو بنائیں اور اسے پروڈکٹ لائن کی طرح لاگت دیں۔"
+  ],
+  "detergent-lab": [
+   "ڈٹرجنٹ پیداوار لیبارٹری",
+   "ایسے صفائی کے محلول بنائیں جو کام بھی کریں اور کمائی بھی دیں۔"
+  ],
+  "skin-care-lab": [
+   "جلد کی مصنوعات کی لیبارٹری",
+   "محفوظ فارمولے بنائیں اور انہیں ایک اصل پروڈکٹ فیصلے کی طرح جانچیں۔"
+  ],
+  "chocolate-factory": [
+   "چاکلیٹ فیکٹری",
+   "پیداواری پیمانے پر خریداری، ٹیمپرنگ اور معیار۔"
+  ],
+  "global-kitchen": [
+   "ریستوران کچن کی کمان",
+   "بھرپور سروس کے دوران مینو، عملہ اور خوراک کی لاگت۔"
+  ],
+  "barber-salon": [
+   "سیلون کے کاروبار کا نظم",
+   "بکنگ، کرسیاں، قیمتیں اور وہ وفاداری جو کرایہ ادا کرتی ہے۔"
+  ],
+  "woodworking": [
+   "ورکنگ بڑھئی کی ورکشاپ",
+   "مواد، کاموں کی قطار اور ایسی تاریخیں جو پوری ہوں۔"
+  ],
+  "trade-tycoon": [
+   "تجارت اور نقدی کا بہاؤ",
+   "خریدیں، بیچیں اور بیچ میں آنے والے نقدی کے خلا سے بچ نکلیں۔"
+  ],
+  "svc-economy": [
+   "VX معیشت کا مشیر",
+   "اس پر کاروبار کھڑا کرنے سے پہلے VX معیشت کو سمجھیں۔"
+  ],
+  "svc-radar-ai": [
+   "مارکیٹ اور خطرے کا ریڈار",
+   "عہد کرنے سے پہلے ڈیٹا، رجحانات اور تزویراتی خطرہ جانچیں۔"
+  ],
+  "svc-edu-empire": [
+   "تعلیمی کاروبار کی تعمیر",
+   "ایسا پروگرام بنائیں جسے مکمل کرنے کے لیے لوگ ادائیگی کریں۔"
+  ],
+  "network-noc": [
+   "نیٹ ورک آپریشنز سینٹر",
+   "براہِ راست واقعات، اصل ترجیح بندی اور ایک گھڑی جو رکتی نہیں۔"
+  ],
+  "mobile-repair": [
+   "موبائل ریپیئر ورکشاپ",
+   "اسکرین سے بورڈ تک — کچھ کھولنے سے پہلے تشخیص کریں۔"
+  ],
+  "laptop-repair": [
+   "لیپ ٹاپ ریپیئر ورکشاپ",
+   "ہارڈ ویئر یا سافٹ ویئر؟ پرزہ بدلنے سے پہلے ثابت کریں۔"
+  ],
+  "board-surgeon": [
+   "بورڈ سطح کی مائیکرو سرجری",
+   "پرزے کی سطح پر مرمت، جہاں ایک غلط قدم پورا بورڈ لے ڈوبے۔"
+  ],
+  "vehicle-diagnostics": [
+   "گاڑی کی تشخیص و مرمت",
+   "اندر OBD-II کوڈز، باہر ایک قابلِ دفاع مرمت کا فیصلہ۔"
+  ],
+  "solar-energy": [
+   "سولر انرجی پلانٹ",
+   "اریے کا حجم طے کریں، پیداوار دیکھیں، واپسی ثابت کریں۔"
+  ],
+  "hvac-systems": [
+   "HVAC سسٹمز",
+   "ان عمارتوں کے لیے بوجھ، ڈکٹنگ اور دیکھ بھال جو تنگ کرتی ہیں۔"
+  ],
+  "aluminum-glazing": [
+   "ایلومینیم اور شیشے کا کام",
+   "پیمائش اور تخمینے سے صاف ستھری تنصیب تک۔"
+  ],
+  "logistics-supply": [
+   "لا جِسٹکس & سپلائی چین",
+   "گودام، بیڑا اور سپلائرز، ایک ہی بجٹ پر بہتر بنائے گئے۔"
+  ],
+  "marine-vessel": [
+   "بحری آپریشنز سینٹر",
+   "موسم، بندرگاہوں اور نہر کی تاخیر کے بیچ ایک بیڑے کو چلائیں۔"
+  ],
+  "svc-delivery": [
+   "ایکسپریس ڈیلیوری حب",
+   "راستے، سوار اور وعدہ شدہ اوقات جو پورے ہوں۔"
+  ],
+  "english-journey": [
+   "انگلش جرنی",
+   "منظم مشق، ایسی رائے کے ساتھ جسے آپ ناپ سکیں۔"
+  ],
+  "music-training": [
+   "میوزک ٹریننگ اسٹوڈیو",
+   "اسباق، مشق اور ایک پُراعتماد پرفارمنس کی طرف پیش رفت۔"
+  ],
+  "svc-sports-coach": [
+   "اسپورٹس اور فٹنس کوچ",
+   "ایک پروگرام جو آپ کے جسم اور آپ کے ہفتے کے گرد بنا ہو۔"
+  ],
+  "svc-nutrition": [
+   "غذائیت کا کلینک",
+   "ایسا کھانے کا منصوبہ جو ایک ہفتے سے زیادہ چل سکے۔"
+  ],
+  "svc-psychology": [
+   "نفسیات اور ذہنی تندرستی",
+   "کسی بات کو پوری طرح سوچنے کے لیے ایک نجی جگہ۔"
+  ],
+  "svc-empathy-oasis": [
+   "ہمدردی کا نخلستان",
+   "جب دن بہت بھاری گزرا ہو تو ایک پُرسکون جگہ۔"
+  ],
+  "svc-medical": [
+   "ورچوئل میڈیکل کلینک",
+   "اپنی علامات اتنی سمجھیں کہ درست سوال پوچھ سکیں۔"
+  ],
+  "svc-skin-care": [
+   "جلد کی دیکھ بھال کا کلینک",
+   "ایسا معمول جو آپ کی جلد کے مطابق ہو، کسی اشتہار کے نہیں۔"
+  ],
+  "svc-hair-care": [
+   "بالوں کی دیکھ بھال کا اسٹوڈیو",
+   "اُن بالوں کے لیے علاج اور معمولات جو واقعی آپ کے ہیں۔"
+  ],
+  "svc-social-guide": [
+   "سماجی مہارتوں کا مشیر",
+   "گفتگو کرنے سے پہلے اس کی مشق کریں۔"
+  ],
+  "svc-career": [
+   "کیریئر ترقی مرکز",
+   "سی وی، انٹرویو اور آپ کے کیریئر کا اگلا اصل قدم۔"
+  ],
+  "academy": [
+   "Visionex Academy",
+   "مکمل کورسز، سیکھنے کے راستے اور قابلِ تصدیق اسناد۔"
+  ],
+  "ai-media-studio": [
+   "AI میڈیا اسٹوڈیو",
+   "تصویر، آواز، ویڈیو اور دستاویز کی تیاری ایک ہی جگہ۔"
+  ],
+  "voice-studio": [
+   "وائس اسٹوڈیو",
+   "اُس زبان میں بیانیہ اور صداکاری جو آپ کے سامعین بولتے ہیں۔"
+  ],
+  "svc-studio": [
+   "تخلیقی ہدایت کاری اسٹوڈیو",
+   "صرف فائل پر نہیں، خیال پر ایک تخلیقی ہدایت کار کے ساتھ کام کریں۔"
+  ],
+  "svc-music": [
+   "پیانو",
+   "نظریہ اور تکنیک، اُسی سطح پر پڑھائے جاتے ہیں جہاں آپ ہیں۔"
+  ],
+  "ocr-scan": [
+   "OCR اور دستاویز خواں",
+   "کسی بھی چھپے صفحے کو ایسے متن میں بدلیں جو پڑھا، تلاش اور سنا جا سکے۔"
+  ],
+  "file-studio": [
+   "فائل اسٹوڈیو",
+   "کچھ انسٹال کیے بغیر فائلیں بدلیں، دبائیں اور درست کریں۔"
+  ],
+  "montage-studio": [
+   "مونتاج اسٹوڈیو",
+   "ریکارڈنگز، موسیقی، تصاویر اور ویڈیوز کو ایک آڈیو یا ویڈیو میں جوڑیں۔"
+  ],
+  "live-tv": [
+   "VisionTV",
+   "HD اور 4K میں براہِ راست چینلز، کھیل اور خبریں۔"
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "موسیقی، خبریں اور قرآنی اسٹیشن، ہمیشہ چالو۔"
+  ],
+  "tech-consulting": [
+   "ٹیکنیکل کنسلٹنگ",
+   "معاون ٹیکنالوجی اور قابلِ رسائی سیٹ اپ پر ماہرانہ رہنمائی۔"
+  ],
+  "training": [
+   "ٹریننگ اور ڈیوائس سیٹ اپ",
+   "عملی نشستیں، جب تک آلہ واقعی آپ کے کام نہ آنے لگے۔"
+  ],
+  "import-purchasing": [
+   "درآمد اور خریداری",
+   "ہم جانچے ہوئے عالمی سپلائرز سے تلاش اور درآمد کرتے ہیں۔"
+  ],
+  "digital-marketing": [
+   "ڈیجیٹل مارکیٹنگ",
+   "ایسی شمولیتی مہمات سے اپنے سامعین تک پہنچیں جو نتیجہ دیں۔"
+  ],
+  "web-design": [
+   "ویب سائٹ ڈیزائن",
+   "جدید معیارات پر بنی قابلِ رسائی، تیز ویب سائٹس۔"
+  ],
+  "svc-legal": [
+   "قانونی مشاورت",
+   "معاہدے، حقوق اور کاروباری قانون سادہ لفظوں میں۔"
+  ],
+  "travel-flights": [
+   "پرواز کی درخواست",
+   "بتائیں کہاں اور کب۔ ہماری سفری ٹیم راستوں اور کرایوں کے ساتھ جواب دے گی۔"
+  ],
+  "travel-stays": [
+   "ہوٹل کی درخواست",
+   "شہر، تاریخیں اور کون ٹھہرے گا — ہم پوری قیمت بتائیں گے۔"
+  ],
+  "assistive-sourcing": [
+   "معاون مصنوعات کی خریداری",
+   "معاون آلات کے قابلِ اعتماد فروخت کنندگان تلاش کریں، پھر ہم سے منگوائیں یا ہماری ٹیم سے بات کریں۔"
+  ],
+  "global-shopping": [
+   "عالمی اسٹورز سے آرڈر",
+   "Amazon، AliExpress، eBay وغیرہ — خود آرڈر کریں یا نیا یا استعمال شدہ سامان ہماری ٹیم سے منگوائیں۔"
+  ],
+  "travel-rides": [
+   "سواری کی درخواست",
+   "ابھی یا بعد کے لیے گاڑی، وہیل چیئر کے قابل گاڑیاں بھی۔"
+  ],
+  "travel-cars": [
+   "کار کرایہ کی درخواست",
+   "تاریخیں، جگہ اور ڈرائیور — ہم پوری قیمت بتائیں گے، ضرورت ہو تو ہاتھ کے کنٹرول کے ساتھ۔"
+  ],
+  "svc-travel-agency": [
+   "سفر کی منصوبہ بندی",
+   "ایسے سفرنامے، بجٹ اور بکنگ جو آپس میں میل کھائیں۔"
+  ],
+  "svc-shared-trip": [
+   "مشترکہ سفر کا منصوبہ ساز",
+   "گروپ چیٹ کی افراتفری کے بغیر گروپ سفر کو ترتیب دیں۔"
+  ]
+ },
+ "vi": {
+  "egg-incubator": [
+   "Vận hành trại ấp",
+   "Chạy một chu kỳ ấp 21 ngày và biết một trại ấp thực sự tốn bao nhiêu."
+  ],
+  "dairy-farm": [
+   "Vận hành trại bò sữa",
+   "Cho ăn, vắt sữa và sức khỏe đàn — cân với tiền sữa thu về."
+  ],
+  "poultry-farm": [
+   "Vận hành trại gia cầm",
+   "Hệ số chuyển hóa thức ăn, sức khỏe đàn và biên lợi nhuận mỏng ở giữa."
+  ],
+  "cattle-dairy": [
+   "Chăn nuôi và đồng cỏ",
+   "Đồng cỏ, phối giống và sản lượng được hoạch định cả một mùa."
+  ],
+  "sheep-farm": [
+   "Quản lý mùa nuôi cừu",
+   "Đẻ, xén lông và bán ra suốt một mùa trọn vẹn."
+  ],
+  "perfume-lab": [
+   "Phòng pha chế nước hoa",
+   "Pha một hương riêng và tính giá thành nó như một dòng sản phẩm."
+  ],
+  "detergent-lab": [
+   "Phòng sản xuất chất tẩy rửa",
+   "Pha chế sản phẩm tẩy rửa vừa hiệu quả vừa vẫn có lãi."
+  ],
+  "skin-care-lab": [
+   "Phòng sản phẩm chăm sóc da",
+   "Tạo công thức an toàn và thử chúng như một quyết định sản phẩm thật."
+  ],
+  "chocolate-factory": [
+   "Nhà máy sô-cô-la",
+   "Thu mua, ủ nhiệt và chất lượng ở quy mô sản xuất."
+  ],
+  "global-kitchen": [
+   "Chỉ huy bếp nhà hàng",
+   "Thực đơn, nhân sự và giá vốn trong một ca phục vụ kín khách."
+  ],
+  "barber-salon": [
+   "Quản lý kinh doanh salon",
+   "Lịch hẹn, ghế, giá và lòng trung thành trả được tiền thuê."
+  ],
+  "woodworking": [
+   "Xưởng làm đồ gỗ",
+   "Vật tư, hàng chờ và ngày giao giữ được lời hứa."
+  ],
+  "trade-tycoon": [
+   "Buôn bán và dòng tiền",
+   "Mua, bán và sống sót qua khoảng hụt tiền ở giữa."
+  ],
+  "svc-economy": [
+   "Cố vấn kinh tế VX",
+   "Hiểu kinh tế VX trước khi dựng một việc kinh doanh trên đó."
+  ],
+  "svc-radar-ai": [
+   "Radar thị trường và rủi ro",
+   "Rà dữ liệu, xu hướng và rủi ro chiến lược trước khi cam kết."
+  ],
+  "svc-edu-empire": [
+   "Người dựng doanh nghiệp giáo dục",
+   "Thiết kế một chương trình mà người ta chịu trả tiền để hoàn thành."
+  ],
+  "network-noc": [
+   "Trung tâm điều hành mạng",
+   "Sự cố theo thời gian thực, phân loại thật và một chiếc đồng hồ không dừng."
+  ],
+  "mobile-repair": [
+   "Xưởng sửa chữa di động",
+   "Từ màn hình tới bo mạch — chẩn đoán trước khi mở bất cứ thứ gì."
+  ],
+  "laptop-repair": [
+   "Xưởng sửa chữa laptop",
+   "Phần cứng hay phần mềm? Hãy chứng minh trước khi thay linh kiện."
+  ],
+  "board-surgeon": [
+   "Vi phẫu cấp bo mạch",
+   "Sửa ở mức linh kiện, nơi một bước sai đánh mất cả bo."
+  ],
+  "vehicle-diagnostics": [
+   "Chẩn đoán và sửa chữa ô tô",
+   "Vào là mã OBD-II, ra là một quyết định sửa chữa có căn cứ."
+  ],
+  "solar-energy": [
+   "Nhà máy điện năng lượng mặt trời",
+   "Tính quy mô dàn pin, theo dõi sản lượng, chứng minh thời gian hoàn vốn."
+  ],
+  "hvac-systems": [
+   "Hệ thống HVAC",
+   "Tải, đường ống và bảo trì cho những tòa nhà khó chiều."
+  ],
+  "aluminum-glazing": [
+   "Nhôm kính",
+   "Từ bóc tách, báo giá đến một lượt lắp đặt gọn ghẽ."
+  ],
+  "logistics-supply": [
+   "Vận tải & Chuỗi cung ứng",
+   "Kho, đội xe và nhà cung cấp tối ưu trên cùng một ngân sách."
+  ],
+  "marine-vessel": [
+   "Trung tâm điều hành hàng hải",
+   "Dẫn một đội tàu qua thời tiết, cảng và chậm trễ ở kênh đào."
+  ],
+  "svc-delivery": [
+   "Trung tâm giao hàng nhanh",
+   "Tuyến, người giao và thời gian đã hứa đều giữ được."
+  ],
+  "english-journey": [
+   "Hành trình tiếng Anh",
+   "Luyện tập có hệ thống với nhận xét bạn đo được."
+  ],
+  "music-training": [
+   "Phòng thu âm nhạc",
+   "Bài học, luyện tập và tiến bộ tới một buổi diễn tự tin."
+  ],
+  "svc-sports-coach": [
+   "Huấn luyện viên thể thao & thể hình",
+   "Một chương trình dựng quanh cơ thể bạn và tuần lễ của bạn."
+  ],
+  "svc-nutrition": [
+   "Phòng khám dinh dưỡng",
+   "Một thực đơn bạn giữ được lâu hơn một tuần."
+  ],
+  "svc-psychology": [
+   "Tâm lý và sức khỏe tinh thần",
+   "Một khoảng riêng để nghĩ cho tới nơi tới chốn."
+  ],
+  "svc-empathy-oasis": [
+   "Ốc đảo sẻ chia",
+   "Một chỗ yên tĩnh khi ngày hôm đó đã quá sức."
+  ],
+  "svc-medical": [
+   "Phòng khám trực tuyến",
+   "Hiểu triệu chứng của mình đủ để hỏi đúng câu cần hỏi."
+  ],
+  "svc-skin-care": [
+   "Phòng khám chăm sóc da",
+   "Một quy trình hợp với da bạn, không phải hợp với quảng cáo."
+  ],
+  "svc-hair-care": [
+   "Xưởng chăm sóc tóc",
+   "Liệu trình và thói quen cho mái tóc bạn thật sự có."
+  ],
+  "svc-social-guide": [
+   "Cố vấn kỹ năng giao tiếp",
+   "Tập trước cuộc trò chuyện trước khi bước vào nó."
+  ],
+  "svc-career": [
+   "Trung tâm phát triển sự nghiệp",
+   "CV, phỏng vấn và bước đi thật tiếp theo trong nghề của bạn."
+  ],
+  "academy": [
+   "Visionex Academy",
+   "Khóa học trọn vẹn, lộ trình học và chứng chỉ kiểm chứng được."
+  ],
+  "ai-media-studio": [
+   "Xưởng truyền thông AI",
+   "Sản xuất hình ảnh, giọng nói, video và tài liệu ở cùng một nơi."
+  ],
+  "voice-studio": [
+   "Xưởng thu giọng",
+   "Thuyết minh và lồng tiếng bằng thứ tiếng khán giả bạn nói."
+  ],
+  "svc-studio": [
+   "Xưởng chỉ đạo sáng tạo",
+   "Làm việc với giám đốc sáng tạo trên ý tưởng, không chỉ trên tệp."
+  ],
+  "svc-music": [
+   "Đàn Piano",
+   "Lý thuyết và kỹ thuật được dạy đúng ở trình độ bạn đang có."
+  ],
+  "ocr-scan": [
+   "OCR và trình đọc tài liệu",
+   "Biến mọi trang in thành văn bản để đọc, tìm kiếm và nghe."
+  ],
+  "file-studio": [
+   "Xưởng tệp tin",
+   "Chuyển đổi, nén và sửa tệp mà không cần cài gì."
+  ],
+  "montage-studio": [
+   "Phòng dựng",
+   "Ghép bản ghi âm, nhạc, ảnh và video thành một tệp âm thanh hoặc video."
+  ],
+  "live-tv": [
+   "VisionTV",
+   "Kênh trực tiếp, thể thao và tin tức ở HD và 4K."
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "Âm nhạc, tin tức và các đài Kinh Qur'an, luôn phát sóng."
+  ],
+  "tech-consulting": [
+   "Tư vấn kỹ thuật",
+   "Hướng dẫn chuyên môn về công nghệ trợ giúp và thiết lập dễ tiếp cận."
+  ],
+  "training": [
+   "Đào tạo & Thiết lập thiết bị",
+   "Những buổi thực hành cho tới khi công cụ thật sự chạy được cho bạn."
+  ],
+  "import-purchasing": [
+   "Nhập khẩu & Mua sắm",
+   "Chúng tôi tìm nguồn và nhập khẩu từ những nhà cung cấp đã được thẩm định."
+  ],
+  "digital-marketing": [
+   "Tiếp thị kỹ thuật số",
+   "Chạm tới khán giả bằng những chiến dịch bao trùm và có hiệu quả."
+  ],
+  "web-design": [
+   "Thiết kế website",
+   "Website dễ tiếp cận, tải nhanh, dựng theo chuẩn hiện nay."
+  ],
+  "svc-legal": [
+   "Tư vấn pháp lý",
+   "Hợp đồng, quyền lợi và luật kinh doanh giải thích rõ ràng."
+  ],
+  "travel-flights": [
+   "Yêu cầu chuyến bay",
+   "Cho chúng tôi biết đi đâu và khi nào. Bộ phận du lịch sẽ phản hồi kèm lộ trình và giá vé."
+  ],
+  "travel-stays": [
+   "Yêu cầu khách sạn",
+   "Thành phố, ngày và người lưu trú — chúng tôi phản hồi kèm giá trọn gói."
+  ],
+  "assistive-sourcing": [
+   "Tìm mua thiết bị trợ giúp",
+   "Tìm người bán thiết bị hỗ trợ đáng tin cậy, rồi nhờ chúng tôi đặt mua hoặc trao đổi với đội ngũ."
+  ],
+  "global-shopping": [
+   "Đặt hàng từ cửa hàng quốc tế",
+   "Amazon, AliExpress, eBay và hơn thế — tự đặt hàng, hoặc để đội ngũ chúng tôi đặt giúp, hàng mới hoặc đã qua sử dụng."
+  ],
+  "travel-rides": [
+   "Yêu cầu xe đưa đón",
+   "Xe ngay bây giờ hoặc sau, gồm cả xe phù hợp xe lăn."
+  ],
+  "travel-cars": [
+   "Yêu cầu thuê xe",
+   "Ngày, địa điểm và người lái — chúng tôi phản hồi kèm giá trọn gói, có bộ điều khiển bằng tay nếu bạn cần."
+  ],
+  "svc-travel-agency": [
+   "Lên kế hoạch chuyến đi",
+   "Lịch trình, ngân sách và đặt chỗ khớp với nhau."
+  ],
+  "svc-shared-trip": [
+   "Người lên kế hoạch đi chung",
+   "Sắp xếp một chuyến đi nhóm mà không có cảnh loạn nhóm chat."
+  ]
+ },
+ "zh": {
+  "egg-incubator": [
+   "孵化场运营",
+   "跑完一个 21 天的孵化周期，看清一座孵化场真正的成本。"
+  ],
+  "dairy-farm": [
+   "奶牛场运营",
+   "饲喂、挤奶与牛群健康——与奶款彼此权衡。"
+  ],
+  "poultry-farm": [
+   "家禽场运营",
+   "料肉比、群体健康，以及夹在两者之间的微薄利润。"
+  ],
+  "cattle-dairy": [
+   "肉牛与牧场经营",
+   "草场、繁育与产出，按整个季节统筹安排。"
+  ],
+  "sheep-farm": [
+   "羊群季节管理",
+   "一整季的产羔、剪毛与出栏。"
+  ],
+  "perfume-lab": [
+   "香水调配实验室",
+   "调出属于你的香，并按产品线核算它的成本。"
+  ],
+  "detergent-lab": [
+   "洗涤剂生产实验室",
+   "配制既真管用又仍然赚钱的清洁产品。"
+  ],
+  "skin-care-lab": [
+   "护肤产品实验室",
+   "开发安全配方，并把它当作真正的产品决策来检验。"
+  ],
+  "chocolate-factory": [
+   "巧克力工厂",
+   "生产规模下的采购、调温与品质。"
+  ],
+  "global-kitchen": [
+   "餐厅后厨指挥",
+   "在满座的一轮服务里掌控菜单、人手与食材成本。"
+  ],
+  "barber-salon": [
+   "沙龙经营管理",
+   "预约、工位、定价，以及那份付得起房租的忠诚度。"
+  ],
+  "woodworking": [
+   "木工工坊",
+   "材料、排产队列，以及守得住的交期。"
+  ],
+  "trade-tycoon": [
+   "贸易与现金流",
+   "买进、卖出，并熬过夹在中间的现金缺口。"
+  ],
+  "svc-economy": [
+   "VX 经济顾问",
+   "在其上建起生意之前，先弄懂 VX 经济。"
+  ],
+  "svc-radar-ai": [
+   "市场与风险雷达",
+   "在下决心之前，先扫一遍数据、趋势与战略风险。"
+  ],
+  "svc-edu-empire": [
+   "教育业务构建器",
+   "设计一门人们愿意付费读完的课程。"
+  ],
+  "network-noc": [
+   "网络运营中心",
+   "实时故障、真正的分级处置，以及一只不会停的钟。"
+  ],
+  "mobile-repair": [
+   "移动维修工坊",
+   "从屏幕到主板——动手拆开之前先做诊断。"
+  ],
+  "laptop-repair": [
+   "笔记本维修工坊",
+   "硬件还是软件？换件之前先证明它。"
+  ],
+  "board-surgeon": [
+   "板级微修",
+   "元件级维修，一步走错就赔掉整块板。"
+  ],
+  "vehicle-diagnostics": [
+   "车辆诊断与维修",
+   "进来的是 OBD-II 码，出去的是站得住脚的维修决定。"
+  ],
+  "solar-energy": [
+   "太阳能发电站",
+   "确定阵列规模、跟踪发电量、算清回本。"
+  ],
+  "hvac-systems": [
+   "HVAC 系统",
+   "为那些不听话的建筑做负荷、风管与维保。"
+  ],
+  "aluminum-glazing": [
+   "铝合金与玻璃工程",
+   "从算量、报价到一次干净利落的安装。"
+  ],
+  "logistics-supply": [
+   "物流与供应链",
+   "仓储、车队与供应商，在同一份预算下做优化。"
+  ],
+  "marine-vessel": [
+   "海事运营中心",
+   "带一支船队穿过天气、港口与运河延误。"
+  ],
+  "svc-delivery": [
+   "快递配送中心",
+   "路线、骑手，以及承诺得住的时效。"
+  ],
+  "english-journey": [
+   "英语之旅",
+   "有章法的练习，配上你能量化的反馈。"
+  ],
+  "music-training": [
+   "音乐培训工作室",
+   "课程、练习，以及走向一次从容演出的进步。"
+  ],
+  "svc-sports-coach": [
+   "体育与健身教练",
+   "围绕你的身体和你这一周量身搭建的计划。"
+  ],
+  "svc-nutrition": [
+   "营养门诊",
+   "一份你能坚持超过一周的饮食方案。"
+  ],
+  "svc-psychology": [
+   "心理与心理健康",
+   "一处能把一件事想透的私密空间。"
+  ],
+  "svc-empathy-oasis": [
+   "共情绿洲",
+   "当这一天实在太沉时，有个安静的地方。"
+  ],
+  "svc-medical": [
+   "虚拟医疗门诊",
+   "把自己的症状弄懂到足以问出对的问题。"
+  ],
+  "svc-skin-care": [
+   "皮肤护理门诊",
+   "一套贴合你皮肤的护理，而不是贴合广告的。"
+  ],
+  "svc-hair-care": [
+   "头发护理工作室",
+   "为你真正拥有的发质而设的护理与日常。"
+  ],
+  "svc-social-guide": [
+   "社交能力顾问",
+   "在真正开口之前，先把这段对话演练一遍。"
+  ],
+  "svc-career": [
+   "职业发展中心",
+   "简历、面试，以及职业里下一步实打实的动作。"
+  ],
+  "academy": [
+   "Visionex Academy",
+   "完整课程、学习路径与可验证的证书。"
+  ],
+  "ai-media-studio": [
+   "AI 媒体工作室",
+   "图像、语音、视频与文档，在同一处完成制作。"
+  ],
+  "voice-studio": [
+   "语音工作室",
+   "用你的受众所讲的语言做旁白与配音。"
+  ],
+  "svc-studio": [
+   "创意指导工作室",
+   "和创意总监一起打磨想法，而不只是那份文件。"
+  ],
+  "svc-music": [
+   "钢琴",
+   "按你现在的水平讲授乐理与技法。"
+  ],
+  "ocr-scan": [
+   "OCR 与文档朗读",
+   "把任何印刷页变成能读、能搜、也能听的文字。"
+  ],
+  "file-studio": [
+   "文件工作室",
+   "不装任何软件即可转换、压缩与修复文件。"
+  ],
+  "montage-studio": [
+   "配乐工作室",
+   "把录音、音乐、照片和视频合成为一个音频或视频。"
+  ],
+  "live-tv": [
+   "VisionTV",
+   "HD 与 4K 的直播频道、体育与新闻。"
+  ],
+  "live-radio": [
+   "VisionRadio",
+   "音乐、新闻与古兰经电台，始终在线。"
+  ],
+  "tech-consulting": [
+   "技术咨询",
+   "在辅助技术与无障碍配置上的专业指导。"
+  ],
+  "training": [
+   "培训与设备设置",
+   "手把手的课程，直到这件工具真正为你所用。"
+  ],
+  "import-purchasing": [
+   "进出口与采购",
+   "我们从审核过的全球供应商处寻源并进口。"
+  ],
+  "digital-marketing": [
+   "数字营销",
+   "用有包容力、也真能带来转化的方案触达受众。"
+  ],
+  "web-design": [
+   "网站设计",
+   "按当下标准建成的无障碍、快速的网站。"
+  ],
+  "svc-legal": [
+   "法律咨询",
+   "把合同、权利与商法讲得明明白白。"
+  ],
+  "travel-flights": [
+   "机票需求",
+   "告诉我们去哪里、何时出发。我们的出行服务台会回复路线和票价。"
+  ],
+  "travel-stays": [
+   "酒店需求",
+   "城市、日期和入住人——我们会回复完整价格。"
+  ],
+  "assistive-sourcing": [
+   "辅助产品代购",
+   "查找值得信赖的辅助产品卖家，然后让我们代为订购，或与我们的团队联系。"
+  ],
+  "global-shopping": [
+   "全球商店代订",
+   "亚马逊、速卖通、eBay 等——自己下单，或让我们的团队代订全新或二手商品。"
+  ],
+  "travel-rides": [
+   "用车需求",
+   "现在或稍后用车，包括无障碍轮椅车辆。"
+  ],
+  "travel-cars": [
+   "租车需求",
+   "日期、地点和驾驶人——我们会回复完整价格，需要时可配手动驾驶装置。"
+  ],
+  "svc-travel-agency": [
+   "行程规划",
+   "彼此对得上的行程、预算与预订。"
+  ],
+  "svc-shared-trip": [
+   "结伴出行规划",
+   "组织一次团体旅行，不必再忍受群聊的兵荒马乱。"
+  ]
+ }
+}

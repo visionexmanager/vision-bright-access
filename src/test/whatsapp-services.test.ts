@@ -278,11 +278,18 @@ describe("the message a service becomes", () => {
     expect(message).not.toContain(paid.title_en);
   });
 
+  it("names and describes the service in the sender's own language", () => {
+    const turkish = services.serviceText(paid, "tr");
+    expect(turkish.tagline).not.toBe(paid.tagline_en);
+    expect(services.formatService({ service: paid, language: "tr" })).toContain(turkish.tagline);
+    const montage = services.SERVICES.find((s) => s.id === "montage-studio")!;
+    expect(services.serviceText(montage, "fr").title).toBe("Studio de montage");
+  });
+
   it("falls back to the site's English rather than to an empty line", () => {
-    // Eighteen languages have no service titles, because the site wrote none.
-    const message = services.formatService({ service: paid, language: "tr" });
-    expect(message).toContain(paid.title_en);
-    expect(services.serviceText(paid, "tr").title).toBe(paid.title_en);
+    // A service added before the snapshot of its translations was regenerated.
+    const unknown = { ...paid, id: "not-translated-yet" };
+    expect(services.serviceText(unknown, "tr")).toEqual({ title: paid.title_en, tagline: paid.tagline_en });
   });
 
   it("says what a session costs, and says nothing when it is free", () => {

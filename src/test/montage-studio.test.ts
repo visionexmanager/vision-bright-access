@@ -294,7 +294,8 @@ function play(inputs: Input[], from: Draft = at("voice")) {
   return { draft, rows, last: last! };
 }
 
-const TO_CONFIRM_MP3 = [audio("v"), tap("next"), audio("m"), tap("next"), tap("skip"), tap("style:calm"), tap("out:mp3")];
+// No pictures, so the mood is the last question: audio needs no choosing.
+const TO_CONFIRM_MP3 = [audio("v"), tap("next"), audio("m"), tap("next"), tap("skip"), tap("style:calm")];
 
 describe("the montage conversation", () => {
   it("goes from two recordings to a render", () => {
@@ -332,8 +333,9 @@ describe("the montage conversation", () => {
 
   it("does not move on with nothing, and does not make audio from photos", () => {
     expect(play([tap("skip"), tap("skip"), tap("skip")]).draft.stage).toBe("voice");
-    const photos = play([tap("skip"), tap("skip"), image("p"), tap("next"), tap("style:calm"), tap("out:mp3")]);
-    expect(photos.draft.stage).toBe("voice");
+    // Photos with nothing to hear are a video: audio is not even offered.
+    const photos = play([tap("skip"), tap("skip"), image("p"), tap("next")]);
+    expect(photos.draft).toMatchObject({ stage: "shape", output: "mp4" });
     expect(photos.rows).toHaveLength(1);
   });
 
@@ -349,7 +351,10 @@ describe("the montage conversation", () => {
   });
 
   it("changes one thing and renders again without the files", () => {
-    const { draft, rows } = play([...TO_CONFIRM_MP3, tap("go")]);
+    const { draft, rows } = play([
+      audio("v"), tap("next"), audio("m"), tap("next"), video("c"), tap("next"),
+      tap("style:calm"), tap("out:mp3"), tap("go"),
+    ]);
     const step = (id: string, from: Draft = draft) => flow.advanceMontage({ ...from, items: rows }, tap(id), "ar")!;
     expect(step("adj:softer").render).toMatchObject({ level: "low" });
     expect(step("adj:intro").render?.intro).toBe("8");
@@ -362,7 +367,9 @@ describe("the montage conversation", () => {
   });
 
   it("reads a typed button title, for when the buttons do not arrive", () => {
-    const { draft } = play([audio("v"), text("التالي"), text("تخطّي"), text("تخطّي"), text("هادئ"), text("صوت فقط")]);
+    const { draft } = play([
+      audio("v"), text("التالي"), audio("m"), text("التالي"), video("c"), text("التالي"), text("هادئ"), text("صوت فقط"),
+    ]);
     expect(draft).toMatchObject({ stage: "confirm", style: "calm", output: "mp3" });
   });
 
@@ -463,7 +470,10 @@ describe("an album and the burst limit", () => {
 });
 
 describe("the montage's words", () => {
-  const stages = ["voice", "music", "visuals", "style", "output", "shape", "titles", "verses", "confirm", "done"] as const;
+  const stages = [
+    "voice", "music", "visuals", "style", "output", "shape", "titles", "verses", "confirm", "done",
+    "effects", "voiceEffect", "soundEffect", "look", "transition",
+  ] as const;
 
   it("has every sentence in all twenty languages, within Meta's limits", () => {
     expect(SUPPORTED_LANGUAGES).toHaveLength(20);
@@ -491,6 +501,8 @@ describe("the montage's words", () => {
     for (const language of SUPPORTED_LANGUAGES) {
       const messages = [
         ...stages.map((stage) => [stage, flow.montagePrompt(stage, language)] as const),
+        ["done, few", flow.montagePrompt("done", language, undefined, at("done", [{ role: "clip", id: "c", kind: "video" }]))] as const,
+        ["done, voice", flow.montagePrompt("done", language, undefined, at("done", [{ role: "voice", id: "v", kind: "audio" }]))] as const,
         ["received", flow.montageReceived([], language)] as const,
       ];
       for (const [name, prompt] of messages) {
@@ -504,6 +516,261 @@ describe("the montage's words", () => {
       }
     }
   });
+});
+
+// ── Nothing is asked about what was not sent ──────────────────────────────
+
+const VOICE: Item = { role: "voice", id: "v", kind: "audio" };
+const MUSIC: Item = { role: "music", id: "m", kind: "audio" };
+const PHOTO: Item = { role: "clip", id: "p", kind: "image" };
+const FILM: Item = { role: "clip", id: "c", kind: "video" };
+
+const offered = (items: Item[], extra: Partial<Draft> = {}) => {
+  const message = flow.montagePrompt("done", "en", undefined, { ...at("done", items), output: "mp4", ...extra }).interactive;
+  const rows = message.type === "button"
+    ? message.action.buttons.map((b) => b.reply.id)
+    : message.action.sections.flatMap((s) => s.rows.map((r) => r.id));
+  return rows.map((id) => id.replace("mtg:", ""));
+};
+
+describe("a skipped step", () => {
+  it("is never asked about after the files: no music, no mood", () => {
+    const { draft } = play([audio("v"), tap("next"), tap("skip"), image("p"), tap("next")]);
+    expect(draft.stage).toBe("output");
+    expect(draft.style).toBeUndefined();
+  });
+
+  it("goes straight to the video's shape when only silent pictures were sent", () => {
+    const { draft } = play([tap("skip"), tap("skip"), image("p"), tap("next")]);
+    expect(draft).toMatchObject({ stage: "shape", output: "mp4" });
+  });
+
+  it("sends change back to the first question this montage has", () => {
+    const changed = (items: Item[]) =>
+      flow.advanceMontage({ ...at("done", items), output: "mp4" }, tap("change"), "en")!.draft!.stage;
+    expect(changed([VOICE, MUSIC])).toBe("style");
+    expect(changed([VOICE, PHOTO])).toBe("output");
+    expect(changed([PHOTO])).toBe("shape");
+    expect(changed([MUSIC])).toBe("style");
+  });
+
+  it.each<[string, Item[], string[]]>([
+    ["photos and videos without music", [PHOTO, FILM], ["adj:sound", "open:effects", "change", "finish"]],
+    ["only photos", [PHOTO], ["open:effects", "change", "finish"]],
+    ["a recording alone", [VOICE], ["adj:denoise", "open:effects", "finish"]],
+    ["a recording with pictures", [VOICE, PHOTO], ["adj:denoise", "open:effects", "change", "finish"]],
+    ["music alone", [MUSIC], ["open:effects", "change", "finish"]],
+    ["music over photos", [MUSIC, PHOTO], ["open:effects", "change", "finish"]],
+    ["music under a video", [MUSIC, FILM],
+      ["adj:louder", "adj:softer", "adj:sound", "open:effects", "change", "finish"]],
+    ["a recording with music: every sound button, none about video", [VOICE, MUSIC],
+      ["adj:louder", "adj:softer", "adj:intro", "adj:denoise", "open:effects", "change", "finish"]],
+  ])("offers after %s only what can be heard", (_name, items, expected) => {
+    expect(offered(items)).toEqual(expected);
+  });
+
+  it("drops a change that has nowhere left to go", () => {
+    expect(offered([VOICE, MUSIC], { level: "high", intro: "12", denoise: true }))
+      .toEqual(["adj:softer", "open:effects", "change", "finish"]);
+    expect(offered([VOICE, MUSIC], { level: "low" })).not.toContain("adj:softer");
+    // A mood that starts at eight seconds gets twelve, not the same file again.
+    const longer = flow.advanceMontage({ ...at("done", [VOICE, MUSIC]), style: "emotional" }, tap("adj:intro"), "en")!;
+    expect(longer.render?.intro).toBe("12");
+  });
+
+  it("does not render from an older message's button about music that was never sent", () => {
+    const step = flow.advanceMontage({ ...at("done", [VOICE]), output: "mp3" }, tap("adj:louder"), "en")!;
+    expect(step.render).toBeUndefined();
+    expect(step.draft?.stage).toBe("done");
+    expect(JSON.stringify(step.message?.interactive)).not.toContain("adj:louder");
+  });
+
+  it("never makes an audio file of videos with their sound off", () => {
+    const step = flow.advanceMontage({ ...at("done", [FILM]), output: "mp3", sound: "full" }, tap("adj:sound"), "en")!;
+    expect(step.render?.sound).toBe("low");
+  });
+
+  it("mentions the recording's pauses only when there is a recording", () => {
+    const timing = (items: Item[], language: "ar" | "ja") =>
+      flow.montagePrompt("verses", language, undefined, at("verses", items)).text
+        .includes(strings.montageSay("versesTiming", language));
+    expect(timing([VOICE, PHOTO], "ar")).toBe(true);
+    expect(timing([PHOTO], "ar")).toBe(false);
+    expect(timing([MUSIC, PHOTO], "ja")).toBe(false);
+  });
+
+  it("reads back the files a queued render named", () => {
+    const items = [VOICE, MUSIC, PHOTO, FILM];
+    expect(flow.montageJobItems(flow.montageJobOptions({ ...at("confirm", items), output: "mp4" }))).toEqual(items);
+    expect(flow.montageJobItems(null)).toEqual([]);
+  });
+
+  it("leaves no echo and no silent lead-in when there is no music", () => {
+    const graph = (music: string | null) => engine.mixArgs({
+      voice: "v.wav", music, output: "o.wav", style: engine.STYLES.emotional, intro: 8, total: 30,
+    }).join(" ");
+    expect(graph("m.wav")).toContain("aecho");
+    expect(graph(null)).not.toContain("aecho");
+    expect(engine.BARE_EDGES.intro + engine.BARE_EDGES.outro).toBeLessThan(2);
+  });
+});
+
+describe("without pictures or videos", () => {
+  it.each<[string, Input[]]>([
+    ["a recording with music", [audio("v"), tap("next"), audio("m"), tap("next"), tap("skip"), tap("style:calm")]],
+    ["a recording alone", [audio("v"), tap("next"), tap("skip"), tap("skip")]],
+    ["music alone", [tap("skip"), audio("m"), tap("next"), tap("skip"), tap("style:powerful")]],
+  ])("makes %s as audio without ever mentioning a video", (_name, inputs) => {
+    const { draft, rows, last } = play(inputs);
+    expect(draft).toMatchObject({ stage: "confirm", output: "mp3" });
+    const ready = flow.advanceMontage({ ...draft, items: rows }, tap("go"), "ar")!;
+    expect(ready.render?.output).toBe("mp3");
+    expect(JSON.stringify(last.message?.interactive)).not.toMatch(/out:|shape:|adj:sound|open:look|open:transition/);
+  });
+});
+
+const menu = (stage: Draft["stage"], items: Item[], extra: Partial<Draft> = {}) => {
+  const message = flow.montagePrompt(stage, "en", undefined, { ...at(stage, items), ...extra });
+  const rows = message.interactive.type === "button"
+    ? message.interactive.action.buttons.map((b) => b.reply.id)
+    : message.interactive.action.sections.flatMap((s) => s.rows.map((r) => r.id));
+  return { ids: rows.map((id) => id.replace("mtg:", "")), text: message.text };
+};
+
+describe("the effects", () => {
+  const SECOND: Item = { role: "clip", id: "q", kind: "image" };
+
+  it("offers only the lists this montage can use", () => {
+    expect(menu("effects", [VOICE, MUSIC], { output: "mp3" }).ids)
+      .toEqual(["open:voiceEffect", "open:soundEffect", "open:confirm"]);
+    expect(menu("effects", [MUSIC, PHOTO], { output: "mp4" }).ids)
+      .toEqual(["open:soundEffect", "open:look", "open:confirm"]);
+    expect(menu("effects", [VOICE, PHOTO, SECOND], { output: "mp4" }).ids)
+      .toEqual(["open:voiceEffect", "open:soundEffect", "open:look", "open:transition", "open:confirm"]);
+    expect(menu("soundEffect", [VOICE], { output: "mp3" }).ids).not.toContain("soundEffect:whoosh");
+    expect(menu("soundEffect", [PHOTO, SECOND], { output: "mp4" }).ids).toContain("soundEffect:whoosh");
+    expect(menu("voiceEffect", [VOICE], { output: "mp3" }).ids).not.toContain("voiceEffect:auto");
+    expect(menu("voiceEffect", [VOICE, MUSIC], { output: "mp3" }).ids).toContain("voiceEffect:auto");
+  });
+
+  it("collects several, names them, and renders them", () => {
+    const { draft, rows, last } = play([
+      audio("v"), tap("next"), tap("skip"), image("a"), image("b"), tap("next"),
+      tap("out:mp4"), tap("shape:square"), tap("titles:none"), tap("verses:none"),
+      tap("open:effects"), tap("open:voiceEffect"), tap("voiceEffect:hall"),
+      tap("open:soundEffect"), tap("soundEffect:whoosh"), tap("open:look"), tap("look:cinema"),
+      tap("open:transition"), tap("transition:white"), tap("open:confirm"),
+    ]);
+    expect(draft.stage).toBe("confirm");
+    for (const key of ["voiceHall", "soundWhoosh", "lookCinema", "transWhite"] as const) {
+      expect(last.message?.text, key).toContain(strings.montageSay(key, "ar"));
+    }
+    const ready = flow.advanceMontage({ ...draft, items: rows }, tap("go"), "ar")!;
+    expect(flow.montageJobOptions(ready.render!)).toMatchObject({
+      voicefx: "hall", fx: "whoosh", look: "cinema", transition: "white",
+    });
+  });
+
+  it("can be changed after listening, without sending the files again", () => {
+    const heard = { ...at("done", [VOICE]), output: "mp3" as const };
+    const opened = flow.advanceMontage(heard, tap("open:effects"), "ar")!;
+    const picked = flow.advanceMontage(
+      { ...opened.draft!, stage: "soundEffect", items: [VOICE] }, tap("soundEffect:rain"), "ar",
+    )!;
+    expect(picked.draft).toMatchObject({ stage: "effects", fx: "rain" });
+    expect(picked.render).toBeUndefined();
+  });
+
+  it("can be typed, and does not list what no longer applies", () => {
+    const typed = flow.advanceMontage(
+      { ...at("soundEffect", [VOICE]), output: "mp3" }, text(strings.montageSay("soundWaves", "ar")), "ar",
+    )!;
+    expect(typed.draft?.fx).toBe("waves");
+    // A sweep chosen for a video is not heard once the result is audio.
+    const summary = (output: "mp3" | "mp4") =>
+      menu("confirm", [VOICE, PHOTO, SECOND], { output, fx: "whoosh", look: "bw" }).text;
+    const named = [strings.montageSay("soundWhoosh", "en"), strings.montageSay("lookBw", "en")];
+    for (const name of named) {
+      expect(summary("mp4")).toContain(name);
+      expect(summary("mp3")).not.toContain(name);
+    }
+  });
+
+  it("is accepted by the service, name for name", () => {
+    const known: Record<string, readonly string[]> = {
+      voicefx: Object.keys(engine.VOICE_EFFECTS), fx: engine.SOUND_EFFECTS,
+      look: Object.keys(engine.LOOKS), transition: engine.TRANSITIONS,
+    };
+    const lists = { voiceEffect: "voicefx", soundEffect: "fx", look: "look", transition: "transition" } as const;
+    const everything = [VOICE, MUSIC, PHOTO, SECOND];
+    for (const [stage, field] of Object.entries(lists)) {
+      const values = menu(stage as Draft["stage"], everything, { output: "mp4" }).ids
+        .filter((id) => id.startsWith(`${stage}:`)).map((id) => id.split(":")[1]);
+      expect([...values].sort(), stage).toEqual([...known[field]].sort());
+      for (const value of values) {
+        expect(options({ [field]: value }).ok, `${field}=${value}`).toBe(true);
+      }
+      expect(options({ [field]: "loud" }).ok).toBe(false);
+    }
+  });
+
+  it("shapes the voice, adds its sound to the mix and colours the picture", () => {
+    const graph = (voicefx: string, effects: string | null = null) => engine.mixArgs({
+      voice: "v.wav", music: null, effects, voicefx, output: "o.wav", style: engine.STYLES.calm, intro: 1, total: 20,
+    }).join(" ");
+    expect(graph("hall")).toContain("aecho");
+    expect(graph("radio")).toContain("lowpass=f=3000");
+    expect(graph("auto")).not.toContain("aecho");
+    expect(graph("none", "added.wav")).toContain("-i added.wav");
+    const frame = { w: 720, h: 1280 };
+    const still = engine.stillArgs({ input: "a.jpg", output: "s.jpg", frame, motion: false, orientation: 1, look: "bw" });
+    expect(still.join(" ")).toContain("hue=s=0");
+    const segment = (transition: string, first: boolean) => engine.segmentArgs({
+      source: { kind: "video", file: "c.mp4" }, output: "o.mp4", frame, at: 0, frames: 100, index: 1,
+      first, last: false, motion: false, transition, script: null, kbps: 500, look: "warm",
+    }).join(" ");
+    expect(segment("white", false)).toContain("color=white");
+    expect(segment("white", true)).toMatch(/fade=t=in:st=0:d=1\.2,/);
+    expect(segment("fade", false)).not.toContain("color=white");
+    expect(segment("fade", false)).toContain("lutyuv");
+  });
+
+  it("places a bell at both ends and a sweep before every new scene", () => {
+    expect(engine.effectStarts("chime", 20, [])).toEqual([0, 18.3]);
+    expect(engine.effectStarts("whoosh", 9, [{ start: 0 }, { start: 3 }, { start: 6 }])).toEqual([2.55, 5.55]);
+    expect(engine.effectStarts("whoosh", 9, [])).toEqual([]);
+  });
+});
+
+describe("every language of the site", () => {
+  it("keeps the chosen language when the words for the screen are in another", () => {
+    const opened = flow.startMontage("fr", "d").draft!;
+    const step = flow.advanceMontage(
+      { ...opened, stage: "titles", items: [PHOTO] }, text("Summer sale\nVisionex"), "en",
+    )!;
+    expect(step.message?.text).toContain(strings.montageSay("sendVerses", "fr"));
+    expect(step.draft?.language).toBe("fr");
+  });
+
+  it("has the whole studio, website and service card, in each of them", async () => {
+    const english = (await import("../i18n/en.ts")).translations as Record<string, string>;
+    const keys = Object.keys(english).filter((key) => key.startsWith("montage."));
+    const { SERVICE_CATALOG } = await import("../features/servicecenter/catalog.ts");
+    const card = SERVICE_CATALOG.find((s) => s.slug === "montage-studio")!;
+    // The service list translates by matching the English sentence exactly.
+    for (const sentence of [card.title.en, card.tagline.en, ...card.outcomes!.en, ...card.skills!.en]) {
+      expect(keys.map((key) => english[key]), sentence).toContain(sentence);
+    }
+    for (const language of SUPPORTED_LANGUAGES) {
+      const dictionary = (await import(`../i18n/${language}.ts`)).translations as Record<string, string>;
+      for (const key of keys) expect(dictionary[key]?.trim(), `${language} ${key}`).toBeTruthy();
+      if (language !== "en") {
+        for (const key of ["montage.cardTagline", "montage.cardOutcomeText", "montage.versesTiming"]) {
+          expect(dictionary[key], `${language} ${key}`).not.toBe(english[key]);
+        }
+      }
+    }
+  }, 60_000);
 });
 
 // ── The queued work ───────────────────────────────────────────────────────
@@ -588,7 +855,7 @@ describe("a queued montage", () => {
 describe("the website's upload", () => {
   const settings = {
     output: "mp4", style: "emotional", level: "low", shape: "square", intro: "12", sound: "low",
-    transition: "cut", motion: false, denoise: true,
+    transition: "white", motion: false, denoise: true, voicefx: "clear", fx: "chime", look: "vintage",
   } as const;
   const files = {
     voices: [new Blob(["voice!"])], music: [new Blob(["mu"])],
@@ -613,7 +880,10 @@ describe("the website's upload", () => {
     const parts = upload.parts.map((p) => `${p.role}:${p.bytes.byteLength}`).join(",");
     expect(engine.readMontageOptions(new URLSearchParams({ ...upload.options, parts }))).toMatchObject({
       ok: true,
-      options: { output: "mp4", style: "emotional", level: "low", shape: "square", intro: 12, sound: "low", transition: "cut", motion: false, denoise: true },
+      options: {
+        output: "mp4", style: "emotional", level: "low", shape: "square", intro: 12, sound: "low", transition: "white",
+        motion: false, denoise: true, voicefx: "clear", fx: "chime", look: "vintage",
+      },
     });
   });
 
@@ -621,6 +891,8 @@ describe("the website's upload", () => {
     const { montageRequest } = await import("@/services/montage/montageClient");
     const sent = new URLSearchParams(montageRequest(files, { ...settings, output: "mp3" }).query);
     expect(sent.get("parts")).toBe("voice:6,music:2,clip:4");
+    // An audio file has no picture to colour; its voice and sounds still travel.
+    expect([sent.get("look"), sent.get("voicefx"), sent.get("fx")]).toEqual([null, "clear", "chime"]);
   });
 
   it("still takes the upload of a page loaded before the change", () => {

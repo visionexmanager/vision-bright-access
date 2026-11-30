@@ -499,6 +499,7 @@ import {
   type MontageItem,
   MONTAGE_DAILY_LIMIT,
   MONTAGE_OPERATION,
+  montageJobItems,
   montageJobOptions,
   montagePrompt,
   readMontageDraft,
@@ -2196,10 +2197,12 @@ Deno.serve(async (req) => {
                     .eq("id", job.conversation_id)
                     .maybeSingle();
                   const pending = held?.pending_operation as Parameters<typeof readMontageDraft>[0];
-                  if (readMontageDraft(pending, Date.now())?.stage !== "done") return;
+                  const open = readMontageDraft(pending, Date.now());
+                  if (open?.stage !== "done") return;
+                  // From the job, not the rows: these are the files that were rendered.
                   await sendTappable(
                     { phoneNumberId, token, to: jobTo, trace: correlationId },
-                    montagePrompt("done", jobLanguage),
+                    montagePrompt("done", jobLanguage, undefined, { ...open, items: montageJobItems(job.options) }),
                   );
                 },
               },

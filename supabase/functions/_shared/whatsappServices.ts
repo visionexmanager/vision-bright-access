@@ -23,15 +23,12 @@
 //
 // ── What is in the sender's language and what is not ────────────────────────
 //
-// Two different things, and conflating them is how a menu ends up half
-// translated. The *interface* — the headings, the hub names, the sentence that
-// says how to book — is this channel's own words, lives in `whatsappStrings.ts`
-// and exists in all twenty languages. The *services* — their titles and
-// taglines — are content the site wrote, and the site wrote them in Arabic and
-// English. A sender reading in Turkish gets Turkish scaffolding around an
-// English service name, which is the same honest gap `whatsappNews.ts`
-// documents for an untranslated article: visibly incomplete beats invisibly
-// broken, and the alternative is machine-translating a product name.
+// The *interface* — the headings, the hub names, the sentence that says how to
+// book — is this channel's own words, lives in `whatsappStrings.ts` and exists
+// in all twenty languages. The *services* — their titles and taglines — are the
+// site's words: Arabic and English in the catalogue, and the other eighteen in
+// the site's dictionaries, snapshotted to `data/servicesLocales.json` by the
+// same script as the catalogue. So a name reads here as it does on the website.
 //
 // ── Search reads the field that was built for search ────────────────────────
 //
@@ -46,6 +43,7 @@
 // the Vitest suite directly.
 
 import catalogue from "./data/servicesCatalog.json" with { type: "json" };
+import serviceLocales from "./data/servicesLocales.json" with { type: "json" };
 import type { Language } from "./whatsappCatalog.ts";
 import { aliasesOf, nodeById } from "./whatsappCatalog.ts";
 import { SUPPORTED_LANGUAGES } from "./whatsappLanguages.ts";
@@ -364,17 +362,19 @@ const isLetter = (character: string): boolean => character !== "" && /\p{L}|\p{N
 
 // ── Wording ──────────────────────────────────────────────────────────────────
 
+const TRANSLATED = serviceLocales as unknown as Record<string, Record<string, string[]> | undefined>;
+
 /**
- * A service's own words, in the sender's language or in English.
- *
- * Arabic and English are what the site wrote. Everything else falls back to
- * English rather than to an empty row — see the note at the top of the file.
+ * A service's own words in the sender's language, or in English rather than in
+ * an empty row.
  */
 export function serviceText(service: ServiceRecord, language: Language): { title: string; tagline: string } {
-  const arabic = language === "ar";
+  const [title, tagline] = language === "ar"
+    ? [service.title_ar, service.tagline_ar]
+    : TRANSLATED[language]?.[service.id] ?? [];
   return {
-    title: (arabic ? service.title_ar : service.title_en) || service.title_en,
-    tagline: (arabic ? service.tagline_ar : service.tagline_en) || service.tagline_en,
+    title: title || service.title_en,
+    tagline: tagline || service.tagline_en,
   };
 }
 
