@@ -2055,8 +2055,8 @@ const CREATIVE_STUDIO: ServiceEntry[] = [
       ar: ["مونتاج", "شعر", "إلقاء", "موسيقى", "صوت", "فيديو", "صور", "عرض صور", "دمج"],
     },
     outcomes: {
-      en: ["Mix a voice over music that steps back while you speak", "Show a poem's verses on a video"],
-      ar: ["دمج صوتك مع موسيقى تنخفض أثناء كلامك", "عرض أبيات القصيدة على فيديو"],
+      en: ["Mix a voice over music that steps back while you speak", "Show your own lines of text on a video"],
+      ar: ["دمج صوتك مع موسيقى تنخفض أثناء كلامك", "عرض كلامك المكتوب على الفيديو"],
     },
     skills: { en: ["Audio production"], ar: ["الإنتاج الصوتي"] },
   }),

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SERVICE_CATALOG } from "@/features/servicecenter/catalog";
-import { buildServicesIndex, SERVICES_INDEX_PATH } from "@/features/servicecenter/servicesIndex";
+import {
+  buildServiceLocales, buildServicesIndex, SERVICE_LOCALES, SERVICE_LOCALES_PATH, SERVICES_INDEX_PATH,
+} from "@/features/servicecenter/servicesIndex";
 
 // The approved decision was to index the existing catalogue rather than create
 // a second service table. That only holds if the snapshot the indexer reads
@@ -34,6 +36,28 @@ describe("services index snapshot", () => {
       expect(service.path, `${service.id} path`).toMatch(/^\//);
     }
   });
+});
+
+describe("every service in every language of the site", () => {
+  const stored = JSON.parse(readFileSync(SERVICE_LOCALES_PATH, "utf8"));
+
+  it("has its name and description, as the site's dictionaries say them", async () => {
+    const dictionaries: Record<string, Record<string, string>> = {};
+    for (const language of ["en", ...SERVICE_LOCALES]) {
+      dictionaries[language] = (await import(`../i18n/${language}.ts`)).default;
+    }
+    // Regenerate with: npx vite-node scripts/generate-services-index.ts
+    expect(stored).toEqual(buildServiceLocales(dictionaries));
+    for (const language of SERVICE_LOCALES) {
+      for (const entry of SERVICE_CATALOG) {
+        const [title, tagline] = stored[language][entry.slug];
+        expect(title, `${language} ${entry.slug} title`).toBeTruthy();
+        expect(tagline, `${language} ${entry.slug} description`).toBeTruthy();
+        // A name may be the same word in two languages; a whole sentence is not.
+        expect(tagline, `${language} ${entry.slug}`).not.toBe(entry.tagline.en);
+      }
+    }
+  }, 60_000);
 });
 
 describe("no duplicate service catalogue", () => {

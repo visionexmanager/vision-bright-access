@@ -76,8 +76,10 @@ export const STYLES = {
 };
 
 export const MUSIC_LEVELS = { low: -5, normal: 0, high: 4 };
+/** Seconds before and after a recording that has no music behind it. */
+export const BARE_EDGES = { intro: 0.5, outro: 1 };
 export const INTROS = ["0", "3", "5", "8", "12"];
-export const TRANSITIONS = ["fade", "cut"];
+export const TRANSITIONS = ["fade", "white", "cut"];
 /** What happens to a video's own sound. `null` is silence. */
 export const CLIP_SOUND = { off: null, low: -28, full: -17 };
 /** How long a photo stays when no recording decides it. */
@@ -87,6 +89,74 @@ const REVERBS = {
   none: null,
   light: "aecho=0.9:0.9:43|71:0.14|0.09",
   hall: "aecho=0.85:0.88:61|113|179:0.22|0.15|0.09",
+};
+
+/**
+ * What can be done to the recorded voice. `auto` is the mood's own echo when
+ * there is music, and nothing otherwise. Boosts start by stepping down, so the
+ * working file never clips; the master brings the level back.
+ */
+export const VOICE_EFFECTS = {
+  auto: null,
+  none: null,
+  room: REVERBS.light,
+  hall: REVERBS.hall,
+  warm: "volume=-5dB,bass=g=5:f=170,treble=g=-2",
+  clear: "volume=-6dB,highpass=f=90,equalizer=f=3000:t=q:w=1:g=5,acompressor=threshold=0.125:ratio=3:attack=10:release=200:makeup=2",
+  radio: "volume=-4dB,highpass=f=380,lowpass=f=3000,acompressor=threshold=0.1:ratio=4:attack=5:release=120:makeup=2",
+};
+
+/**
+ * Added sounds. Each is generated here, so there is no sound file to license,
+ * ship or update.
+ */
+export const SOUND_EFFECTS = ["none", "chime", "whoosh", "rain", "waves"];
+/** A recording with no music still needs room for a bell before and after it. */
+export const CHIME_EDGES = { intro: 1.8, outro: 2 };
+/** The two that run under the whole montage are levelled; this far down. */
+const AMBIENCE_LUFS = { rain: -32, waves: -30 };
+const CHIME_SECONDS = 1.6;
+const WHOOSH_SECONDS = 0.8;
+
+const SOUND_SOURCES = {
+  // Three rising notes, each dying away.
+  chime: () => `aevalsrc=exprs='0.16*(sin(2*PI*784*t)*exp(-4*t)+gte(t,0.18)*sin(2*PI*988*(t-0.18))*exp(-4*(t-0.18))+gte(t,0.36)*sin(2*PI*1319*(t-0.36))*exp(-3*(t-0.36)))':s=48000:d=${CHIME_SECONDS}`,
+  whoosh: () => `anoisesrc=color=pink:amplitude=0.35:r=48000:seed=3:d=${WHOOSH_SECONDS},highpass=f=500,lowpass=f=4500,afade=t=in:st=0:d=0.45:curve=exp,afade=t=out:st=0.45:d=0.35`,
+  rain: (total) => `anoisesrc=color=pink:amplitude=0.2:r=48000:seed=11:d=${total},highpass=f=500,lowpass=f=7000,tremolo=f=0.3:d=0.2`,
+  waves: (total) => `anoisesrc=color=brown:amplitude=0.6:r=48000:seed=5:d=${total},lowpass=f=900,volume='0.2+0.8*pow(sin(PI*t/8),2)':eval=frame`,
+};
+
+/** One added sound as a file: the whole length for an ambience, one stroke otherwise. */
+export function effectArgs(kind, total, output) {
+  const fades = kind in AMBIENCE_LUFS ? `,afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(total - 2, 0)}:d=2` : "";
+  return [...quiet, "-loglevel", "error", "-f", "lavfi", "-i", `${SOUND_SOURCES[kind](total)}${fades}`, ...asWav, output];
+}
+
+/** When each stroke begins: a bell at both ends, a sweep into every new scene. */
+export function effectStarts(kind, total, segments) {
+  if (kind === "chime") return [0, Math.max(round(total - CHIME_SECONDS - 0.1), 0)];
+  if (kind === "whoosh") return segments.slice(1).map((s) => Math.max(round(s.start - 0.45), 0));
+  return [0];
+}
+
+/** The same stroke at each of those moments, on a track as long as the montage. */
+export function placeArgs(input, starts, total, output) {
+  const split = starts.map((_, i) => `[c${i}]`).join("");
+  const delayed = starts.map((start, i) => `[c${i}]adelay=${Math.round(start * 1000)}:all=1[d${i}]`).join(";");
+  const names = starts.map((_, i) => `[d${i}]`).join("");
+  const graph = `[0:a]asplit=${starts.length}${split};${delayed};${names}amix=inputs=${starts.length}:duration=longest:normalize=0,apad=whole_dur=${total},atrim=0:${total}[out]`;
+  return [...quiet, "-loglevel", "error", "-i", input, "-filter_complex", graph, "-map", "[out]", ...asWav, output];
+}
+
+/** Colour treatments for the pictures. Words on screen are drawn after, and stay white. */
+export const LOOKS = {
+  none: null,
+  // Chroma tables rather than `colorbalance`, which is ten times slower on video.
+  warm: "lutyuv=u=val-7:v=val+6",
+  bw: "hue=s=0,eq=contrast=1.08",
+  vintage: "format=rgb24,colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,format=yuv420p,eq=contrast=0.94:brightness=0.02,vignette=PI/4.5:dither=0",
+  cinema: "eq=contrast=1.12:saturation=0.86,lutyuv=u=val+4:v=val-3,vignette=PI/5:dither=0",
+  vivid: "eq=saturation=1.4:contrast=1.07",
 };
 
 export const SHAPES = {
@@ -170,6 +240,12 @@ export function readMontageOptions(params) {
   if (!transition) return refuse("bad_transition");
   const still = choice("still", STILL_SECONDS, "5");
   if (!still) return refuse("bad_still");
+  const voicefx = choice("voicefx", Object.keys(VOICE_EFFECTS), "auto");
+  if (!voicefx) return refuse("bad_voicefx");
+  const fx = choice("fx", SOUND_EFFECTS, "none");
+  if (!fx) return refuse("bad_fx");
+  const look = choice("look", Object.keys(LOOKS), "none");
+  if (!look) return refuse("bad_look");
 
   const read = readParts(params);
   if (read.reason) return refuse(read.reason);
@@ -183,7 +259,7 @@ export function readMontageOptions(params) {
   return {
     ok: true,
     options: {
-      output, style, level, shape, transition, sound,
+      output, style, level, shape, transition, sound, voicefx, fx, look,
       intro: intro === null ? STYLES[style].intro : Number(intro),
       still: Number(still),
       motion: params.get("motion") !== "0",
@@ -534,7 +610,10 @@ export function clipSoundArgs(pieces, total, output) {
  * The finished soundtrack. The music loops to length and steps back while the
  * recitation, or a video played at full sound, is heard.
  */
-export function mixArgs({ voice, music, clips = null, clipsLead = false, output, style, intro, total, voiceGain = 0, musicGain = 0 }) {
+export function mixArgs({
+  voice, music, clips = null, clipsLead = false, effects = null, voicefx = "auto",
+  output, style, intro, total, voiceGain = 0, musicGain = 0,
+}) {
   const inputs = [];
   const graph = [];
   const heard = [];
@@ -543,11 +622,13 @@ export function mixArgs({ voice, music, clips = null, clipsLead = false, output,
 
   if (voice) {
     const index = add(["-i", voice]);
-    const reverb = REVERBS[style.reverb];
+    // Unless one is chosen, the echo belongs to the mood of the music: a voice
+    // sent alone stays as it was recorded.
+    const treatment = voicefx === "auto" ? (music ? REVERBS[style.reverb] : null) : VOICE_EFFECTS[voicefx];
     const delay = Math.round(intro * 1000);
     const chain = [
       `volume=${voiceGain}dB`,
-      ...(reverb ? [reverb] : []),
+      ...(treatment ? [treatment] : []),
       ...(delay > 0 ? [`adelay=${delay}:all=1`] : []),
       `apad=whole_dur=${total}`,
       `atrim=0:${total}`,
@@ -562,6 +643,11 @@ export function mixArgs({ voice, music, clips = null, clipsLead = false, output,
     graph.push(leads ? `[${index}:a]asplit=2[sound][ckey]` : `[${index}:a]anull[sound]`);
     heard.push("sound");
     if (leads) keys.push("ckey");
+  }
+  if (effects) {
+    const index = add(["-i", effects]);
+    graph.push(`[${index}:a]anull[added]`);
+    heard.push("added");
   }
   if (music) {
     const index = add(["-stream_loop", "-1", "-i", music]);
@@ -624,13 +710,14 @@ function fitWhole(canvas, inner) {
 }
 
 /** A photo made ready once, so that a large original is not decoded for every frame. */
-export function stillArgs({ input, output, frame, motion, orientation }) {
+export function stillArgs({ input, output, frame, motion, orientation, look = "none" }) {
   const canvas = motion ? { w: even(frame.w * MOTION_ROOM), h: even(frame.h * MOTION_ROOM) } : frame;
   // The window moves inside the canvas, so the photo is fitted into what every
   // position of the window can see.
   const inner = motion ? { w: 2 * frame.w - canvas.w, h: 2 * frame.h - canvas.h } : frame;
   const turn = orientationFilters(orientation);
-  const graph = `[0:v]${turn.length ? `${turn.join(",")},` : ""}${fitWhole(canvas, inner)}[out]`;
+  const colour = LOOKS[look] ? `,${LOOKS[look]}` : "";
+  const graph = `[0:v]${turn.length ? `${turn.join(",")},` : ""}${fitWhole(canvas, inner)}${colour}[out]`;
   return [...quiet, "-loglevel", "error", "-noautorotate", "-i", input,
     "-filter_complex", graph, "-map", "[out]", "-frames:v", "1", "-q:v", "2", output];
 }
@@ -652,7 +739,9 @@ function drift(index, seconds) {
  * `at` and `frames` place it, in frames, on the finished timeline. `script` is a
  * bare file name: the render runs inside its directory.
  */
-export function segmentArgs({ source, output, frame, at, frames, index, first, last, motion, transition, script, kbps }) {
+export function segmentArgs({
+  source, output, frame, at, frames, index, first, last, motion, transition, script, kbps, look = "none",
+}) {
   const seconds = round(frames / FPS);
   let input;
   const chain = [];
@@ -664,7 +753,7 @@ export function segmentArgs({ source, output, frame, at, frames, index, first, l
     if (motion) chain.push(`crop=${frame.w}:${frame.h}:${drift(index, seconds)}`);
   } else {
     input = ["-i", source.file];
-    chain.push(`fps=${FPS}`, fitWhole(frame, frame),
+    chain.push(`fps=${FPS}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : []),
       // A video shorter than its place holds its last frame.
       `tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds) + 1}`);
   }
@@ -673,12 +762,15 @@ export function segmentArgs({ source, output, frame, at, frames, index, first, l
     if (source.kind !== "backdrop") chain.push("eq=brightness=-0.14");
     chain.push(`setpts=PTS+${offset}/TB`, `ass=${script}`, `setpts=PTS-${offset}/TB`);
   }
-  const fadeIn = first ? 1.2 : transition === "fade" ? 0.4 : 0;
-  const fadeOut = last ? 2 : transition === "fade" ? 0.4 : 0;
-  if (fadeIn) chain.push(`fade=t=in:st=0:d=${Math.min(fadeIn, seconds / 2)}`);
+  const dips = transition === "fade" || transition === "white";
+  const fadeIn = first ? 1.2 : dips ? 0.4 : 0;
+  const fadeOut = last ? 2 : dips ? 0.4 : 0;
+  // The montage opens from black and closes to it; only the changes between turn white.
+  const white = (end) => (transition === "white" && !end ? ":color=white" : "");
+  if (fadeIn) chain.push(`fade=t=in:st=0:d=${Math.min(fadeIn, seconds / 2)}${white(first)}`);
   if (fadeOut) {
     const length = Math.min(fadeOut, seconds / 2);
-    chain.push(`fade=t=out:st=${round(seconds - length)}:d=${length}`);
+    chain.push(`fade=t=out:st=${round(seconds - length)}:d=${length}${white(last)}`);
   }
   chain.push("setsar=1", "format=yuv420p");
 
@@ -826,8 +918,12 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
     }
 
     // ── How long it is, and what is on screen when ───────────────────────
-    const intro = files.voices.length ? options.intro : 0;
-    const voiced = files.voices.length ? intro + spoken + style.outro : null;
+    // The lead-in and the tail are for music. Without it they would be silence.
+    const music = files.music.length > 0;
+    const edges = options.fx === "chime" ? CHIME_EDGES : BARE_EDGES;
+    const intro = !files.voices.length ? 0 : music ? options.intro : edges.intro;
+    const outro = music ? style.outro : edges.outro;
+    const voiced = files.voices.length ? intro + spoken + outro : null;
     let total;
     let segments = [];
     let repeated = false;
@@ -879,14 +975,34 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       await drop(...files.music.map((_, i) => `music${i}.wav`));
     }
 
-    const hasSound = files.voices.length > 0 || files.music.length > 0 || pieces.length > 0;
-    if (!hasSound && options.output === "mp3") throw fail("nothing_to_hear");
-    if (hasSound) {
+    const sent = files.voices.length > 0 || files.music.length > 0 || pieces.length > 0;
+    // An added sound is an addition: on its own it is not a recording to send back.
+    if (!sent && options.output === "mp3") throw fail("nothing_to_hear");
+
+    // ── The added sound ──────────────────────────────────────────────────
+    // A sweep belongs to a change of scene, so an audio file has none.
+    const scenes = options.output === "mp4" ? segments : [];
+    const starts = options.fx === "none" ? [] : effectStarts(options.fx, total, scenes);
+    let added = null;
+    if (starts.length) {
+      await ffmpeg(effectArgs(options.fx, total, at("stroke.wav")));
+      if (options.fx in AMBIENCE_LUFS) {
+        const gain = gainFor(await loudness(at("stroke.wav"), context), AMBIENCE_LUFS[options.fx]);
+        await ffmpeg([...quiet, "-loglevel", "error", "-i", at("stroke.wav"), "-af", `volume=${gain}dB`, ...asWav, at("added.wav")]);
+      } else {
+        await ffmpeg(placeArgs(at("stroke.wav"), starts, total, at("added.wav")));
+      }
+      await drop("stroke.wav");
+      added = at("added.wav");
+    }
+
+    if (sent || added) {
       await ffmpeg(mixArgs({
         voice: files.voices.length ? at("voice.wav") : null,
         music: files.music.length ? at("music.wav") : null,
         clips: pieces.length ? at("sounds.wav") : null,
         clipsLead: options.sound === "full",
+        effects: added, voicefx: options.voicefx,
         output: at("mix.wav"), style, intro, total,
       }));
     } else {
@@ -894,7 +1010,7 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       await ffmpeg([...quiet, "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
         "-t", String(total), ...asWav, at("mix.wav")]);
     }
-    await drop("music.wav", "sounds.wav");
+    await drop("music.wav", "sounds.wav", "added.wav");
     const gain = gainFor(await loudness(at("mix.wav"), context), MASTER_LUFS);
 
     const out = at(`out.${options.output}`);
@@ -936,7 +1052,7 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
             const name = `still${place.clip}.jpg`;
             await ffmpeg(stillArgs({
               input: at(clip.name), output: at(name), frame,
-              motion: options.motion, orientation: clip.orientation,
+              motion: options.motion, orientation: clip.orientation, look: options.look,
             }));
             stills.set(place.clip, name);
           }
@@ -949,7 +1065,7 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
         await ffmpeg(segmentArgs({
           source, output: at(name), frame, at: from, frames, index: i,
           first: i === 0, last: i === places.length - 1,
-          motion: options.motion, transition: options.transition, script, kbps,
+          motion: options.motion, transition: options.transition, script, kbps, look: options.look,
         }));
         list.push(`file '${name}'`);
       }

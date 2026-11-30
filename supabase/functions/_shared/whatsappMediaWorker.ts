@@ -288,7 +288,10 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
         shape: word(options.shape, "portrait"),
       };
       if (typeof options.intro === "string" && options.intro) query.intro = options.intro;
-      if (typeof options.sound === "string" && options.sound) query.sound = options.sound;
+      for (const name of ["sound", "voicefx", "fx", "look", "transition"]) {
+        const chosen = options[name];
+        if (typeof chosen === "string" && chosen) query[name] = chosen;
+      }
       if (options.denoise === true) query.denoise = "1";
       for (const role of ["verses", "title", "credit"] as const) {
         const text = options[role];

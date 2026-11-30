@@ -60,3 +60,32 @@ export function buildServicesIndex(): IndexedService[] {
 }
 
 export const SERVICES_INDEX_PATH = "supabase/functions/_shared/data/servicesCatalog.json";
+
+/** The languages the catalogue itself is not written in. */
+export const SERVICE_LOCALES = [
+  "bn", "de", "es", "fa", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "ur", "vi", "zh",
+] as const;
+
+/** language → service slug → [title, tagline]. */
+export type ServiceLocales = Record<string, Record<string, [string, string]>>;
+
+/**
+ * Every service's name and pitch in the other languages, taken from the site's
+ * own dictionaries the way its pages find them: the key whose English sentence
+ * is the catalogue's. One translation, read by the website and by WhatsApp.
+ */
+export function buildServiceLocales(dictionaries: Record<string, Record<string, string>>): ServiceLocales {
+  const english = dictionaries.en;
+  const keys = new Map<string, string[]>();
+  for (const [key, sentence] of Object.entries(english)) keys.set(sentence, [...(keys.get(sentence) ?? []), key]);
+  return Object.fromEntries(SERVICE_LOCALES.map((language) => {
+    const said = (sentence: string) => {
+      const found = (keys.get(sentence) ?? []).map((key) => dictionaries[language][key]).filter(Boolean);
+      return found.find((value) => value !== sentence) ?? found[0] ?? "";
+    };
+    return [language, Object.fromEntries(SERVICE_CATALOG.map((entry) =>
+      [entry.slug, [said(entry.title.en), said(entry.tagline?.en ?? "")] as [string, string]]))];
+  }));
+}
+
+export const SERVICE_LOCALES_PATH = "supabase/functions/_shared/data/servicesLocales.json";

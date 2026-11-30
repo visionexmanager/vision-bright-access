@@ -12,8 +12,17 @@
  * stay unindexed.
  */
 import { writeFileSync } from "node:fs";
-import { buildServicesIndex, SERVICES_INDEX_PATH } from "../src/features/servicecenter/servicesIndex";
+import {
+  buildServiceLocales, buildServicesIndex, SERVICE_LOCALES, SERVICE_LOCALES_PATH, SERVICES_INDEX_PATH,
+} from "../src/features/servicecenter/servicesIndex";
 
 const index = buildServicesIndex();
 writeFileSync(SERVICES_INDEX_PATH, `${JSON.stringify(index, null, 2)}\n`, "utf8");
 console.log(`Wrote ${index.length} services to ${SERVICES_INDEX_PATH}`);
+
+const dictionaries: Record<string, Record<string, string>> = {};
+for (const language of ["en", ...SERVICE_LOCALES]) {
+  dictionaries[language] = (await import(`../src/i18n/${language}.ts`)).default;
+}
+writeFileSync(SERVICE_LOCALES_PATH, `${JSON.stringify(buildServiceLocales(dictionaries), null, 1)}\n`, "utf8");
+console.log(`Wrote their names in ${SERVICE_LOCALES.length} more languages to ${SERVICE_LOCALES_PATH}`);

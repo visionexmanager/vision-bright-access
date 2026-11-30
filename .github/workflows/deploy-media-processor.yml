@@ -1516,7 +1516,7 @@ jobs:
           HTTP=$(curl -s --max-time 119 -D /tmp/vx-timeline.hdr -o /tmp/vx-timeline.mp4 -w '%{http_code}' \
             -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream' \
             --data-binary @/tmp/vx-timeline.bin \
-            "https://visionex.app/internal/media/montage?output=mp4&shape=portrait&sound=low&parts=$LIST")
+            "https://visionex.app/internal/media/montage?output=mp4&shape=portrait&sound=low&look=cinema&fx=waves&voicefx=clear&parts=$LIST")
           TOOK=$(( $(date +%s) - STARTED ))
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/vx-timeline.mp4 2>/dev/null || echo 0)
           SHAPE=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/vx-timeline.mp4 2>/dev/null)
@@ -1529,7 +1529,53 @@ jobs:
           awk -v d="$DUR" 'BEGIN { exit !(d > 138 && d < 148) }' || { echo "::error::The timeline montage lasted ${DUR}s."; FAILED=1; }
           [ "$SHAPE" = "h264,720,1280" ] || { echo "::error::Expected h264 at 720x1280, got '$SHAPE'."; FAILED=1; }
           case "$SHOWN" in p1@0+*,p2@*,v3@*,p4@*,p5@*) ;; *) echo "::error::The files are not on screen in the order sent: $SHOWN"; FAILED=1 ;; esac
+          # Every effect, on this image's own ffmpeg. Seven short renders walk
+          # through all the voice treatments, sounds, colours and scene changes.
+          VOICEFX=(auto none room hall warm clear radio)
+          SOUNDFX=(none chime whoosh rain waves chime whoosh)
+          LOOKS=(none warm bw vintage cinema vivid none)
+          CHANGES=(fade white cut fade white cut white)
+          cat /tmp/vx-voice.wav /tmp/vx-music.wav /tmp/vx-photo1.jpg /tmp/vx-film.mp4 >/tmp/vx-fx.bin
+          FXPARTS="voice:$(stat -c%s /tmp/vx-voice.wav),music:$(stat -c%s /tmp/vx-music.wav),clip:$(stat -c%s /tmp/vx-photo1.jpg),clip:$(stat -c%s /tmp/vx-film.mp4)"
+          PASSED=0
+          for i in 0 1 2 3 4 5 6; do
+            CHOSEN="voicefx=${VOICEFX[$i]}&fx=${SOUNDFX[$i]}&look=${LOOKS[$i]}&transition=${CHANGES[$i]}"
+            HTTP=$(curl -s --max-time 118 -o /tmp/vx-fx.mp4 -w '%{http_code}'               -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream'               --data-binary @/tmp/vx-fx.bin               "https://visionex.app/internal/media/montage?output=mp4&shape=square&$CHOSEN&parts=$FXPARTS")
+            if [ "$HTTP" = "200" ] && ffprobe -v error -show_entries stream=codec_name -of csv=p=0 /tmp/vx-fx.mp4 | grep -q h264; then
+              PASSED=$((PASSED + 1))
+            else
+              echo "::error::Effects $CHOSEN answered $HTTP."
+              FAILED=1
+            fi
+          done
+          say "effects: $PASSED of 7 combinations rendered"
+          rm -f /tmp/vx-fx.bin /tmp/vx-fx.mp4
+
           rm -f /tmp/vx-long.mp3 /tmp/vx-photo?.jpg /tmp/vx-film.mp4 /tmp/vx-timeline.* /tmp/vx-montage.* /tmp/vx-title.txt
+
+          # A recording sent without music: no lead-in and no tail of silence.
+          HTTP=$(curl -s --max-time 118 -o /tmp/vx-bare.mp3 -w '%{http_code}'             -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream'             --data-binary @/tmp/vx-voice.wav             "https://visionex.app/internal/media/montage?output=mp3&parts=voice:$(stat -c%s /tmp/vx-voice.wav)")
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/vx-bare.mp3 2>/dev/null || echo 0)
+          say "voice alone: HTTP $HTTP, duration ${DUR}s"
+          [ "$HTTP" = "200" ] || { echo "::error::A recording without music answered $HTTP."; FAILED=1; }
+          awk -v d="$DUR" 'BEGIN { exit !(d > 7.5 && d < 10) }' || { echo "::error::A recording without music lasted ${DUR}s."; FAILED=1; }
+
+          # Words on screen in every language of the site, drawn with this
+          # image's own fonts. The second pass draws a character no font has,
+          # so that a check which can no longer see a missing one fails too.
+          for MODE in lines control; do
+            FLAG=""
+            [ "$MODE" = "control" ] && FLAG="--control"
+            node services/media-processor/selftest/screen-text.mjs $FLAG |
+              ssh target 'sudo docker exec -i visionex-media sh -c "cat > /tmp/vx-text.ass && ffmpeg -nostdin -hide_banner -v verbose -f lavfi -i color=s=720x1280:r=2:d=21 -vf ass=/tmp/vx-text.ass -f null - 2>&1; rm -f /tmp/vx-text.ass"'               >"/tmp/vx-text-$MODE.log"
+          done
+          DRAWN=$(grep -c 'fontselect' /tmp/vx-text-lines.log || true)
+          MISSING=$(grep -c 'failed to find any fallback' /tmp/vx-text-lines.log || true)
+          CONTROL=$(grep -c 'failed to find any fallback' /tmp/vx-text-control.log || true)
+          say "screen text: font lookups $DRAWN, characters without a font $MISSING (control: $CONTROL)"
+          [ "$DRAWN" -gt 0 ] && [ "$CONTROL" -gt 0 ] || { echo "::error::The screen text check could not run or could not see a missing character."; FAILED=1; }
+          [ "$MISSING" = "0" ] || { grep -m5 'failed to find any fallback' /tmp/vx-text-lines.log; echo "::error::The server cannot draw some of the site's languages."; FAILED=1; }
+          rm -f /tmp/vx-bare.mp3 /tmp/vx-text-*.log
 
           say '```'
           exit $FAILED
