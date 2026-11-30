@@ -8,8 +8,10 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import {
   MAX_CAPTION_CHARS,
   MAX_VERSES_CHARS,
+  MONTAGE_KINDS,
   checkMontageFiles,
   renderMontage,
+  type MontageKind,
   type MontageMoment,
   type MontageSettings,
 } from "@/services/montage/montageClient";
@@ -24,6 +26,7 @@ const field = "w-full rounded-md border border-input bg-background p-3 text-fore
 const START: MontageSettings = {
   output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "",
   transition: "fade", motion: true, denoise: false, voicefx: "auto", fx: "none", look: "none",
+  length: "0", captions: "speech",
 };
 
 type ListName = "voices" | "music" | "clips";
@@ -50,6 +53,7 @@ export default function MontageStudio() {
     Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), m(key));
 
   const [settings, setSettings] = useState<MontageSettings>(START);
+  const [kind, setKind] = useState<MontageKind>("free");
   const [lists, setLists] = useState<Record<ListName, Entry[]>>({ voices: [], music: [], clips: [] });
   const [verses, setVerses] = useState("");
   const [title, setTitle] = useState("");
@@ -64,6 +68,19 @@ export default function MontageStudio() {
 
   const set = <K extends keyof MontageSettings>(key: K, value: MontageSettings[K]) =>
     setSettings((current) => ({ ...current, [key]: value }));
+
+  // A kind sets where the effects start; each can still be changed below.
+  const chooseKind = (next: MontageKind) => {
+    setKind(next);
+    setSettings((current) => ({
+      ...current,
+      voicefx: START.voicefx, fx: START.fx, look: START.look, transition: START.transition, length: START.length,
+      ...MONTAGE_KINDS[next].starts,
+      captions: next === "explainer" ? "scenes" : "speech",
+    }));
+  };
+  const kindWords = (part: "Hint" | "Titles" | "Lines") =>
+    kind === "free" ? "" : m(`${MONTAGE_KINDS[kind].name}${part}`);
 
   // Only what the chosen files can use is asked about.
   const hasVoice = lists.voices.length > 0;
@@ -82,6 +99,8 @@ export default function MontageStudio() {
     fx: !scenes && settings.fx === "whoosh" ? "none" : settings.fx,
     look: hasClips ? settings.look : "none",
   } satisfies Partial<MontageSettings>;
+  // A recording decides the length itself.
+  const asksLength = MONTAGE_KINDS[kind].asksLength && !hasVoice && (hasMusic || hasClips);
 
   // The old file is released when a new one replaces it, and when the page closes.
   useEffect(() => {
@@ -132,7 +151,9 @@ export default function MontageStudio() {
     if (refused) return setError(m(refused));
 
     setWorking(true);
-    const outcome = await renderMontage(files, { ...settings, ...effects, output });
+    const outcome = await renderMontage(files, {
+      ...settings, ...effects, output, length: asksLength ? settings.length : "0",
+    });
     setWorking(false);
     if (outcome.ok !== true) return setError(m(outcome.error));
     setResult({
@@ -209,11 +230,11 @@ export default function MontageStudio() {
     </div>
   );
 
-  const line = (id: string, label: string, value: string, change_: (v: string) => void) => (
+  const line = (id: string, label: string, value: string, change_: (v: string) => void, hint?: string) => (
     <div className="space-y-2">
       <label htmlFor={id} className="block font-semibold">{label}</label>
       <input
-        id={id} type="text" dir="auto" maxLength={MAX_CAPTION_CHARS} className={field}
+        id={id} type="text" dir="auto" maxLength={MAX_CAPTION_CHARS} className={field} aria-describedby={hint}
         value={value} onChange={(e) => change_(e.target.value)}
       />
     </div>
@@ -247,7 +268,19 @@ export default function MontageStudio() {
         </header>
 
         <form onSubmit={submit} className="space-y-6" noValidate>
-          {files("voices", m("voice"), m("voiceHint"), "audio/*,video/mp4")}
+          <div className="space-y-2">
+            <label htmlFor="montage-kind" className="block font-semibold">{m("askKind")}</label>
+            <select
+              id="montage-kind" className={field} value={kind}
+              onChange={(e) => chooseKind(e.target.value as MontageKind)}
+            >
+              {(Object.keys(MONTAGE_KINDS) as MontageKind[]).map((id) => (
+                <option key={id} value={id}>{m(MONTAGE_KINDS[id].name)}</option>
+              ))}
+            </select>
+          </div>
+
+          {files("voices", m("voice"), `${m("voiceHint")} ${kindWords("Hint")}`.trim(), "audio/*,video/mp4")}
           {files("music", m("music"), m("musicHint"), "audio/*")}
           {files("clips", m("clips"), m("clipsHint"), "image/jpeg,image/png,video/mp4,video/quicktime,video/webm")}
           <p role="status" className="sr-only">{change}</p>
@@ -302,6 +335,20 @@ export default function MontageStudio() {
             </fieldset>
           )}
 
+          {asksLength && (
+            <div className="space-y-2">
+              <label htmlFor="montage-length" className="block font-semibold">{m("askLength")}</label>
+              <select
+                id="montage-length" className={field} value={settings.length}
+                onChange={(e) => set("length", e.target.value as MontageSettings["length"])}
+              >
+                {([["0", "lenAuto"], ["15", "len15"], ["30", "len30"], ["60", "len60"]] as const).map(
+                  ([value, key]) => <option key={value} value={value}>{m(key)}</option>,
+                )}
+              </select>
+            </div>
+          )}
+
           {hasClips && !silentPictures && radios("output", m("output"), [["mp3", m("audio")], ["mp4", m("video")]])}
 
           {/* Hidden rather than unmounted, so what was typed survives a change of mind. */}
@@ -317,12 +364,14 @@ export default function MontageStudio() {
                 <span>{m("motion")}</span>
               </label>
             )}
-            {line("montage-title-text", m("heading"), title, setTitle)}
-            {line("montage-credit", m("credit"), credit, setCredit)}
+            {kind !== "free" && <p id="montage-titles-hint" className="text-sm text-muted-foreground">{kindWords("Titles")}</p>}
+            {line("montage-title-text", m("heading"), title, setTitle, kind === "free" ? undefined : "montage-titles-hint")}
+            {line("montage-credit", m("credit"), credit, setCredit, kind === "free" ? undefined : "montage-titles-hint")}
             <div className="space-y-2">
               <label htmlFor="montage-verses" className="block font-semibold">{m("verses")}</label>
               <p id="montage-verses-hint" className="text-sm text-muted-foreground">
-                {m("versesHint")}{hasVoice ? ` ${m("versesTiming")}` : ""}
+                {kind === "free" ? m("versesHint") : kindWords("Lines")}
+                {hasVoice && kind !== "explainer" ? ` ${m("versesTiming")}` : ""}
               </p>
               <textarea
                 id="montage-verses" dir="auto" rows={8} maxLength={MAX_VERSES_CHARS} className={field}

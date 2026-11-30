@@ -16,6 +16,24 @@ export const MONTAGE_COUNTS = { voice: 3, music: 3, clip: 12 } as const;
 export const MAX_VERSES_CHARS = 4000;
 export const MAX_CAPTION_CHARS = 80;
 
+/**
+ * What can be made, and the effects each starts with. Matching the WhatsApp
+ * studio; a test keeps the two in step.
+ */
+export const MONTAGE_KINDS = {
+  free: { name: "kindFree", asksLength: false, starts: {} },
+  ad: { name: "kindAd", asksLength: true, starts: { fx: "whoosh", transition: "cut" } },
+  explainer: { name: "kindExplainer", asksLength: false, starts: { voicefx: "clear" } },
+  occasion: { name: "kindOccasion", asksLength: false, starts: { fx: "chime", look: "warm", transition: "white" } },
+  memories: { name: "kindMemories", asksLength: false, starts: { look: "warm" } },
+  social: { name: "kindSocial", asksLength: true, starts: { fx: "whoosh", look: "vivid", transition: "cut" } },
+  poetry: { name: "kindPoetry", asksLength: false, starts: {} },
+  podcast: { name: "kindPodcast", asksLength: false, starts: { voicefx: "clear" } },
+  story: { name: "kindStory", asksLength: false, starts: { fx: "chime", look: "vivid" } },
+} as const;
+
+export type MontageKind = keyof typeof MONTAGE_KINDS;
+
 export interface MontageSettings {
   output: "mp3" | "mp4";
   style: "calm" | "emotional" | "powerful";
@@ -30,6 +48,10 @@ export interface MontageSettings {
   voicefx: "auto" | "none" | "room" | "hall" | "warm" | "clear" | "radio";
   fx: "none" | "chime" | "whoosh" | "rain" | "waves";
   look: "none" | "warm" | "bw" | "vintage" | "cinema" | "vivid";
+  /** Seconds asked for; "0" lets the files decide. Not sent with a recording. */
+  length: "0" | "15" | "30" | "60";
+  /** `scenes` writes each line under its own picture or video. */
+  captions: "speech" | "scenes";
   motion: boolean;
   denoise: boolean;
 }
@@ -117,6 +139,8 @@ export function montageRequest(files: MontageFiles, settings: MontageSettings): 
     level: settings.level,
     ...(video ? { shape: settings.shape, transition: settings.transition, motion: settings.motion ? "1" : "0" } : {}),
     ...(video && settings.look !== "none" ? { look: settings.look } : {}),
+    ...(video && settings.captions === "scenes" ? { captions: "scenes" } : {}),
+    ...(settings.length !== "0" && !files.voices.length ? { length: settings.length } : {}),
     ...(settings.voicefx !== "auto" ? { voicefx: settings.voicefx } : {}),
     ...(settings.fx !== "none" ? { fx: settings.fx } : {}),
     ...(settings.intro ? { intro: settings.intro } : {}),

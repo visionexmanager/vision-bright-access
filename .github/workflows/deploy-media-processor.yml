@@ -1549,6 +1549,20 @@ jobs:
             fi
           done
           say "effects: $PASSED of 7 combinations rendered"
+
+          # A length that was asked for, with a line under each picture.
+          printf '%s\n' 'الخطوة الأولى' 'الخطوة الثانية' >/tmp/vx-lines.txt
+          cat /tmp/vx-music.wav /tmp/vx-photo1.jpg /tmp/vx-photo2.jpg /tmp/vx-lines.txt >/tmp/vx-fx.bin
+          SHORT="music:$(stat -c%s /tmp/vx-music.wav),clip:$(stat -c%s /tmp/vx-photo1.jpg),clip:$(stat -c%s /tmp/vx-photo2.jpg),verses:$(stat -c%s /tmp/vx-lines.txt)"
+          HTTP=$(curl -s --max-time 118 -o /tmp/vx-fx.mp4 -w '%{http_code}' \
+            -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream' \
+            --data-binary @/tmp/vx-fx.bin \
+            "https://visionex.app/internal/media/montage?output=mp4&shape=square&length=15&captions=scenes&parts=$SHORT")
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/vx-fx.mp4 2>/dev/null || echo 0)
+          say "asked for 15s: HTTP $HTTP, duration ${DUR}s"
+          [ "$HTTP" = "200" ] || { echo "::error::A montage with a length answered $HTTP."; FAILED=1; }
+          awk -v d="$DUR" 'BEGIN { exit !(d > 14.5 && d < 15.6) }' || { echo "::error::Asked for 15s, got ${DUR}s."; FAILED=1; }
+          rm -f /tmp/vx-lines.txt
           rm -f /tmp/vx-fx.bin /tmp/vx-fx.mp4
 
           rm -f /tmp/vx-long.mp3 /tmp/vx-photo?.jpg /tmp/vx-film.mp4 /tmp/vx-timeline.* /tmp/vx-montage.* /tmp/vx-title.txt

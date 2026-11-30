@@ -111,6 +111,10 @@ export const VOICE_EFFECTS = {
  * ship or update.
  */
 export const SOUND_EFFECTS = ["none", "chime", "whoosh", "rain", "waves"];
+/** A length asked for, in seconds; "0" lets the files decide. A recording is never cut to fit one. */
+export const LENGTHS = ["0", "15", "30", "60"];
+/** `scenes` writes each line under its own picture or video; `speech` follows the recording. */
+export const CAPTION_TIMINGS = ["speech", "scenes"];
 /** A recording with no music still needs room for a bell before and after it. */
 export const CHIME_EDGES = { intro: 1.8, outro: 2 };
 /** The two that run under the whole montage are levelled; this far down. */
@@ -246,6 +250,10 @@ export function readMontageOptions(params) {
   if (!fx) return refuse("bad_fx");
   const look = choice("look", Object.keys(LOOKS), "none");
   if (!look) return refuse("bad_look");
+  const length = choice("length", LENGTHS, "0");
+  if (!length) return refuse("bad_length");
+  const captions = choice("captions", CAPTION_TIMINGS, "speech");
+  if (!captions) return refuse("bad_captions");
 
   const read = readParts(params);
   if (read.reason) return refuse(read.reason);
@@ -259,7 +267,8 @@ export function readMontageOptions(params) {
   return {
     ok: true,
     options: {
-      output, style, level, shape, transition, sound, voicefx, fx, look,
+      output, style, level, shape, transition, sound, voicefx, fx, look, captions,
+      length: Number(length),
       intro: intro === null ? STYLES[style].intro : Number(intro),
       still: Number(still),
       motion: params.get("motion") !== "0",
@@ -458,7 +467,25 @@ const round = (n) => Math.round(n * 1000) / 1000;
  *
  * `clips` are `{ kind: "photo" | "video", seconds }`.
  */
-export function planTimeline({ clips, voiced, still }) {
+/**
+ * What each file gets of a length that was asked for, so that every one is
+ * shown: a video shorter than its share keeps its own length, and the rest is
+ * divided evenly among the others.
+ */
+export function shareLength(clips, length) {
+  const natural = clips.map((c) => (c.kind === "video" ? c.seconds : Infinity));
+  const shares = new Array(clips.length).fill(0);
+  let left = length;
+  const open = natural.map((_, i) => i).sort((a, b) => natural[a] - natural[b]);
+  while (open.length) {
+    const i = open.shift();
+    shares[i] = Math.min(natural[i], left / (open.length + 1));
+    left -= shares[i];
+  }
+  return shares;
+}
+
+export function planTimeline({ clips, voiced, still, length = 0 }) {
   const videos = clips.reduce((sum, c) => sum + (c.kind === "video" ? c.seconds : 0), 0);
   const photos = clips.filter((c) => c.kind === "photo").length;
   let repeated = false;
@@ -470,6 +497,9 @@ export function planTimeline({ clips, voiced, still }) {
     total = Math.max(voiced, natural);
     photoSeconds = photos ? (total - videos) / photos : 0;
   }
+  // A recording decides the length itself; otherwise one that was asked for does.
+  const asked = voiced === null && length > 0 ? shareLength(clips, length) : null;
+  if (asked) total = length;
   // A full-length recitation keeps its music before and after it.
   if (total > Math.max(MAX_TOTAL_SECONDS, voiced ?? 0) + 0.5) throw fail("too_long");
 
@@ -478,7 +508,7 @@ export function planTimeline({ clips, voiced, still }) {
   for (let i = 0; total - start > 0.05 && segments.length < MAX_SEGMENTS; i++) {
     if (i >= clips.length) repeated = true;
     const clip = i % clips.length;
-    const natural = clips[clip].kind === "video" ? clips[clip].seconds : photoSeconds;
+    const natural = asked ? asked[clip] : clips[clip].kind === "video" ? clips[clip].seconds : photoSeconds;
     let seconds = Math.min(natural, total - start);
     // A sliver at the end is held on the last frame instead of flashing by.
     if (total - start - seconds < 1) seconds = total - start;
@@ -500,6 +530,14 @@ const stamp = (seconds) => {
   const two = (n) => String(n).padStart(2, "0");
   return `${Math.floor(cs / 360000)}:${two(Math.floor(cs / 6000) % 60)}:${two(Math.floor(cs / 100) % 60)}.${two(cs % 100)}`;
 };
+
+/** One line under each scene, in order, for as long as that scene lasts. */
+export const sceneCaptions = (lines, segments) =>
+  lines.map((text, i) => ({
+    text,
+    start: round(segments[i].start + 0.2),
+    end: round(Math.max(segments[i].start + segments[i].seconds - 0.2, segments[i].start + 0.8)),
+  }));
 
 /**
  * Everything written on the picture, as one ASS script: the poem one centred
@@ -928,10 +966,11 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
     let segments = [];
     let repeated = false;
     if (clips.length) {
-      ({ total, segments, repeated } = planTimeline({ clips, voiced, still: options.still }));
+      ({ total, segments, repeated } = planTimeline({ clips, voiced, still: options.still, length: options.length }));
     } else {
       // No pictures: the recording, or the music itself, from end to end.
-      total = voiced ?? trackSeconds.reduce((a, b) => a + b, 0) - CROSSFADE_SECONDS * (trackSeconds.length - 1);
+      total = voiced ?? (options.length ||
+        trackSeconds.reduce((a, b) => a + b, 0) - CROSSFADE_SECONDS * (trackSeconds.length - 1));
       total = Math.round(total * 100) / 100;
     }
     if (total > MAX_TOTAL_SECONDS + 0.5 && voiced === null) throw fail("too_long");
@@ -1026,7 +1065,10 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       let script = null;
       if (verses.length || title || credit) {
         let timed = [];
-        if (verses.length && files.voices.length) {
+        // With more lines than scenes there is no "its own picture" for each.
+        if (verses.length && options.captions === "scenes" && segments.length >= verses.length) {
+          timed = sceneCaptions(verses, segments);
+        } else if (verses.length && files.voices.length) {
           // The pauses are read from the dry voice, before reverb fills them in.
           const { stderr } = await ffmpeg([...quiet, "-loglevel", "info", "-nostats",
             "-i", at("voice.wav"), "-af", "silencedetect=noise=-34dB:d=0.35", "-f", "null", "-"]);
