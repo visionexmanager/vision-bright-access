@@ -29,6 +29,28 @@ export type MontageRole = "voice" | "music" | "clip";
 export const MONTAGE_MAX_PER_ROLE: Readonly<Record<MontageRole, number>> = { voice: 3, music: 3, clip: 12 };
 export const MONTAGE_MAX_ITEMS = 18;
 
+/**
+ * What can be made. Each has its own questions, and the effects it starts with:
+ * they are named before the render and can be changed there.
+ */
+export const MONTAGE_KINDS = {
+  ad: { name: "kindAd", asksLength: true, starts: { fx: "whoosh", transition: "cut" } },
+  explainer: { name: "kindExplainer", asksLength: false, starts: { voicefx: "clear" } },
+  occasion: { name: "kindOccasion", asksLength: false, starts: { fx: "chime", look: "warm", transition: "white" } },
+  memories: { name: "kindMemories", asksLength: false, starts: { look: "warm" } },
+  social: { name: "kindSocial", asksLength: true, starts: { fx: "whoosh", look: "vivid", transition: "cut" } },
+  poetry: { name: "kindPoetry", asksLength: false, starts: {} },
+  podcast: { name: "kindPodcast", asksLength: false, starts: { voicefx: "clear" } },
+  story: { name: "kindStory", asksLength: false, starts: { fx: "chime", look: "vivid" } },
+  free: { name: "kindFree", asksLength: false, starts: {} },
+} as const;
+
+export type MontageKind = keyof typeof MONTAGE_KINDS;
+
+/** The sentences a kind words its own way. "Something else" uses the general ones. */
+const ownWords = (kind: MontageKind | undefined, part: "Hint" | "Titles" | "Lines"): MontageKey | null =>
+  kind && kind !== "free" ? (`${MONTAGE_KINDS[kind].name}${part}` as MontageKey) : null;
+
 export interface MontageItem {
   role: MontageRole;
   id: string;
@@ -37,11 +59,15 @@ export interface MontageItem {
 }
 
 export type MontageStage =
-  | "voice" | "music" | "visuals" | "style" | "output" | "shape" | "titles" | "verses" | "confirm" | "done"
+  | "kind" | "length" | "voice" | "music" | "visuals" | "style" | "output" | "shape" | "titles" | "verses" | "confirm" | "done"
   | "effects" | "voiceEffect" | "soundEffect" | "look" | "transition";
 
 export interface MontageDraft {
   stage: MontageStage;
+  /** What is being made. It words the questions and sets where the effects start. */
+  kind?: MontageKind;
+  /** Seconds asked for, when no recording decides it. */
+  length?: "0" | "15" | "30" | "60";
   /** The language the studio was opened in. A poem or a title typed in another one does not change it. */
   language?: Language;
   /** What the files' rows are filed under. */
@@ -129,8 +155,15 @@ const effectChoices = (stage: EffectStage): readonly Choice[] => [
   ["open:effects", "backToEffects"],
 ];
 
+const KIND_CHOICES: readonly Choice[] = [
+  ...(Object.keys(MONTAGE_KINDS) as MontageKind[]).map((id): Choice => [`kind:${id}`, MONTAGE_KINDS[id].name]),
+  CANCEL,
+];
+
 /** What each step offers. The same list makes the buttons and reads a typed answer. */
 const CHOICES: Record<MontageStage, readonly Choice[]> = {
+  kind: KIND_CHOICES,
+  length: [["len:0", "lenAuto"], ["len:15", "len15"], ["len:30", "len30"], ["len:60", "len60"], CANCEL],
   voice: COLLECT,
   music: COLLECT,
   visuals: COLLECT,
@@ -156,7 +189,7 @@ const CHOICES: Record<MontageStage, readonly Choice[]> = {
 };
 
 const PROMPT: Record<MontageStage, MontageKey> = {
-  voice: "start", music: "sendMusic", visuals: "sendVisuals", style: "chooseStyle", output: "chooseOutput",
+  kind: "askKind", length: "askLength", voice: "start", music: "sendMusic", visuals: "sendVisuals", style: "chooseStyle", output: "chooseOutput",
   shape: "chooseShape", titles: "sendTitles", verses: "sendVerses", confirm: "confirm", done: "adjust",
   effects: "chooseEffects", voiceEffect: "fxVoiceMenu", soundEffect: "fxSoundMenu",
   look: "fxLookMenu", transition: "fxTransMenu",
@@ -193,6 +226,10 @@ const SOUNDS = ["off", "low", "full"] as const;
 /** The videos' sound as it will be: the service mutes them under a recitation unless told otherwise. */
 const soundNow = (draft: MontageDraft) => draft.sound ?? (holds(draft).voice ? "off" : "full");
 
+/** A length is asked of what is meant to be short, and only when no recording decides it. */
+const asksLength = (draft: MontageDraft): boolean =>
+  !!draft.kind && MONTAGE_KINDS[draft.kind].asksLength && !holds(draft).voice;
+
 /**
  * Whether a change can be heard in this montage. Nobody is asked about the music
  * they did not send, and no button is offered that would render the same file
@@ -208,7 +245,7 @@ function applies(choice: string, draft: MontageDraft): boolean {
   if (choice === "adj:denoise") return has.voice && !draft.denoise;
   if (choice === "adj:sound") return has.video;
   // With no music there is no mood, and with no pictures nothing about a video.
-  if (choice === "change") return has.music || has.clips > 0;
+  if (choice === "change") return has.music || has.clips > 0 || asksLength(draft);
 
   const picture = draft.output === "mp4" && has.clips > 0;
   const scenes = draft.output === "mp4" && has.clips > 1;
@@ -247,11 +284,18 @@ export function montagePrompt(
   lead?: MontageKey,
   draft?: MontageDraft,
 ): Tappable {
-  const timed = stage === "verses" && !!draft && holds(draft).voice;
+  const timed = stage === "verses" && !!draft && holds(draft).voice && draft.kind !== "explainer";
   const summed = !!draft && (stage === "confirm" || stage === "effects");
+  const own = stage === "titles" ? ownWords(draft?.kind, "Titles")
+    : stage === "verses" ? ownWords(draft?.kind, "Lines")
+    : null;
+  const hint = stage === "voice" ? ownWords(draft?.kind, "Hint") : null;
   const body = [
     lead ? montageSay(lead, language) : null,
-    montageSay(PROMPT[stage], language),
+    own
+      ? `${montageSay(own, language)}\n${montageSay(stage === "titles" ? "orSkip" : "orNoText", language)}`
+      : montageSay(PROMPT[stage], language),
+    hint ? montageSay(hint, language) : null,
     timed ? montageSay("versesTiming", language) : null,
     summed ? chosenEffects(draft, language) : null,
   ].filter(Boolean).join("\n\n");
@@ -336,8 +380,8 @@ export function readMontageDraft(
 }
 
 export const startMontage = (language: Language, draftId: string): MontageStep => ({
-  draft: { stage: "voice", draftId, language },
-  message: montagePrompt("voice", language),
+  draft: { stage: "kind", draftId, language },
+  message: montagePrompt("kind", language),
 });
 
 const to = (draft: MontageDraft, stage: MontageStage, language: Language, lead?: MontageKey): MontageStep => ({
@@ -368,15 +412,18 @@ export function montageItemOf(
 
 
 /**
- * The question after the mood. Without pictures or videos the result is audio and
- * a video is never mentioned; with pictures nobody could hear, it is a video.
+ * The question after the length. Without pictures or videos the result is audio
+ * and a video is never mentioned; with pictures nobody could hear, it is a video.
  */
-function afterMood(draft: MontageDraft, language: Language): MontageStep {
+function afterLength(draft: MontageDraft, language: Language): MontageStep {
   const has = holds(draft);
   if (!has.clips) return to({ ...draft, output: "mp3" }, "confirm", language);
   if (has.audible) return to(draft, "output", language);
   return to({ ...draft, output: "mp4" }, "shape", language);
 }
+
+const afterMood = (draft: MontageDraft, language: Language): MontageStep =>
+  asksLength(draft) ? to(draft, "length", language) : afterLength(draft, language);
 
 /** The question after the files, and the one "change" goes back to. The mood is the music's. */
 const firstQuestion = (draft: MontageDraft, language: Language): MontageStep =>
@@ -401,6 +448,11 @@ function choose(draft: MontageDraft, choice: string, language: Language): Montag
   }
 
   const [group, value] = choice.split(":");
+  if (group === "kind") {
+    const kind = value as MontageKind;
+    return to({ ...draft, ...MONTAGE_KINDS[kind].starts, kind }, "voice", language);
+  }
+  if (group === "len") return afterLength({ ...draft, length: value as MontageDraft["length"] }, language);
   if (group === "open") return to(draft, value as MontageStage, language);
   if (isEffectStage(group)) return to({ ...draft, [EFFECT_LISTS[group][0]]: value }, "effects", language);
   if (group === "style") return afterMood({ ...draft, style: value as MontageDraft["style"], intro: null }, language);
@@ -430,7 +482,10 @@ function choose(draft: MontageDraft, choice: string, language: Language): Montag
     }
   }
   if (!items.length) {
-    return to({ stage: "voice", draftId: draft.draftId, language: draft.language }, "voice", language, "needSomething");
+    const fresh: MontageDraft = {
+      stage: "voice", draftId: draft.draftId, language: draft.language, kind: draft.kind,
+    };
+    return to(fresh, "voice", language, "needSomething");
   }
   next.stage = "done";
   return { draft: next, render: next };
@@ -488,10 +543,13 @@ export function montageJobOptions(draft: MontageDraft): Record<string, unknown> 
     ...(draft.denoise ? { denoise: true } : {}),
     ...(draft.voicefx ? { voicefx: draft.voicefx } : {}),
     ...(draft.fx ? { fx: draft.fx } : {}),
+    ...(asksLength(draft) && draft.length && draft.length !== "0" ? { length: draft.length } : {}),
     ...(draft.output === "mp4"
       ? {
         ...(draft.look ? { look: draft.look } : {}),
         ...(draft.transition ? { transition: draft.transition } : {}),
+        // An explanation is written under the picture it explains.
+        ...(draft.kind === "explainer" ? { captions: "scenes" } : {}),
         shape: draft.shape ?? "portrait",
         title: draft.title ?? null,
         credit: draft.credit ?? null,

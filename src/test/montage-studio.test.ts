@@ -471,7 +471,7 @@ describe("an album and the burst limit", () => {
 
 describe("the montage's words", () => {
   const stages = [
-    "voice", "music", "visuals", "style", "output", "shape", "titles", "verses", "confirm", "done",
+    "kind", "length", "voice", "music", "visuals", "style", "output", "shape", "titles", "verses", "confirm", "done",
     "effects", "voiceEffect", "soundEffect", "look", "transition",
   ] as const;
 
@@ -742,6 +742,142 @@ describe("the effects", () => {
   });
 });
 
+const KIND_IDS = Object.keys(flow.MONTAGE_KINDS) as Array<keyof typeof flow.MONTAGE_KINDS>;
+
+/** A studio opened and told what is being made. */
+const making = (kind: string) =>
+  flow.advanceMontage(flow.startMontage("ar", "d").draft!, tap(`kind:${kind}`), "ar")!;
+
+describe("what is being made", () => {
+  it("is the first question, with every kind on one list", () => {
+    const first = flow.startMontage("ar", "d");
+    expect(first.draft?.stage).toBe("kind");
+    const message = first.message!.interactive;
+    expect(message.type).toBe("list");
+    if (message.type !== "list") return;
+    const ids = message.action.sections.flatMap((s) => s.rows.map((r) => r.id));
+    expect(ids).toEqual([...KIND_IDS.map((k) => `mtg:kind:${k}`), "mtg:cancel"]);
+    expect(ids.length).toBeLessThanOrEqual(10);
+  });
+
+  it.each(KIND_IDS.filter((k) => k !== "free"))("words the questions for %s in every language", (kind) => {
+    const name = flow.MONTAGE_KINDS[kind].name;
+    for (const language of SUPPORTED_LANGUAGES) {
+      const draft = { ...at("voice", [{ role: "clip", id: "p", kind: "image" }]), kind } as Draft;
+      const say = (stage: Draft["stage"]) => flow.montagePrompt(stage, language, undefined, draft).text;
+      const words = (part: string) =>
+        strings.montageSay(`${name}${part}` as Parameters<typeof strings.montageSay>[0], language);
+      expect(say("voice"), language).toContain(words("Hint"));
+      expect(say("titles"), language).toContain(words("Titles"));
+      expect(say("titles"), language).toContain(strings.montageSay("orSkip", language));
+      expect(say("verses"), language).toContain(words("Lines"));
+    }
+  });
+
+  it("keeps the general questions for something else", () => {
+    const step = making("free");
+    expect(step.draft).toMatchObject({ stage: "voice", kind: "free" });
+    const titles = flow.montagePrompt("titles", "en", undefined, { ...at("titles"), kind: "free" });
+    expect(titles.text).toContain(strings.montageSay("sendTitles", "en"));
+  });
+
+  it("starts its effects where the kind does, and names them before the render", () => {
+    expect(making("occasion").draft).toMatchObject({ fx: "chime", look: "warm", transition: "white" });
+    const ready = menu("confirm", [VOICE, PHOTO, { role: "clip", id: "q", kind: "image" }], {
+      output: "mp4", kind: "ad", ...flow.MONTAGE_KINDS.ad.starts,
+    });
+    expect(ready.text).toContain(strings.montageSay("soundWhoosh", "en"));
+    expect(ready.text).toContain(strings.montageSay("transCut", "en"));
+  });
+
+  it("starts only with effects the menus offer", () => {
+    for (const kind of KIND_IDS) {
+      for (const [field, value] of Object.entries(flow.MONTAGE_KINDS[kind].starts)) {
+        const known: Record<string, readonly string[]> = {
+          voicefx: Object.keys(engine.VOICE_EFFECTS), fx: engine.SOUND_EFFECTS,
+          look: Object.keys(engine.LOOKS), transition: engine.TRANSITIONS,
+        };
+        expect(known[field], `${kind} ${field}`).toContain(value);
+      }
+    }
+  });
+
+  it("is the same list on the website", async () => {
+    const client = await import("@/services/montage/montageClient");
+    expect(Object.fromEntries(Object.entries(client.MONTAGE_KINDS))).toEqual(flow.MONTAGE_KINDS);
+  });
+
+  const AD_PICTURES: Input[] = [tap("kind:ad"), tap("skip"), tap("skip"), image("a"), image("b"), tap("next")];
+
+  it("asks an advert's length only when no recording decides it", () => {
+    const silent = play(AD_PICTURES, flow.startMontage("ar", "d").draft!);
+    expect(silent.draft.stage).toBe("length");
+    const chosen = flow.advanceMontage({ ...silent.draft, items: silent.rows }, tap("len:30"), "ar")!;
+    expect(chosen.draft).toMatchObject({ stage: "shape", length: "30" });
+    expect(flow.montageJobOptions({ ...chosen.draft!, items: silent.rows })).toMatchObject({ length: "30" });
+
+    const spoken = play(
+      [tap("kind:ad"), audio("v"), tap("next"), tap("skip"), image("a"), tap("next")],
+      flow.startMontage("ar", "d").draft!,
+    );
+    expect(spoken.draft.stage).toBe("output");
+    expect(flow.montageJobOptions({ ...spoken.draft, length: "30", items: spoken.rows })).not.toHaveProperty("length");
+  });
+
+  it("asks the length again on change, and not of other kinds", () => {
+    const items: Item[] = [{ role: "clip", id: "p", kind: "image" }];
+    const changed = (kind: "ad" | "memories") =>
+      flow.advanceMontage({ ...at("confirm", items), kind, output: "mp4" }, tap("change"), "ar")!.draft!.stage;
+    expect(changed("ad")).toBe("length");
+    expect(changed("memories")).toBe("shape");
+  });
+
+  it("writes an explanation under its pictures, with no word about pauses", () => {
+    const items: Item[] = [VOICE, PHOTO];
+    const draft = { ...at("verses", items), kind: "explainer" as const, output: "mp4" as const };
+    expect(flow.montagePrompt("verses", "ar", undefined, draft).text)
+      .not.toContain(strings.montageSay("versesTiming", "ar"));
+    expect(flow.montageJobOptions(draft)).toMatchObject({ captions: "scenes" });
+    expect(flow.montageJobOptions({ ...draft, kind: "ad" })).not.toHaveProperty("captions");
+  });
+});
+
+describe("a length that was asked for", () => {
+  const photo = { kind: "photo", seconds: 0 };
+  const film = (seconds: number) => ({ kind: "video", seconds });
+
+  it("shows every file: short videos whole, the rest shared evenly", () => {
+    const shares = engine.shareLength([photo, film(2), photo, film(40)], 30);
+    expect(shares[1]).toBe(2);
+    for (const i of [0, 2, 3]) expect(shares[i]).toBeCloseTo(28 / 3, 6);
+    const plan = engine.planTimeline({ clips: [photo, photo, film(40)], voiced: null, still: 5, length: 15 });
+    expect(plan.total).toBe(15);
+    expect(plan.segments.map((s) => s.clip)).toEqual([0, 1, 2]);
+    expect(plan.segments.map((s) => s.seconds)).toEqual([5, 5, 5]);
+  });
+
+  it("repeats videos that are too short to fill it", () => {
+    const plan = engine.planTimeline({ clips: [film(4)], voiced: null, still: 5, length: 15 });
+    expect([plan.total, plan.repeated, plan.segments.length]).toEqual([15, true, 4]);
+  });
+
+  it("never cuts a recording to fit one", () => {
+    const plan = engine.planTimeline({ clips: [photo], voiced: 48, still: 5, length: 15 });
+    expect(plan.total).toBe(48);
+  });
+
+  it("is one of the offered lengths", () => {
+    for (const length of engine.LENGTHS) expect(options({ length }).ok, length).toBe(true);
+    expect(options({ length: "600" }).ok).toBe(false);
+    expect(options({ captions: "none" }).ok).toBe(false);
+  });
+
+  it("puts each line under its own scene", () => {
+    expect(engine.sceneCaptions(["one", "two"], [{ start: 0, seconds: 5 }, { start: 5, seconds: 3 }]))
+      .toEqual([{ text: "one", start: 0.2, end: 4.8 }, { text: "two", start: 5.2, end: 7.8 }]);
+  });
+});
+
 describe("every language of the site", () => {
   it("keeps the chosen language when the words for the screen are in another", () => {
     const opened = flow.startMontage("fr", "d").draft!;
@@ -856,6 +992,7 @@ describe("the website's upload", () => {
   const settings = {
     output: "mp4", style: "emotional", level: "low", shape: "square", intro: "12", sound: "low",
     transition: "white", motion: false, denoise: true, voicefx: "clear", fx: "chime", look: "vintage",
+    length: "30", captions: "scenes",
   } as const;
   const files = {
     voices: [new Blob(["voice!"])], music: [new Blob(["mu"])],
