@@ -294,96 +294,116 @@ export async function convertMediaLocally(params: {
 /** The montage's own ceiling: the service allows a render 105 s, and the upload and answer sit around it. */
 export const MONTAGE_REQUEST_TIMEOUT_MS = 118_000;
 
-/** Per part, matching `services/media-processor/src/montage.mjs`. A test keeps the two in step. */
-export const MONTAGE_LIMITS = {
-  voice: 16 * 1024 * 1024,
-  music: 16 * 1024 * 1024,
-  picture: 6 * 1024 * 1024,
-  verses: 16 * 1024,
+/** Matching `services/media-processor/src/montage.mjs`. A test keeps the two in step. */
+export const MONTAGE_ROLES = {
+  voice: { count: 3, bytes: 16 * 1024 * 1024 },
+  music: { count: 3, bytes: 16 * 1024 * 1024 },
+  clip: { count: 12, bytes: 16 * 1024 * 1024 },
+  verses: { count: 1, bytes: 16 * 1024 },
+  title: { count: 1, bytes: 400 },
+  credit: { count: 1, bytes: 400 },
 } as const;
 
-/** The whole of a montage upload, which the website sends as one body. */
-export const MONTAGE_BODY_LIMIT = Object.values(MONTAGE_LIMITS).reduce<number>((a, b) => a + b, 0);
+export type MontageRole = keyof typeof MONTAGE_ROLES;
 
-const MONTAGE_OPTION_NAMES = ["output", "style", "level", "shape", "intro", "denoise"] as const;
+export interface MontagePart {
+  role: MontageRole;
+  bytes: Uint8Array;
+}
+
+/** The whole of a montage upload, which travels as one body. */
+export const MONTAGE_BODY_LIMIT = 39 * 1024 * 1024;
+
+const MONTAGE_OPTION_NAMES = [
+  "output", "style", "level", "shape", "intro", "denoise", "transition", "sound", "still", "motion",
+] as const;
+
+/** Lengths must be within each role's ceiling and count, and within the whole. */
+function montagePartsFit(parts: readonly MontagePart[]): boolean {
+  const seen: Partial<Record<MontageRole, number>> = {};
+  let total = 0;
+  for (const { role, bytes } of parts) {
+    const limit = MONTAGE_ROLES[role];
+    seen[role] = (seen[role] ?? 0) + 1;
+    if (!bytes.byteLength || bytes.byteLength > limit.bytes || (seen[role] as number) > limit.count) return false;
+    total += bytes.byteLength;
+  }
+  return total <= MONTAGE_BODY_LIMIT && Boolean(seen.voice || seen.music || seen.clip);
+}
 
 export interface MontageUpload {
-  voice: Uint8Array;
-  music: Uint8Array;
-  picture: Uint8Array | null;
-  verses: string | null;
+  parts: MontagePart[];
   options: Record<string, string>;
 }
 
 /**
- * A browser's montage upload: the parts end to end, their lengths in the query.
+ * A browser's montage upload: the parts end to end, listed in the query as
+ * `parts=voice:120,clip:4096`. A page loaded before that sends one length per
+ * name instead, and is still understood.
  *
  * Rebuilt rather than forwarded, like a conversion's query: only the named
  * options go on, so a request cannot carry one the page never offered. Null
  * when the lengths do not account for the body exactly.
  */
 export function readMontageUpload(query: URLSearchParams, body: Uint8Array): MontageUpload | null {
-  const parts: Uint8Array[] = [];
+  const listed = query.get("parts");
+  const pairs = listed !== null
+    ? listed.split(",").map((item) => item.split(":"))
+    : [["voice", "voice"], ["music", "music"], ["clip", "picture"], ["verses", "verses"]]
+      .map(([role, name]) => [role, query.get(name) ?? "0"])
+      .filter(([, length]) => length !== "0");
+
+  const parts: MontagePart[] = [];
   let at = 0;
-  for (const [name, limit] of Object.entries(MONTAGE_LIMITS)) {
-    const raw = query.get(name) ?? "0";
-    if (!/^\d{1,9}$/.test(raw) || Number(raw) > limit) return null;
-    parts.push(body.subarray(at, at + Number(raw)));
-    at += Number(raw);
+  for (const [role, length, extra] of pairs) {
+    if (extra !== undefined || !Object.prototype.hasOwnProperty.call(MONTAGE_ROLES, role) || !/^\d{1,9}$/.test(length ?? "")) return null;
+    parts.push({ role: role as MontageRole, bytes: body.subarray(at, at + Number(length)) });
+    at += Number(length);
+    if (at > body.byteLength) return null;
   }
-  const [voice, music, picture, verses] = parts;
-  if (at !== body.byteLength || !voice.byteLength || !music.byteLength) return null;
+  if (at !== body.byteLength || !montagePartsFit(parts)) return null;
 
   const options: Record<string, string> = {};
   for (const name of MONTAGE_OPTION_NAMES) {
     const value = query.get(name);
     if (value !== null && /^[a-z0-9]{1,12}$/.test(value)) options[name] = value;
   }
-  return {
-    voice,
-    music,
-    picture: picture.byteLength ? picture : null,
-    verses: verses.byteLength ? new TextDecoder().decode(verses) : null,
-    options,
-  };
+  return { parts, options };
 }
 
+export interface MontageResult extends LocalConvertResult {
+  /** `p1@0+12,v2@12+8`: which file is on screen, from which second, for how long. */
+  timeline?: string;
+  /** The videos were shown again to fill the time. */
+  repeated?: boolean;
+  seconds?: number;
+}
+
+const TIMELINE = /^[pv]\d{1,2}@\d{1,3}\+\d{1,3}(,[pv]\d{1,2}@\d{1,3}\+\d{1,3}){0,39}$/;
+
 /**
- * A recitation over music, rendered by the processing service.
+ * A montage, rendered by the processing service.
  *
  * The parts travel end to end in one body with their lengths in the query, so
  * neither side needs a multipart parser or a third of extra weight in base64.
  */
 export async function montageLocally(params: {
-  voice: Uint8Array;
-  music: Uint8Array;
-  picture?: Uint8Array | null;
-  verses?: string | null;
-  /** output, style, level, shape, intro, denoise: the service holds the allowlist. */
+  parts: readonly MontagePart[];
+  /** The service holds the allowlist. */
   options: Record<string, string>;
   config?: ProcessorConfig | null;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
-}): Promise<LocalConvertResult> {
+}): Promise<MontageResult> {
   const config = params.config === undefined ? processorConfig() : params.config;
   if (!config) return { ok: false, code: "not_configured" };
+  if (!montagePartsFit(params.parts)) return { ok: false, code: "too_large" };
 
-  const parts = {
-    voice: params.voice,
-    music: params.music,
-    picture: params.picture ?? new Uint8Array(0),
-    verses: new TextEncoder().encode(params.verses ?? ""),
-  };
   const query = new URLSearchParams(params.options);
-  let total = 0;
-  for (const [name, bytes] of Object.entries(parts)) {
-    if (bytes.byteLength > MONTAGE_LIMITS[name as keyof typeof MONTAGE_LIMITS]) return { ok: false, code: "too_large" };
-    query.set(name, String(bytes.byteLength));
-    total += bytes.byteLength;
-  }
-  const body = new Uint8Array(total);
+  query.set("parts", params.parts.map((p) => `${p.role}:${p.bytes.byteLength}`).join(","));
+  const body = new Uint8Array(params.parts.reduce((sum, p) => sum + p.bytes.byteLength, 0));
   let at = 0;
-  for (const bytes of Object.values(parts)) {
+  for (const { bytes } of params.parts) {
     body.set(bytes, at);
     at += bytes.byteLength;
   }
@@ -413,7 +433,16 @@ export async function montageLocally(params: {
     const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim();
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.byteLength === 0) return { ok: false, code: "empty_output" };
-    return { ok: true, bytes, mime: mime || "application/octet-stream" };
+    const timeline = response.headers.get("x-montage-timeline") ?? "";
+    const seconds = Number(response.headers.get("x-montage-seconds"));
+    return {
+      ok: true,
+      bytes,
+      mime: mime || "application/octet-stream",
+      ...(TIMELINE.test(timeline) ? { timeline } : {}),
+      ...(response.headers.get("x-montage-repeated") === "1" ? { repeated: true } : {}),
+      ...(Number.isFinite(seconds) && seconds > 0 ? { seconds } : {}),
+    };
   } catch (e) {
     const aborted = e instanceof Error && e.name === "AbortError";
     return { ok: false, code: aborted ? "timeout" : "network" };

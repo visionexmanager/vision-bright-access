@@ -437,6 +437,8 @@ export interface IncomingMessage {
     name?: string;
     address?: string;
   };
+  /** When Meta says it was sent, in seconds. Set for attachments, which can arrive out of order. */
+  sentAt?: number;
   /** The id of a menu row or button the sender tapped, e.g. `menu_weather`. */
   selection?: string;
   /** Present for an attachment that can be fetched and understood. */
@@ -565,6 +567,9 @@ export function extractMessages(payload: unknown): IncomingMessage[] {
               from: m.from,
               messageId: m.id,
               text: payload.caption ?? "",
+              ...(Number((m as { timestamp?: string }).timestamp) > 0
+                ? { sentAt: Number((m as { timestamp?: string }).timestamp) }
+                : {}),
               media: {
                 id: payload.id,
                 kind,

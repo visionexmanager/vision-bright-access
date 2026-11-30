@@ -2043,16 +2043,16 @@ const CREATIVE_STUDIO: ServiceEntry[] = [
     to: "/services/montage-studio",
     title: { en: "Montage Studio", ar: "استوديو المونتاج" },
     tagline: {
-      en: "Lay your recitation over music and get it back as audio or video.",
-      ar: "ضع إلقاءك فوق الموسيقى واحصل عليه صوتاً أو فيديو.",
+      en: "Join recordings, music, photos and videos into one audio or video.",
+      ar: "ادمج التسجيلات والموسيقى والصور والفيديوهات في صوت أو فيديو.",
     },
     difficulty: "starter",
     durationMinutes: 0,
     vx: 20,
     intents: ["create-something"],
     keywords: {
-      en: ["montage", "poetry", "recitation", "music", "audio", "video"],
-      ar: ["مونتاج", "شعر", "إلقاء", "موسيقى", "صوت", "فيديو"],
+      en: ["montage", "poetry", "recitation", "music", "audio", "video", "photos", "slideshow", "merge"],
+      ar: ["مونتاج", "شعر", "إلقاء", "موسيقى", "صوت", "فيديو", "صور", "عرض صور", "دمج"],
     },
     outcomes: {
       en: ["Mix a voice over music that steps back while you speak", "Show a poem's verses on a video"],

@@ -1,14 +1,23 @@
-// A recitation laid over music, mastered to one MP3 or one MP4.
+// A montage: recordings, music, photos and videos, mastered to one MP3 or MP4.
 //
-// Two files come in (a voice and a piece of music), optionally a picture and the
-// poem's lines. Nothing here reaches the network, and every value that reaches a
-// command line is a number computed here or a string from a table in this file.
-// The poem's lines are the one piece of caller text, and they go into a subtitle
-// file with ffmpeg's markup characters removed, never onto a command line.
+// Everything is optional except that there must be something to make:
+//   * recordings are joined in order, with a breath between them;
+//   * music tracks are joined with a crossfade and step back under speech;
+//   * photos and videos play in the order they were sent;
+//   * a title, a closing credit and the poem's lines are drawn over them.
+//
+// Nothing here reaches the network, and every value that reaches a command line
+// is a number computed here or a string from a table in this file. Caller text
+// goes into a subtitle file with ffmpeg's markup removed, never onto a command
+// line.
 //
 // Levels are set by measuring each stem and applying one fixed gain. A
 // single-pass `loudnorm` over the finished mix rides the level up whenever the
 // voice stops, which undoes the ducking in exactly the places it matters.
+//
+// The picture is encoded one segment at a time and the segments are joined
+// without re-encoding. One filter graph over a dozen inputs holds them all in
+// memory at once; this holds one.
 
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -18,15 +27,23 @@ import { join } from "node:path";
 export const MAX_VOICE_BYTES = 16 * 1024 * 1024;
 export const MAX_MUSIC_BYTES = 16 * 1024 * 1024;
 export const MAX_PICTURE_BYTES = 6 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 16 * 1024 * 1024;
 // 4,000 characters of Arabic is a little over 8 KB in UTF-8.
 export const MAX_VERSES_BYTES = 16 * 1024;
-export const MAX_MONTAGE_BODY_BYTES =
-  MAX_VOICE_BYTES + MAX_MUSIC_BYTES + MAX_PICTURE_BYTES + MAX_VERSES_BYTES;
+export const MAX_CAPTION_BYTES = 400;
+/** Every part together. Under the proxy's 40 MB ceiling, with room to spare. */
+export const MAX_MONTAGE_BODY_BYTES = 39 * 1024 * 1024;
 
-/** A longer recitation is refused, never cut: half a poem is not a result. */
-export const MAX_VOICE_SECONDS = 300;
+export const MAX_VOICES = 3;
+export const MAX_TRACKS = 3;
+export const MAX_CLIPS = 12;
+
+/** A longer result is refused, never cut: half a poem is not a result. */
+export const MAX_TOTAL_SECONDS = 300;
+export const MAX_VOICE_SECONDS = MAX_TOTAL_SECONDS;
 export const MAX_VERSE_LINES = 80;
 export const MAX_VERSE_CHARS = 140;
+export const MAX_CAPTION_CHARS = 80;
 /**
  * For the whole render, every pass together. Under the proxy's 120 s, so a slow
  * render is reported by name and not as a gateway error.
@@ -35,11 +52,22 @@ export const MONTAGE_TIMEOUT_MS = 105_000;
 
 const VOICE_LUFS = -17;
 const MASTER_LUFS = -16;
-const VIDEO_FPS = 10;
+const VOICE_GAP_SECONDS = 0.8;
+const CROSSFADE_SECONDS = 2;
+export const FPS = 24;
+/** Longer results are drawn smaller, so that they still render in time. */
+export const FULL_SIZE_UP_TO_SECONDS = 150;
+const MIN_STILL_SECONDS = 3;
+const MAX_SEGMENTS = 40;
+/** How much larger than the frame a moving photo is composed. */
+const MOTION_ROOM = 1.08;
+/** WhatsApp takes 16 MB; the picture's budget leaves room for the container. */
+const TARGET_BYTES = 15 * 1024 * 1024;
+const AUDIO_KBPS = 128;
 
 /**
- * `musicLufs` is how loud the music is on its own; under the voice the
- * compressor pulls it further down, and `release` is how slowly it comes back.
+ * `musicLufs` is how loud the music is on its own; under speech the compressor
+ * pulls it further down, and `release` is how slowly it comes back.
  */
 export const STYLES = {
   calm: { intro: 5, outro: 6, reverb: "light", musicLufs: -20, ratio: 8, release: 900 },
@@ -49,6 +77,11 @@ export const STYLES = {
 
 export const MUSIC_LEVELS = { low: -5, normal: 0, high: 4 };
 export const INTROS = ["0", "3", "5", "8", "12"];
+export const TRANSITIONS = ["fade", "cut"];
+/** What happens to a video's own sound. `null` is silence. */
+export const CLIP_SOUND = { off: null, low: -28, full: -17 };
+/** How long a photo stays when no recording decides it. */
+export const STILL_SECONDS = ["3", "5", "8"];
 
 const REVERBS = {
   none: null,
@@ -62,51 +95,98 @@ export const SHAPES = {
   landscape: { w: 1280, h: 720 },
 };
 
+const SMALL_SHAPES = {
+  portrait: { w: 540, h: 960 },
+  square: { w: 720, h: 720 },
+  landscape: { w: 960, h: 540 },
+};
+
 /** Containers a voice or a piece of music may arrive in. Playlists are not among them. */
 const AUDIO_CONTAINERS = new Set([
   "mp3", "wav", "ogg", "flac", "aac", "mov", "mp4", "m4a", "3gp", "3g2", "mj2",
   "matroska", "webm", "amr", "amrwb", "aiff", "asf",
 ]);
+const VIDEO_CONTAINERS = new Set(["mov", "mp4", "m4a", "3gp", "3g2", "mj2", "matroska", "webm"]);
+const MAX_PICTURE_PIXELS = 50_000_000;
+const MAX_VIDEO_PIXELS = 4096 * 2304;
+
+/** Which parts a body may hold, how many of each, and how large each may be. */
+const ROLES = {
+  voice: { count: MAX_VOICES, bytes: MAX_VOICE_BYTES },
+  music: { count: MAX_TRACKS, bytes: MAX_MUSIC_BYTES },
+  clip: { count: MAX_CLIPS, bytes: MAX_VIDEO_BYTES },
+  verses: { count: 1, bytes: MAX_VERSES_BYTES },
+  title: { count: 1, bytes: MAX_CAPTION_BYTES },
+  credit: { count: 1, bytes: MAX_CAPTION_BYTES },
+};
 
 const fail = (code) => Object.assign(new Error(code), { code });
 
-/**
- * The query, validated. `voice`, `music`, `picture` and `verses` are the byte
- * lengths of the parts of the body, in that order.
- */
+/** `voice:120,clip:4096` — or, from a caller deployed before this, one length per name. */
+function readParts(params) {
+  const listed = params.get("parts");
+  const pairs = listed !== null
+    ? listed.split(",").map((item) => item.split(":"))
+    : [["voice", "voice"], ["music", "music"], ["clip", "picture"], ["verses", "verses"]]
+      .map(([role, name]) => [role, params.get(name) ?? "0"])
+      .filter(([, raw]) => raw !== "0");
+  if (pairs.length > MAX_VOICES + MAX_TRACKS + MAX_CLIPS + 3) return { reason: "bad_parts" };
+
+  const parts = [];
+  const seen = {};
+  let total = 0;
+  for (const [role, raw, extra] of pairs) {
+    if (extra !== undefined || !Object.hasOwn(ROLES, role) || !/^\d{1,9}$/.test(raw ?? "")) return { reason: "bad_parts" };
+    const bytes = Number(raw);
+    if (bytes === 0) return { reason: "bad_parts" };
+    seen[role] = (seen[role] ?? 0) + 1;
+    if (seen[role] > ROLES[role].count) return { reason: "too_many" };
+    if (bytes > ROLES[role].bytes) return { reason: "too_large" };
+    total += bytes;
+    parts.push({ role, bytes });
+  }
+  if (total > MAX_MONTAGE_BODY_BYTES) return { reason: "too_large" };
+  return { parts, seen };
+}
+
+/** The query, validated. The parts are listed in the order they sit in the body. */
 export function readMontageOptions(params) {
   const refuse = (reason) => ({ ok: false, reason });
-  const output = params.get("output") ?? "mp3";
-  if (output !== "mp3" && output !== "mp4") return refuse("bad_output");
-  const style = params.get("style") ?? "calm";
-  if (!Object.hasOwn(STYLES, style)) return refuse("bad_style");
-  const level = params.get("level") ?? "normal";
-  if (!Object.hasOwn(MUSIC_LEVELS, level)) return refuse("bad_level");
-  const shape = params.get("shape") ?? "portrait";
-  if (!Object.hasOwn(SHAPES, shape)) return refuse("bad_shape");
+  const choice = (name, allowed, fallback) => {
+    const value = params.get(name) ?? fallback;
+    return allowed.includes(value) ? value : null;
+  };
+  const output = choice("output", ["mp3", "mp4"], "mp3");
+  if (!output) return refuse("bad_output");
+  const style = choice("style", Object.keys(STYLES), "calm");
+  if (!style) return refuse("bad_style");
+  const level = choice("level", Object.keys(MUSIC_LEVELS), "normal");
+  if (!level) return refuse("bad_level");
+  const shape = choice("shape", Object.keys(SHAPES), "portrait");
+  if (!shape) return refuse("bad_shape");
   const intro = params.get("intro");
   if (intro !== null && !INTROS.includes(intro)) return refuse("bad_intro");
+  const transition = choice("transition", TRANSITIONS, "fade");
+  if (!transition) return refuse("bad_transition");
+  const still = choice("still", STILL_SECONDS, "5");
+  if (!still) return refuse("bad_still");
 
-  const limits = {
-    voice: MAX_VOICE_BYTES,
-    music: MAX_MUSIC_BYTES,
-    picture: MAX_PICTURE_BYTES,
-    verses: MAX_VERSES_BYTES,
-  };
-  const parts = {};
-  for (const [name, limit] of Object.entries(limits)) {
-    const raw = params.get(name) ?? "0";
-    if (!/^\d{1,9}$/.test(raw)) return refuse("bad_parts");
-    parts[name] = Number(raw);
-    if (parts[name] > limit) return refuse("too_large");
-  }
-  if (parts.voice === 0 || parts.music === 0) return refuse("bad_parts");
+  const read = readParts(params);
+  if (read.reason) return refuse(read.reason);
+  const { parts, seen } = read;
+  if (!seen.voice && !seen.music && !seen.clip) return refuse("bad_parts");
+
+  // Under a recitation a video is background; on its own it is heard.
+  const sound = choice("sound", Object.keys(CLIP_SOUND), seen.voice ? "off" : "full");
+  if (!sound) return refuse("bad_sound");
 
   return {
     ok: true,
     options: {
-      output, style, level, shape,
+      output, style, level, shape, transition, sound,
       intro: intro === null ? STYLES[style].intro : Number(intro),
+      still: Number(still),
+      motion: params.get("motion") !== "0",
       denoise: params.get("denoise") === "1",
       parts,
     },
@@ -115,16 +195,17 @@ export function readMontageOptions(params) {
 
 /** The body cut into its parts. The lengths must account for every byte. */
 export function splitMontageBody(body, parts) {
-  const total = parts.voice + parts.music + parts.picture + parts.verses;
-  if (total !== body.length) return null;
+  if (parts.reduce((sum, part) => sum + part.bytes, 0) !== body.length) return null;
+  const files = { voices: [], music: [], clips: [], verses: "", title: "", credit: "" };
   let at = 0;
-  const take = (n) => body.subarray(at, (at += n));
-  return {
-    voice: take(parts.voice),
-    music: take(parts.music),
-    picture: take(parts.picture),
-    verses: take(parts.verses),
-  };
+  for (const { role, bytes } of parts) {
+    const slice = body.subarray(at, (at += bytes));
+    if (role === "voice") files.voices.push(slice);
+    else if (role === "music") files.music.push(slice);
+    else if (role === "clip") files.clips.push(slice);
+    else files[role] = slice.toString("utf8");
+  }
+  return files;
 }
 
 /** A picture by its first bytes rather than by a claim. */
@@ -134,21 +215,87 @@ export function pictureKind(bytes) {
   return null;
 }
 
+/**
+ * The EXIF orientation of a JPEG, 1 to 8. A phone often stores a photo sideways
+ * and says so here, and the ffmpeg in the image does not read it. Somebody who
+ * cannot see the result would never know it came out lying down.
+ */
+export function jpegOrientation(bytes) {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return 1;
+  let at = 2;
+  while (at + 4 <= bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1];
+    const length = (bytes[at + 2] << 8) | bytes[at + 3];
+    if (marker === 0xda || length < 2) break;
+    if (marker === 0xe1 && bytes.subarray(at + 4, at + 10).toString("latin1") === "Exif\u0000\u0000") {
+      const tiff = bytes.subarray(at + 10, at + 2 + length);
+      const little = tiff.subarray(0, 2).toString("latin1") === "II";
+      const u16 = (i) => (little ? tiff.readUInt16LE(i) : tiff.readUInt16BE(i));
+      const u32 = (i) => (little ? tiff.readUInt32LE(i) : tiff.readUInt32BE(i));
+      if (tiff.length < 8) return 1;
+      const directory = u32(4);
+      if (directory + 2 > tiff.length) return 1;
+      for (let i = 0; i < u16(directory); i++) {
+        const entry = directory + 2 + i * 12;
+        if (entry + 12 > tiff.length) break;
+        if (u16(entry) === 0x0112) {
+          const value = u16(entry + 8);
+          return value >= 1 && value <= 8 ? value : 1;
+        }
+      }
+      return 1;
+    }
+    at += 2 + length;
+  }
+  return 1;
+}
+
+/**
+ * The same JPEG without its EXIF blocks. Newer ffmpeg reads the orientation
+ * from them and older ffmpeg does not, so a photo turned here would come out
+ * turned twice on one of them. Where the photo was taken goes with them.
+ */
+export function stripExif(bytes) {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
+  const kept = [bytes.subarray(0, 2)];
+  let at = 2;
+  while (at + 4 <= bytes.length && bytes[at] === 0xff && bytes[at + 1] !== 0xda) {
+    const length = (bytes[at + 2] << 8) | bytes[at + 3];
+    if (length < 2 || at + 2 + length > bytes.length) break;
+    const exif = bytes[at + 1] === 0xe1 && bytes.subarray(at + 4, at + 10).toString("latin1") === "Exif\u0000\u0000";
+    if (!exif) kept.push(bytes.subarray(at, at + 2 + length));
+    at += 2 + length;
+  }
+  kept.push(bytes.subarray(at));
+  return Buffer.concat(kept);
+}
+
+const ORIENT = {
+  1: [], 2: ["hflip"], 3: ["hflip", "vflip"], 4: ["vflip"],
+  5: ["transpose=0"], 6: ["transpose=1"], 7: ["transpose=3"], 8: ["transpose=2"],
+};
+export const orientationFilters = (orientation) => ORIENT[orientation] ?? [];
+
 // Control characters, and the three that mean something to a subtitle renderer.
 const UNSAFE_IN_VERSE = new RegExp(
   `[${String.fromCharCode(0)}-${String.fromCharCode(31)}${String.fromCharCode(127)}{}\\\\]`,
   "g",
 );
 
+const cleanLine = (line, limit) =>
+  [...line.replace(UNSAFE_IN_VERSE, " ").replace(/\s+/g, " ").trim()].slice(0, limit).join("");
+
 /** The poem as lines safe to draw. Blank lines are only spacing in a poem and are dropped. */
 export function cleanVerses(text) {
   return String(text ?? "")
     .split(/\r?\n/)
-    .map((line) => line.replace(UNSAFE_IN_VERSE, " ").replace(/\s+/g, " ").trim())
+    .map((line) => cleanLine(line, MAX_VERSE_CHARS))
     .filter(Boolean)
-    .slice(0, MAX_VERSE_LINES)
-    .map((line) => [...line].slice(0, MAX_VERSE_CHARS).join(""));
+    .slice(0, MAX_VERSE_LINES);
 }
+
+/** A title or a credit: one line. */
+export const cleanCaption = (text) => cleanLine(String(text ?? "").replace(/\r?\n/g, " "), MAX_CAPTION_CHARS);
 
 /** The stretches where somebody is speaking, from `silencedetect`'s report. */
 export function speechSegments(report, duration) {
@@ -222,16 +369,78 @@ export function planVerses(lines, segments, offset = 0) {
   }));
 }
 
+const round = (n) => Math.round(n * 1000) / 1000;
+
+/**
+ * What is on screen, and for how long.
+ *
+ * With a recording, the recording sets the length: videos play as they are and
+ * the photos share what is left. Videos on their own are repeated to fill it.
+ * Without a recording, the photos and videos set the length. Nothing the sender
+ * gave is cut to fit: if they need longer than the recording, the music carries
+ * on after it.
+ *
+ * `clips` are `{ kind: "photo" | "video", seconds }`.
+ */
+export function planTimeline({ clips, voiced, still }) {
+  const videos = clips.reduce((sum, c) => sum + (c.kind === "video" ? c.seconds : 0), 0);
+  const photos = clips.filter((c) => c.kind === "photo").length;
+  let repeated = false;
+  let photoSeconds = still;
+  let total = videos + photos * still;
+
+  if (voiced !== null) {
+    const natural = videos + photos * MIN_STILL_SECONDS;
+    total = Math.max(voiced, natural);
+    photoSeconds = photos ? (total - videos) / photos : 0;
+  }
+  // A full-length recitation keeps its music before and after it.
+  if (total > Math.max(MAX_TOTAL_SECONDS, voiced ?? 0) + 0.5) throw fail("too_long");
+
+  const segments = [];
+  let start = 0;
+  for (let i = 0; total - start > 0.05 && segments.length < MAX_SEGMENTS; i++) {
+    if (i >= clips.length) repeated = true;
+    const clip = i % clips.length;
+    const natural = clips[clip].kind === "video" ? clips[clip].seconds : photoSeconds;
+    let seconds = Math.min(natural, total - start);
+    // A sliver at the end is held on the last frame instead of flashing by.
+    if (total - start - seconds < 1) seconds = total - start;
+    segments.push({ clip, start: round(start), seconds: round(seconds) });
+    start += seconds;
+  }
+  // Out of segments with time left over: the last one is held until the end.
+  const last = segments[segments.length - 1];
+  if (last && total - start > 0.05) last.seconds = round(total - last.start);
+  return { total: round(total), segments, repeated };
+}
+
+/** `p1@0+12,v2@12+8`: which of the sender's files is on screen, from when, for how long. */
+export const describeTimeline = (segments, clips) =>
+  segments.map((s) => `${clips[s.clip].kind === "video" ? "v" : "p"}${s.clip + 1}@${Math.round(s.start)}+${Math.round(s.seconds)}`).join(",");
+
 const stamp = (seconds) => {
   const cs = Math.max(0, Math.round(seconds * 100));
   const two = (n) => String(n).padStart(2, "0");
   return `${Math.floor(cs / 360000)}:${two(Math.floor(cs / 6000) % 60)}:${two(Math.floor(cs / 100) % 60)}.${two(cs % 100)}`;
 };
 
-/** The poem as an ASS script: one centred line at a time, fading in and out. */
-export function versesScript(timed, frame) {
-  const size = Math.round(Math.min(frame.w, frame.h) * 0.125);
+/**
+ * Everything written on the picture, as one ASS script: the poem one centred
+ * line at a time, the title near the top at the start, the credit near the
+ * bottom at the end.
+ */
+export function versesScript(timed, frame, { title = "", credit = "", total = 0 } = {}) {
+  const short = Math.min(frame.w, frame.h);
   const margin = Math.round(frame.w * 0.08);
+  const edge = Math.round(frame.h * 0.1);
+  // Amiri is in the image for Arabic; libass falls back by glyph for other scripts.
+  // Encoding -1 lets the renderer take the line's direction from its own text.
+  const style = (name, scale, alignment, vertical) =>
+    `Style: ${name},Amiri,${Math.round(short * scale)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H96000000,0,0,0,0,100,100,0,0,1,3,2,${alignment},${margin},${margin},${vertical},-1`;
+  const line = (name, start, end, text) =>
+    `Dialogue: 0,${stamp(start)},${stamp(end)},${name},,0,0,0,,{\\fad(350,250)}${text}`;
+  const shown = Math.min(5, total || 5);
   return [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -242,13 +451,15 @@ export function versesScript(timed, frame) {
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    // Amiri is in the image for Arabic; libass falls back by glyph for other scripts.
-    // Encoding -1 lets the renderer take the line's direction from its own text.
-    `Style: Verse,Amiri,${size},&H00FFFFFF,&H00FFFFFF,&H00101010,&H96000000,0,0,0,0,100,100,0,0,1,3,2,5,${margin},${margin},40,-1`,
+    style("Verse", 0.125, 5, 40),
+    style("Title", 0.13, 8, edge),
+    style("Credit", 0.085, 2, edge),
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-    ...timed.map((v) => `Dialogue: 0,${stamp(v.start)},${stamp(v.end)},Verse,,0,0,0,,{\\fad(350,250)}${v.text}`),
+    ...(title ? [line("Title", 0.4, shown, title)] : []),
+    ...timed.map((v) => line("Verse", v.start, v.end, v.text)),
+    ...(credit ? [line("Credit", Math.max(total - shown, 0), total, credit)] : []),
     "",
   ].join("\n");
 }
@@ -257,7 +468,7 @@ const quiet = ["-nostdin", "-hide_banner", "-y"];
 const asWav = ["-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le"];
 const stereo = "aresample=48000,aformat=channel_layouts=stereo";
 
-/** The recitation, cleaned and trimmed of the silence at both ends. */
+/** One recording, cleaned and trimmed of the silence at both ends. */
 export function voiceArgs(input, output, { denoise }) {
   const trim = "silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.15";
   const chain = [
@@ -268,7 +479,7 @@ export function voiceArgs(input, output, { denoise }) {
     "acompressor=threshold=-21dB:ratio=2.5:attack=12:release=220",
   ];
   return [...quiet, "-loglevel", "error", "-i", input, "-map", "0:a:0",
-    // One second past the limit, so "too long" is visible after trimming.
+    // Past the limit, so "too long" is visible after trimming.
     "-t", String(MAX_VOICE_SECONDS + 60), "-af", chain.join(","), ...asWav, output];
 }
 
@@ -285,33 +496,97 @@ export function readLoudness(report) {
   return match ? Number(match[1]) : NaN;
 }
 
-/** Voice over music: the music loops to length, steps back while the voice is heard, and fades out. */
-export function mixArgs({ voice, music, output, style, intro, total, voiceGain, musicGain }) {
-  const reverb = REVERBS[style.reverb];
-  const delay = Math.round(intro * 1000);
-  const fadeIn = Math.min(2, Math.max(intro, 0.4));
-  const fadeOut = Math.max(style.outro - 1, 2);
-  const voiceChain = [
-    `volume=${voiceGain}dB`,
-    ...(reverb ? [reverb] : []),
-    ...(delay > 0 ? [`adelay=${delay}:all=1`] : []),
-    `apad=whole_dur=${total}`,
-    "asplit=2[voice][key]",
-  ].join(",");
-  const musicChain = [
-    stereo,
-    `atrim=0:${total}`,
-    `volume=${musicGain}dB`,
-  ].join(",");
-  const graph = [
-    `[0:a]${voiceChain}`,
-    `[1:a]${musicChain}[bed]`,
-    `[bed][key]sidechaincompress=threshold=0.025:ratio=${style.ratio}:attack=120:release=${style.release}:knee=4[ducked]`,
-    `[ducked]afade=t=in:st=0:d=${fadeIn},afade=t=out:st=${Math.max(total - fadeOut, 0)}:d=${fadeOut}[faded]`,
-    `[faded][voice]amix=inputs=2:duration=longest:normalize=0,atrim=0:${total}[out]`,
-  ].join(";");
-  return [...quiet, "-loglevel", "error", "-i", voice, "-stream_loop", "-1", "-i", music,
+/** Recordings, each at the same loudness, one after another with a breath between. */
+export function joinVoicesArgs(inputs, gains, output) {
+  const chains = inputs.map((_, i) =>
+    `[${i}:a]volume=${gains[i]}dB${i < inputs.length - 1 ? `,apad=pad_dur=${VOICE_GAP_SECONDS}` : ""}[v${i}]`);
+  const graph = `${chains.join(";")};${inputs.map((_, i) => `[v${i}]`).join("")}concat=n=${inputs.length}:v=0:a=1[out]`;
+  return [...quiet, "-loglevel", "error", ...inputs.flatMap((f) => ["-i", f]),
     "-filter_complex", graph, "-map", "[out]", ...asWav, output];
+}
+
+/** Music tracks, each at its level, each fading into the next. */
+export function joinMusicArgs(inputs, gains, crossfade, output) {
+  const chains = inputs.map((_, i) => `[${i}:a]volume=${gains[i]}dB[m${i}]`);
+  let last = "m0";
+  for (let i = 1; i < inputs.length; i++) {
+    chains.push(`[${last}][m${i}]acrossfade=d=${crossfade}[x${i}]`);
+    last = `x${i}`;
+  }
+  chains.push(`[${last}]anull[out]`);
+  return [...quiet, "-loglevel", "error", ...inputs.flatMap((f) => ["-i", f]),
+    "-filter_complex", chains.join(";"), "-map", "[out]", ...asWav, output];
+}
+
+/** The videos' own sound, each piece placed where its picture is. */
+export function clipSoundArgs(pieces, total, output) {
+  const chains = pieces.map((p, i) => {
+    const fadeOut = Math.max(p.seconds - 0.3, 0);
+    return `[${i}:a]volume=${p.gain}dB,afade=t=in:st=0:d=0.3,afade=t=out:st=${fadeOut}:d=0.3,adelay=${Math.round(p.start * 1000)}:all=1[s${i}]`;
+  });
+  const names = pieces.map((_, i) => `[s${i}]`).join("");
+  const graph = `${chains.join(";")};${names}amix=inputs=${pieces.length}:duration=longest:normalize=0,apad=whole_dur=${total},atrim=0:${total}[out]`;
+  return [...quiet, "-loglevel", "error", ...pieces.flatMap((p) => ["-i", p.file]),
+    "-filter_complex", graph, "-map", "[out]", ...asWav, output];
+}
+
+/**
+ * The finished soundtrack. The music loops to length and steps back while the
+ * recitation, or a video played at full sound, is heard.
+ */
+export function mixArgs({ voice, music, clips = null, clipsLead = false, output, style, intro, total, voiceGain = 0, musicGain = 0 }) {
+  const inputs = [];
+  const graph = [];
+  const heard = [];
+  const keys = [];
+  const add = (args) => { inputs.push(args); return inputs.length - 1; };
+
+  if (voice) {
+    const index = add(["-i", voice]);
+    const reverb = REVERBS[style.reverb];
+    const delay = Math.round(intro * 1000);
+    const chain = [
+      `volume=${voiceGain}dB`,
+      ...(reverb ? [reverb] : []),
+      ...(delay > 0 ? [`adelay=${delay}:all=1`] : []),
+      `apad=whole_dur=${total}`,
+      `atrim=0:${total}`,
+    ].join(",");
+    graph.push(music ? `[${index}:a]${chain},asplit=2[voice][vkey]` : `[${index}:a]${chain}[voice]`);
+    heard.push("voice");
+    if (music) keys.push("vkey");
+  }
+  if (clips) {
+    const index = add(["-i", clips]);
+    const leads = clipsLead && music;
+    graph.push(leads ? `[${index}:a]asplit=2[sound][ckey]` : `[${index}:a]anull[sound]`);
+    heard.push("sound");
+    if (leads) keys.push("ckey");
+  }
+  if (music) {
+    const index = add(["-stream_loop", "-1", "-i", music]);
+    graph.push(`[${index}:a]${stereo},atrim=0:${total},volume=${musicGain}dB[bed]`);
+    let bed = "bed";
+    if (keys.length) {
+      let key = keys[0];
+      if (keys.length > 1) {
+        graph.push(`${keys.map((k) => `[${k}]`).join("")}amix=inputs=${keys.length}:duration=longest:normalize=0[keys]`);
+        key = "keys";
+      }
+      graph.push(`[bed][${key}]sidechaincompress=threshold=0.025:ratio=${style.ratio}:attack=120:release=${style.release}:knee=4[ducked]`);
+      bed = "ducked";
+    }
+    const fadeIn = Math.min(2, Math.max(voice ? intro : 1, 0.4));
+    const fadeOut = Math.max(style.outro - 1, 2);
+    graph.push(`[${bed}]afade=t=in:st=0:d=${fadeIn},afade=t=out:st=${Math.max(total - fadeOut, 0)}:d=${fadeOut}[faded]`);
+    heard.unshift("faded");
+  }
+  graph.push(heard.length > 1
+    ? `${heard.map((n) => `[${n}]`).join("")}amix=inputs=${heard.length}:duration=longest:normalize=0,atrim=0:${total}[out]`
+    : `[${heard[0]}]atrim=0:${total}[out]`);
+
+  return [...quiet, "-loglevel", "error", ...inputs.flat(),
+    "-filter_complex", graph.join(";"), "-map", "[out]", ...asWav, output];
 }
 
 const master = (gain) => `volume=${gain}dB,alimiter=limit=0.84:level=false:attack=5:release=80,aresample=48000`;
@@ -321,31 +596,105 @@ export function mp3Args(mix, output, gain) {
     "-c:a", "libmp3lame", "-b:a", "192k", output];
 }
 
-/** The video. `script` is a bare file name: the render runs inside its directory. */
-export function videoArgs({ mix, picture, script, output, frame, total, gain }) {
-  const background = picture
-    ? ["-loop", "1", "-framerate", String(VIDEO_FPS), "-i", picture]
-    : ["-f", "lavfi", "-i",
-      `gradients=s=${frame.w}x${frame.h}:r=${VIDEO_FPS}:n=3:c0=0x0b1026:c1=0x2a1a47:c2=0x0e2c3b:speed=0.004:seed=7`];
-  const filters = [
-    ...(picture
-      ? [`scale=${frame.w}:${frame.h}:force_original_aspect_ratio=increase`, `crop=${frame.w}:${frame.h}`]
-      : []),
-    // Darkened only when there are words to read over it.
-    ...(picture && script ? ["eq=brightness=-0.16"] : []),
-    "setsar=1",
-    ...(script ? [`ass=${script}`] : []),
-    "fade=t=in:st=0:d=1.2",
-    `fade=t=out:st=${Math.max(total - 2, 0)}:d=2`,
-    "format=yuv420p",
-  ];
-  return [...quiet, "-loglevel", "error", ...background, "-i", mix,
+export const frameFor = (shape, total) =>
+  (total > FULL_SIZE_UP_TO_SECONDS ? SMALL_SHAPES : SHAPES)[shape];
+
+/** The picture's bitrate ceiling, so the whole file stays inside what WhatsApp takes. */
+export function videoKbps(total) {
+  const budget = (TARGET_BYTES * 8) / Math.max(total, 1) / 1000 - AUDIO_KBPS;
+  return Math.round(Math.min(Math.max(budget * 0.92, 200), 2200));
+}
+
+const even = (n) => Math.round(n / 2) * 2;
+
+/**
+ * A picture or a video frame fitted whole into the frame, over a blurred copy of
+ * itself. Nothing is ever cropped away: the sender may not be able to see that a
+ * face or a line of writing was cut off.
+ */
+function fitWhole(canvas, inner) {
+  const smallW = even(canvas.w / 8);
+  const smallH = even(canvas.h / 8);
+  return [
+    "split=2[back][front]",
+    `;[back]scale=${smallW}:${smallH}:force_original_aspect_ratio=increase,crop=${smallW}:${smallH},boxblur=4:2,scale=${canvas.w}:${canvas.h},eq=brightness=-0.18[backdrop]`,
+    `;[front]scale=${inner.w}:${inner.h}:force_original_aspect_ratio=decrease:force_divisible_by=2[whole]`,
+    ";[backdrop][whole]overlay=(W-w)/2:(H-h)/2",
+  ].join("");
+}
+
+/** A photo made ready once, so that a large original is not decoded for every frame. */
+export function stillArgs({ input, output, frame, motion, orientation }) {
+  const canvas = motion ? { w: even(frame.w * MOTION_ROOM), h: even(frame.h * MOTION_ROOM) } : frame;
+  // The window moves inside the canvas, so the photo is fitted into what every
+  // position of the window can see.
+  const inner = motion ? { w: 2 * frame.w - canvas.w, h: 2 * frame.h - canvas.h } : frame;
+  const turn = orientationFilters(orientation);
+  const graph = `[0:v]${turn.length ? `${turn.join(",")},` : ""}${fitWhole(canvas, inner)}[out]`;
+  return [...quiet, "-loglevel", "error", "-noautorotate", "-i", input,
+    "-filter_complex", graph, "-map", "[out]", "-frames:v", "1", "-q:v", "2", output];
+}
+
+/** Four gentle drifts, taken in turn. */
+function drift(index, seconds) {
+  const along = `min(t/${seconds}\\,1)`;
+  const [x, y] = [
+    [`(in_w-out_w)*${along}`, "(in_h-out_h)/2"],
+    ["(in_w-out_w)/2", `(in_h-out_h)*(1-${along})`],
+    [`(in_w-out_w)*(1-${along})`, "(in_h-out_h)/2"],
+    ["(in_w-out_w)/2", `(in_h-out_h)*${along}`],
+  ][index % 4];
+  return `x=${x}:y=${y}`;
+}
+
+/**
+ * One stretch of picture. `source` is `{ kind: "photo" | "video" | "backdrop", file }`;
+ * `at` and `frames` place it, in frames, on the finished timeline. `script` is a
+ * bare file name: the render runs inside its directory.
+ */
+export function segmentArgs({ source, output, frame, at, frames, index, first, last, motion, transition, script, kbps }) {
+  const seconds = round(frames / FPS);
+  let input;
+  const chain = [];
+  if (source.kind === "backdrop") {
+    input = ["-f", "lavfi", "-i",
+      `gradients=s=${frame.w}x${frame.h}:r=${FPS}:n=3:c0=0x0b1026:c1=0x2a1a47:c2=0x0e2c3b:speed=0.004:seed=7`];
+  } else if (source.kind === "photo") {
+    input = ["-loop", "1", "-framerate", String(FPS), "-i", source.file];
+    if (motion) chain.push(`crop=${frame.w}:${frame.h}:${drift(index, seconds)}`);
+  } else {
+    input = ["-i", source.file];
+    chain.push(`fps=${FPS}`, fitWhole(frame, frame),
+      // A video shorter than its place holds its last frame.
+      `tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds) + 1}`);
+  }
+  if (script) {
+    const offset = round(at / FPS);
+    if (source.kind !== "backdrop") chain.push("eq=brightness=-0.14");
+    chain.push(`setpts=PTS+${offset}/TB`, `ass=${script}`, `setpts=PTS-${offset}/TB`);
+  }
+  const fadeIn = first ? 1.2 : transition === "fade" ? 0.4 : 0;
+  const fadeOut = last ? 2 : transition === "fade" ? 0.4 : 0;
+  if (fadeIn) chain.push(`fade=t=in:st=0:d=${Math.min(fadeIn, seconds / 2)}`);
+  if (fadeOut) {
+    const length = Math.min(fadeOut, seconds / 2);
+    chain.push(`fade=t=out:st=${round(seconds - length)}:d=${length}`);
+  }
+  chain.push("setsar=1", "format=yuv420p");
+
+  return [...quiet, "-loglevel", "error", ...input, "-map", "0:v:0", "-an",
+    "-vf", chain.join(","), "-frames:v", String(frames), "-r", String(FPS),
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+    "-maxrate", `${kbps}k`, "-bufsize", `${kbps * 2}k`,
+    "-video_track_timescale", "12288", output];
+}
+
+/** The finished video: the segments as they are, with the soundtrack encoded once. */
+export function assembleArgs({ list, mix, output, total, gain }) {
+  return [...quiet, "-loglevel", "error", "-f", "concat", "-i", list, "-i", mix,
     "-map", "0:v:0", "-map", "1:a:0", "-t", String(total),
-    "-vf", filters.join(","), "-af", master(gain),
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "28", ...(picture ? ["-tune", "stillimage"] : []),
-    // A ceiling on the picture's bitrate keeps five minutes inside WhatsApp's 16 MB.
-    "-maxrate", "260k", "-bufsize", "1M",
-    "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", output];
+    "-c:v", "copy", "-af", master(gain), "-c:a", "aac", "-b:a", `${AUDIO_KBPS}k`,
+    "-movflags", "+faststart", output];
 }
 
 function run(command, args, { cwd, deadline }) {
@@ -371,21 +720,43 @@ function run(command, args, { cwd, deadline }) {
   });
 }
 
-/** A file ffmpeg may be handed as audio, or a refusal naming which one it was. */
-async function checkAudio(file, which, context) {
-  let probed;
+async function probe(file, refusal, context) {
   try {
     const { stdout } = await run("ffprobe", [
       "-v", "error", "-protocol_whitelist", "file",
-      "-show_entries", "format=format_name:stream=codec_type", "-of", "json", file,
+      "-show_entries", "format=format_name,duration:stream=codec_type,width,height:stream_disposition=attached_pic",
+      "-of", "json", file,
     ], context);
-    probed = JSON.parse(stdout);
+    return JSON.parse(stdout);
   } catch (error) {
-    throw fail(error.code === "timeout" ? "timeout" : `bad_${which}`);
+    throw fail(error.code === "timeout" ? "timeout" : refusal);
   }
-  const names = String(probed?.format?.format_name ?? "").split(",");
-  if (!names.some((name) => AUDIO_CONTAINERS.has(name))) throw fail(`bad_${which}`);
+}
+
+const inContainer = (probed, allowed) =>
+  String(probed?.format?.format_name ?? "").split(",").some((name) => allowed.has(name));
+
+/** A file ffmpeg may be handed as audio, or a refusal naming which one it was. */
+async function checkAudio(file, which, context) {
+  const probed = await probe(file, `bad_${which}`, context);
+  if (!inContainer(probed, AUDIO_CONTAINERS)) throw fail(`bad_${which}`);
   if (!probed.streams?.some((s) => s.codec_type === "audio")) throw fail(`bad_${which}`);
+  return Number.parseFloat(probed.format?.duration) || 0;
+}
+
+/** A photo or a video that is safe to decode. */
+async function checkClip(file, picture, context) {
+  const probed = await probe(file, "bad_clip", context);
+  const video = probed.streams?.find((s) => s.codec_type === "video" && !s.disposition?.attached_pic);
+  const pixels = (video?.width ?? 0) * (video?.height ?? 0);
+  if (!video || pixels === 0) throw fail("bad_clip");
+  // A small file can declare an enormous frame, which is memory when decoded.
+  if (pixels > (picture ? MAX_PICTURE_PIXELS : MAX_VIDEO_PIXELS)) throw fail("clip_too_big");
+  if (picture) return { seconds: 0, sound: false };
+  if (!inContainer(probed, VIDEO_CONTAINERS)) throw fail("bad_clip");
+  const seconds = Number.parseFloat(probed.format?.duration) || 0;
+  if (seconds < 0.5) throw fail("bad_clip");
+  return { seconds, sound: probed.streams.some((s) => s.codec_type === "audio") };
 }
 
 async function seconds(file, context) {
@@ -407,72 +778,193 @@ async function loudness(file, context) {
 /** Render one request. The temporary directory is removed on every path. */
 export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOUT_MS } = {}) {
   const style = STYLES[options.style];
-  const picture = files.picture.length ? pictureKind(files.picture) : null;
-  if (files.picture.length && !picture) throw fail("bad_picture");
-
   const dir = await mkdtemp(join(tmpdir(), "montage-"));
   const context = { cwd: dir, deadline: Date.now() + timeoutMs };
   const at = (name) => join(dir, name);
+  // The tmpfs is shared and small: what has been used is let go at once.
+  const drop = (...names) => Promise.all(names.map((name) => rm(at(name), { force: true })));
+  const ffmpeg = (args) => run("ffmpeg", args, context);
   try {
-    await writeFile(at("voice.in"), files.voice);
-    await writeFile(at("music.in"), files.music);
-    await checkAudio(at("voice.in"), "voice", context);
-    await checkAudio(at("music.in"), "music", context);
+    // ── The photos and videos, checked before any work is spent ──────────
+    const clips = [];
+    for (const [i, bytes] of files.clips.entries()) {
+      const picture = pictureKind(bytes);
+      if (picture && bytes.length > MAX_PICTURE_BYTES) throw fail("too_large");
+      const name = `clip${i}.${picture ?? "bin"}`;
+      await writeFile(at(name), picture === "jpg" ? stripExif(bytes) : bytes);
+      const checked = await checkClip(at(name), Boolean(picture), context);
+      clips.push({
+        kind: picture ? "photo" : "video", name, ...checked,
+        orientation: picture === "jpg" ? jpegOrientation(bytes) : 1,
+      });
+    }
 
-    await run("ffmpeg", voiceArgs(at("voice.in"), at("voice.wav"), options), context);
-    const spoken = await seconds(at("voice.wav"), context);
-    if (spoken < 1) throw fail("voice_silent");
-    if (spoken > MAX_VOICE_SECONDS) throw fail("voice_too_long");
-    const total = Math.round((options.intro + spoken + style.outro) * 100) / 100;
+    // ── The recordings, joined ───────────────────────────────────────────
+    let spoken = 0;
+    if (files.voices.length) {
+      const ready = [];
+      const gains = [];
+      for (const [i, bytes] of files.voices.entries()) {
+        await writeFile(at(`voice${i}.in`), bytes);
+        await checkAudio(at(`voice${i}.in`), "voice", context);
+        await ffmpeg(voiceArgs(at(`voice${i}.in`), at(`voice${i}.wav`), options));
+        await drop(`voice${i}.in`);
+        if (await seconds(at(`voice${i}.wav`), context) < 1) throw fail("voice_silent");
+        gains.push(gainFor(await loudness(at(`voice${i}.wav`), context), VOICE_LUFS));
+        ready.push(at(`voice${i}.wav`));
+      }
+      await ffmpeg(joinVoicesArgs(ready, gains, at("voice.wav")));
+      await drop(...files.voices.map((_, i) => `voice${i}.wav`));
+      spoken = await seconds(at("voice.wav"), context);
+      if (spoken > MAX_VOICE_SECONDS) throw fail("voice_too_long");
+    }
 
-    // The music is measured over what will be heard, not over a whole album track.
-    await run("ffmpeg", [...quiet, "-loglevel", "error", "-i", at("music.in"), "-map", "0:a:0",
-      "-t", String(total), ...asWav, at("music.wav")], context);
+    const trackSeconds = [];
+    for (const [i, bytes] of files.music.entries()) {
+      await writeFile(at(`music${i}.in`), bytes);
+      trackSeconds.push(await checkAudio(at(`music${i}.in`), "music", context));
+    }
 
-    const voiceGain = gainFor(await loudness(at("voice.wav"), context), VOICE_LUFS);
-    const musicGain = gainFor(
-      await loudness(at("music.wav"), context),
-      style.musicLufs + MUSIC_LEVELS[options.level],
-    );
+    // ── How long it is, and what is on screen when ───────────────────────
+    const intro = files.voices.length ? options.intro : 0;
+    const voiced = files.voices.length ? intro + spoken + style.outro : null;
+    let total;
+    let segments = [];
+    let repeated = false;
+    if (clips.length) {
+      ({ total, segments, repeated } = planTimeline({ clips, voiced, still: options.still }));
+    } else {
+      // No pictures: the recording, or the music itself, from end to end.
+      total = voiced ?? trackSeconds.reduce((a, b) => a + b, 0) - CROSSFADE_SECONDS * (trackSeconds.length - 1);
+      total = Math.round(total * 100) / 100;
+    }
+    if (total > MAX_TOTAL_SECONDS + 0.5 && voiced === null) throw fail("too_long");
+    if (total < 1) throw fail("too_short");
 
-    await run("ffmpeg", mixArgs({
-      voice: at("voice.wav"), music: at("music.wav"), output: at("mix.wav"),
-      style, intro: options.intro, total, voiceGain, musicGain,
-    }), context);
-    // The tmpfs is shared and small: what the mix already holds is let go.
-    await Promise.all(["voice.in", "music.in", "music.wav"].map((name) => rm(at(name), { force: true })));
+    // ── The videos' own sound ────────────────────────────────────────────
+    const wantedSound = CLIP_SOUND[options.sound];
+    const pieces = [];
+    if (wantedSound !== null) {
+      for (const [i, segment] of segments.entries()) {
+        const clip = clips[segment.clip];
+        if (!clip.sound) continue;
+        const name = `sound${i}.wav`;
+        await ffmpeg([...quiet, "-loglevel", "error", "-i", at(clip.name), "-map", "0:a:0",
+          "-t", String(segment.seconds), ...asWav, at(name)]);
+        pieces.push({
+          file: at(name), name, start: segment.start, seconds: segment.seconds,
+          gain: gainFor(await loudness(at(name), context), wantedSound),
+        });
+      }
+    }
+    if (pieces.length) {
+      await ffmpeg(clipSoundArgs(pieces, total, at("sounds.wav")));
+      await drop(...pieces.map((p) => p.name));
+    }
+
+    // ── The music ────────────────────────────────────────────────────────
+    if (files.music.length) {
+      const ready = [];
+      const gains = [];
+      for (const i of files.music.keys()) {
+        await ffmpeg([...quiet, "-loglevel", "error", "-i", at(`music${i}.in`), "-map", "0:a:0",
+          "-t", String(total), ...asWav, at(`music${i}.wav`)]);
+        await drop(`music${i}.in`);
+        gains.push(gainFor(await loudness(at(`music${i}.wav`), context), style.musicLufs + MUSIC_LEVELS[options.level]));
+        ready.push(at(`music${i}.wav`));
+      }
+      const shortest = Math.min(...trackSeconds.map((s) => Math.min(s || total, total)));
+      const crossfade = Math.round(Math.min(CROSSFADE_SECONDS, Math.max(shortest / 3, 0.05)) * 100) / 100;
+      await ffmpeg(joinMusicArgs(ready, gains, crossfade, at("music.wav")));
+      await drop(...files.music.map((_, i) => `music${i}.wav`));
+    }
+
+    const hasSound = files.voices.length > 0 || files.music.length > 0 || pieces.length > 0;
+    if (!hasSound && options.output === "mp3") throw fail("nothing_to_hear");
+    if (hasSound) {
+      await ffmpeg(mixArgs({
+        voice: files.voices.length ? at("voice.wav") : null,
+        music: files.music.length ? at("music.wav") : null,
+        clips: pieces.length ? at("sounds.wav") : null,
+        clipsLead: options.sound === "full",
+        output: at("mix.wav"), style, intro, total,
+      }));
+    } else {
+      // Photos with nothing to hear: silence, so that every player accepts it.
+      await ffmpeg([...quiet, "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-t", String(total), ...asWav, at("mix.wav")]);
+    }
+    await drop("music.wav", "sounds.wav");
     const gain = gainFor(await loudness(at("mix.wav"), context), MASTER_LUFS);
 
     const out = at(`out.${options.output}`);
     let lines = 0;
     if (options.output === "mp3") {
-      await run("ffmpeg", mp3Args(at("mix.wav"), out, gain), context);
+      await ffmpeg(mp3Args(at("mix.wav"), out, gain));
     } else {
-      const verses = cleanVerses(files.verses.toString("utf8"));
+      const frame = frameFor(options.shape, total);
+      const verses = cleanVerses(files.verses);
+      const title = cleanCaption(files.title);
+      const credit = cleanCaption(files.credit);
       lines = verses.length;
       let script = null;
-      if (verses.length) {
-        // The pauses are read from the dry voice, before reverb fills them in.
-        const { stderr } = await run("ffmpeg", [...quiet, "-loglevel", "info", "-nostats",
-          "-i", at("voice.wav"), "-af", "silencedetect=noise=-34dB:d=0.35", "-f", "null", "-"], context);
-        const timed = planVerses(verses, speechSegments(stderr, spoken), options.intro);
-        script = "verses.ass";
-        await writeFile(at(script), versesScript(timed, SHAPES[options.shape]), "utf8");
+      if (verses.length || title || credit) {
+        let timed = [];
+        if (verses.length && files.voices.length) {
+          // The pauses are read from the dry voice, before reverb fills them in.
+          const { stderr } = await ffmpeg([...quiet, "-loglevel", "info", "-nostats",
+            "-i", at("voice.wav"), "-af", "silencedetect=noise=-34dB:d=0.35", "-f", "null", "-"]);
+          timed = planVerses(verses, speechSegments(stderr, spoken), intro);
+        } else if (verses.length) {
+          timed = planVerses(verses, [{ start: 0, end: Math.max(total - 1.5, 1) }], 0.5);
+        }
+        script = "text.ass";
+        await writeFile(at(script), versesScript(timed, frame, { title, credit, total }), "utf8");
       }
-      let still = null;
-      if (picture) {
-        still = `picture.${picture}`;
-        await writeFile(at(still), files.picture);
+      await drop("voice.wav");
+
+      const places = segments.length ? segments : [{ clip: -1, start: 0, seconds: total }];
+      const kbps = videoKbps(total);
+      const stills = new Map();
+      const list = [];
+      for (const [i, place] of places.entries()) {
+        const clip = clips[place.clip];
+        let source = { kind: "backdrop" };
+        if (clip?.kind === "video") source = { kind: "video", file: at(clip.name) };
+        if (clip?.kind === "photo") {
+          if (!stills.has(place.clip)) {
+            const name = `still${place.clip}.jpg`;
+            await ffmpeg(stillArgs({
+              input: at(clip.name), output: at(name), frame,
+              motion: options.motion, orientation: clip.orientation,
+            }));
+            stills.set(place.clip, name);
+          }
+          source = { kind: "photo", file: at(stills.get(place.clip)) };
+        }
+        // Counted from the start of the whole, so rounding never accumulates.
+        const from = Math.round(place.start * FPS);
+        const frames = Math.max(Math.round((place.start + place.seconds) * FPS) - from, 1);
+        const name = `part${i}.mp4`;
+        await ffmpeg(segmentArgs({
+          source, output: at(name), frame, at: from, frames, index: i,
+          first: i === 0, last: i === places.length - 1,
+          motion: options.motion, transition: options.transition, script, kbps,
+        }));
+        list.push(`file '${name}'`);
       }
-      await run("ffmpeg", videoArgs({
-        mix: at("mix.wav"), picture: still, script, output: out,
-        frame: SHAPES[options.shape], total, gain,
-      }), context);
+      await drop(...clips.map((c) => c.name));
+      await writeFile(at("parts.txt"), `${list.join("\n")}\n`, "utf8");
+      await ffmpeg(assembleArgs({ list: "parts.txt", mix: at("mix.wav"), output: out, total, gain }));
     }
 
     const bytes = await readFile(out);
     if (bytes.length === 0) throw fail("empty_output");
-    return { bytes, seconds: total, lines, mime: options.output === "mp3" ? "audio/mpeg" : "video/mp4" };
+    return {
+      bytes, seconds: total, lines, repeated,
+      timeline: options.output === "mp4" ? describeTimeline(segments, clips) : "",
+      mime: options.output === "mp3" ? "audio/mpeg" : "video/mp4",
+    };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }

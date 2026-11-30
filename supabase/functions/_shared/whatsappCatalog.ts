@@ -957,7 +957,7 @@ const BASE_CATALOG: readonly CatalogNode[] = [
     kind: "action",
     enabled: true,
     title: { ar: "استوديو المونتاج", en: "Montage studio" },
-    description: { ar: "إلقاؤك فوق موسيقى: صوت أو فيديو", en: "Your recitation over music: audio or video" },
+    description: { ar: "دمج صوت وموسيقى وصور وفيديوهات", en: "Merge voice, music, photos and videos" },
     aliases: {
       ar: ["مونتاج", "المونتاج", "اعمل مونتاج", "مونتاج صوتي"],
       en: ["montage", "make a montage", "montage studio"],

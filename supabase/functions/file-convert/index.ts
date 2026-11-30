@@ -235,6 +235,10 @@ Deno.serve(async (req: Request) => {
         "Content-Length": String(made.bytes.byteLength),
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
+        // What is on screen when, for a page that has to say it in words.
+        ...(made.timeline ? { "X-Montage-Timeline": made.timeline } : {}),
+        ...(made.repeated ? { "X-Montage-Repeated": "1" } : {}),
+        "Access-Control-Expose-Headers": "X-Montage-Timeline, X-Montage-Repeated",
       },
     });
   }
