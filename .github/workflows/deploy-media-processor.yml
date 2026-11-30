@@ -402,10 +402,21 @@ jobs:
           sudo cp "$SITE" "$BACKUP"
           echo "backup       : $(basename "$BACKUP")"
 
+          LIMIT=/etc/nginx/conf.d/visionex-media-limit.conf
+          LIMIT_BACKUP="/etc/nginx/visionex-limit.${STAMP}.bak"
+          if [ -f "$LIMIT" ]; then sudo cp "$LIMIT" "$LIMIT_BACKUP"; fi
+
+          # The rate-limit file goes back to what it was, and is never taken from
+          # under a site that uses its zone: removing it there leaves a config
+          # nginx refuses to load, which the next restart turns into an outage.
           restore() {
             echo 'ROLLING BACK...'
             sudo cp "$BACKUP" "$SITE"
-            sudo rm -f /etc/nginx/conf.d/visionex-media-limit.conf
+            if [ -f "$LIMIT_BACKUP" ]; then
+              sudo cp "$LIMIT_BACKUP" "$LIMIT"
+            elif ! sudo grep -q 'zone=media_zone' "$BACKUP"; then
+              sudo rm -f "$LIMIT"
+            fi
             if sudo nginx -t >/dev/null 2>&1; then
               sudo systemctl reload nginx
               echo 'restored     : config valid, nginx reloaded'
@@ -415,7 +426,7 @@ jobs:
           }
 
           # The zone must be declared at http scope, so it goes to conf.d.
-          sudo cp /tmp/vx-media-limit.conf /etc/nginx/conf.d/visionex-media-limit.conf
+          sudo cp /tmp/vx-media-limit.conf "$LIMIT"
           echo 'rate limit   : installed'
 
           # Inserted into the block that serves 443, found by tracking brace
@@ -448,18 +459,19 @@ jobs:
           sudo systemctl reload nginx
           sleep 2
 
-          LOCAL=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 http://127.0.0.1/ 2>/dev/null)
+          # Over TLS with the Host header, because that is the block the route is
+          # in and the path a real caller takes. Plain http://127.0.0.1/ lands in
+          # the port-80 redirect block, which answers 404 to any name that is not
+          # the site's own, so it says nothing about whether the site is up.
+          # -k because the certificate is for the hostname, not for 127.0.0.1.
+          PROBE="curl -sk --resolve visionex.app:443:127.0.0.1 --max-time 10"
+
+          LOCAL=$($PROBE -o /dev/null -w '%{http_code}' https://visionex.app/)
           echo "site locally : $LOCAL"
           case "$LOCAL" in
             200|301|302) ;;
             *) echo 'The site stopped answering.'; restore; exit 1 ;;
           esac
-
-          # Over TLS with the Host header, because that is the block the route is
-          # in and the path a real caller takes. Plain http://127.0.0.1/ lands in
-          # the port-80 redirect block and would never reach the service.
-          # -k because the certificate is for the hostname, not for 127.0.0.1.
-          PROBE="curl -sk --resolve visionex.app:443:127.0.0.1 --max-time 10"
 
           HEALTH_BODY=$($PROBE https://visionex.app/internal/media/health)
           case "$HEALTH_BODY" in
@@ -508,7 +520,14 @@ jobs:
             done
             if [ -n "${BACKUP:-}" ] && [ -n "${SITE:-}" ]; then
               sudo cp "$BACKUP" "$SITE"
-              sudo rm -f /etc/nginx/conf.d/visionex-media-limit.conf
+              # Same rule as restore() above, with the copy taken in the same run.
+              LIMIT=/etc/nginx/conf.d/visionex-media-limit.conf
+              LIMIT_BACKUP="${BACKUP/visionex-site./visionex-limit.}"
+              if [ -f "$LIMIT_BACKUP" ]; then
+                sudo cp "$LIMIT_BACKUP" "$LIMIT"
+              elif ! sudo grep -q 'zone=media_zone' "$BACKUP"; then
+                sudo rm -f "$LIMIT"
+              fi
               sudo nginx -t && sudo systemctl reload nginx
               echo "rolled back to $(basename "$BACKUP")"
             fi
