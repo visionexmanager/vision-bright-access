@@ -36,6 +36,13 @@ import { createServer } from "node:http";
 import { checkOverpassQuery, relayOverpass } from "./overpass.mjs";
 import { readSlideshowRequest, renderSlideshow, MAX_SCENES } from "./slideshow.mjs";
 import {
+  MAX_MONTAGE_BODY_BYTES,
+  MAX_VOICE_SECONDS,
+  readMontageOptions,
+  renderMontage,
+  splitMontageBody,
+} from "./montage.mjs";
+import {
   MAX_PDF_BYTES,
   PDFINFO_TIMEOUT_MS,
   PDF_PAGE_EDGE_PX,
@@ -1212,6 +1219,76 @@ async function handleSlideshow(req, res, correlation) {
   }
 }
 
+// ── Montage: a recitation over music ─────────────────────────────────────────
+
+/**
+ * One at a time. A montage keeps several uncompressed copies of five minutes of
+ * audio on the 512 MB tmpfs; two of them beside the other converters would fill
+ * it, and the second caller is better told to come back than failed half way.
+ */
+let montageRunning = false;
+
+async function handleMontage(req, res, correlation) {
+  const url = new URL(req.url, "http://internal");
+  const parsed = readMontageOptions(url.searchParams);
+  if (!parsed.ok) {
+    log("rejected", { correlation, reason: parsed.reason });
+    return send(res, parsed.reason === "too_large" ? 413 : 400, { ok: false, reason: parsed.reason });
+  }
+  if (montageRunning) {
+    res.setHeader("retry-after", "30");
+    return send(res, 503, { ok: false, reason: "busy" });
+  }
+  if (tooBusy(res, correlation)) return;
+
+  montageRunning = true;
+  const started = Date.now();
+  try {
+    let body;
+    try {
+      body = await readBody(req, MAX_MONTAGE_BODY_BYTES);
+    } catch (error) {
+      log("rejected", { correlation, reason: error.code ?? "unreadable" });
+      return send(res, 413, { ok: false, reason: error.code ?? "unreadable" });
+    }
+    const files = splitMontageBody(body, parsed.options.parts);
+    if (!files) {
+      log("rejected", { correlation, reason: "bad_parts" });
+      return send(res, 400, { ok: false, reason: "bad_parts" });
+    }
+
+    await acquireSlot();
+    try {
+      const made = await renderMontage(parsed.options, files);
+      if (made.bytes.length > MAX_OUTPUT_BYTES) {
+        throw Object.assign(new Error("output_too_large"), { code: "output_too_large" });
+      }
+      // Counts and labels. Never a line of the poem.
+      log("montage", {
+        correlation, output: parsed.options.output, style: parsed.options.style,
+        seconds: Math.round(made.seconds), lines: made.lines,
+        ms: Date.now() - started, out: made.bytes.length,
+      });
+      res.writeHead(200, {
+        "content-type": made.mime,
+        "content-length": made.bytes.length,
+        "x-montage-seconds": String(Math.round(made.seconds)),
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      });
+      res.end(made.bytes);
+    } catch (error) {
+      const reason = error.code ?? "render_failed";
+      log("montage", { correlation, outcome: reason, ms: Date.now() - started });
+      send(res, reason === "timeout" ? 504 : reason === "output_too_large" ? 413 : 422, { ok: false, reason });
+    } finally {
+      releaseSlot();
+    }
+  } finally {
+    montageRunning = false;
+  }
+}
+
 // ── Routes ───────────────────────────────────────────────────────────────────
 
 async function handleOcr(req, res, correlation) {
@@ -1964,6 +2041,8 @@ const server = createServer(async (req, res) => {
         // A deployment rolled back to an image without this route lacks it; Video Studio checks before relying on it.
         slideshow: { max_scenes: MAX_SCENES, max_body_bytes: MAX_SLIDESHOW_BODY_BYTES },
         overpass: true,
+        // A recitation over music; a caller checks before relying on it.
+        montage: { max_body_bytes: MAX_MONTAGE_BODY_BYTES, max_voice_seconds: MAX_VOICE_SECONDS, outputs: ["mp3", "mp4"] },
         // Present only when a model container is configured; a caller checks before relying on it.
         describe: DESCRIBER_URL ? { languages: Object.keys(DESCRIBE_LANGUAGES) } : false,
         translate: TRANSLATOR_URL ? { languages: TRANSLATE_LANGUAGES } : false,
@@ -2023,6 +2102,10 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && url.pathname === "/convert") {
       return await handleConvert(req, res, correlation);
+    }
+
+    if (req.method === "POST" && url.pathname === "/montage") {
+      return await handleMontage(req, res, correlation);
     }
 
     if (req.method === "POST" && url.pathname === "/slideshow") {

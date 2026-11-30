@@ -183,7 +183,8 @@ describe("the block that will be installed", () => {
     // Asserted here as well as in `whatsapp-office.test.ts` because this is the
     // file that reaches nginx, and the two ceilings must not drift apart.
     const block = readFileSync(LIVE_BLOCK, "utf8");
-    expect(block).toMatch(/client_max_body_size\s+16m;/);
+    // Forty since /montage: a recitation, a piece of music and a picture in one body.
+    expect(block).toMatch(/client_max_body_size\s+40m;/);
     expect(block).toMatch(/proxy_read_timeout\s+120s;/);
   });
 });

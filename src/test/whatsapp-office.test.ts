@@ -433,10 +433,10 @@ describe("the format policy, in one place", () => {
     const bodyLimit = Number(/client_max_body_size\s+(\d+)m/.exec(nginx)?.[1]) * 1024 * 1024;
 
     // nginx sits in front of every endpoint on this prefix, so it must admit
-    // the largest of their ceilings — and no more, because anything past the
+    // the largest of their ceilings — and hardly more, because anything past the
     // largest is a refusal that costs Node a request instead of costing nginx
-    // nothing. There are three kinds now: an image at eight, a document at
-    // twelve, and media for conversion at sixteen.
+    // nothing. There are four kinds now: an image at eight, a document at
+    // twelve, media for conversion at sixteen, and a montage's several files.
     const convert = readFileSync("services/media-processor/src/convert.mjs", "utf8");
     const declaredBytes = (source: string, name: string) => {
       const declared = new RegExp(`${name}\\s*=\\s*([\\d\\s*_]+)`).exec(source)?.[1] ?? "";
@@ -446,7 +446,10 @@ describe("the format policy, in one place", () => {
     };
     const convertLimit = declaredBytes(convert, "MAX_CONVERT_BYTES");
     expect(convertLimit).toBe(MEDIA_LIMITS.video);
-    expect(bodyLimit).toBe(Math.max(MAX_OFFICE_UPLOAD_BYTES, convertLimit));
+    const { MAX_MONTAGE_BODY_BYTES } = await import("../../services/media-processor/src/montage.mjs");
+    const largest = Math.max(MAX_OFFICE_UPLOAD_BYTES, convertLimit, MAX_MONTAGE_BODY_BYTES);
+    expect(bodyLimit).toBeGreaterThanOrEqual(largest);
+    expect(bodyLimit - largest).toBeLessThan(2 * 1024 * 1024);
   });
 
   it("gives nginx longer than the slowest thing behind it", () => {

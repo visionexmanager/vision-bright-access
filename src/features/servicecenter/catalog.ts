@@ -2037,6 +2037,30 @@ const CREATIVE_STUDIO: ServiceEntry[] = [
     skills: { en: ["File handling"], ar: ["التعامل مع الملفات"] },
   }),
   entry({
+    slug: "montage-studio",
+    hub: "creative-studio",
+    kind: "tool",
+    to: "/services/montage-studio",
+    title: { en: "Montage Studio", ar: "استوديو المونتاج" },
+    tagline: {
+      en: "Lay your recitation over music and get it back as audio or video.",
+      ar: "ضع إلقاءك فوق الموسيقى واحصل عليه صوتاً أو فيديو.",
+    },
+    difficulty: "starter",
+    durationMinutes: 0,
+    vx: 20,
+    intents: ["create-something"],
+    keywords: {
+      en: ["montage", "poetry", "recitation", "music", "audio", "video"],
+      ar: ["مونتاج", "شعر", "إلقاء", "موسيقى", "صوت", "فيديو"],
+    },
+    outcomes: {
+      en: ["Mix a voice over music that steps back while you speak", "Show a poem's verses on a video"],
+      ar: ["دمج صوتك مع موسيقى تنخفض أثناء كلامك", "عرض أبيات القصيدة على فيديو"],
+    },
+    skills: { en: ["Audio production"], ar: ["الإنتاج الصوتي"] },
+  }),
+  entry({
     slug: "live-tv",
     hub: "creative-studio",
     kind: "studio",

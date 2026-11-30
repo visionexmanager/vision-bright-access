@@ -291,6 +291,137 @@ export async function convertMediaLocally(params: {
   }
 }
 
+/** The montage's own ceiling: the service allows a render 105 s, and the upload and answer sit around it. */
+export const MONTAGE_REQUEST_TIMEOUT_MS = 118_000;
+
+/** Per part, matching `services/media-processor/src/montage.mjs`. A test keeps the two in step. */
+export const MONTAGE_LIMITS = {
+  voice: 16 * 1024 * 1024,
+  music: 16 * 1024 * 1024,
+  picture: 6 * 1024 * 1024,
+  verses: 16 * 1024,
+} as const;
+
+/** The whole of a montage upload, which the website sends as one body. */
+export const MONTAGE_BODY_LIMIT = Object.values(MONTAGE_LIMITS).reduce<number>((a, b) => a + b, 0);
+
+const MONTAGE_OPTION_NAMES = ["output", "style", "level", "shape", "intro", "denoise"] as const;
+
+export interface MontageUpload {
+  voice: Uint8Array;
+  music: Uint8Array;
+  picture: Uint8Array | null;
+  verses: string | null;
+  options: Record<string, string>;
+}
+
+/**
+ * A browser's montage upload: the parts end to end, their lengths in the query.
+ *
+ * Rebuilt rather than forwarded, like a conversion's query: only the named
+ * options go on, so a request cannot carry one the page never offered. Null
+ * when the lengths do not account for the body exactly.
+ */
+export function readMontageUpload(query: URLSearchParams, body: Uint8Array): MontageUpload | null {
+  const parts: Uint8Array[] = [];
+  let at = 0;
+  for (const [name, limit] of Object.entries(MONTAGE_LIMITS)) {
+    const raw = query.get(name) ?? "0";
+    if (!/^\d{1,9}$/.test(raw) || Number(raw) > limit) return null;
+    parts.push(body.subarray(at, at + Number(raw)));
+    at += Number(raw);
+  }
+  const [voice, music, picture, verses] = parts;
+  if (at !== body.byteLength || !voice.byteLength || !music.byteLength) return null;
+
+  const options: Record<string, string> = {};
+  for (const name of MONTAGE_OPTION_NAMES) {
+    const value = query.get(name);
+    if (value !== null && /^[a-z0-9]{1,12}$/.test(value)) options[name] = value;
+  }
+  return {
+    voice,
+    music,
+    picture: picture.byteLength ? picture : null,
+    verses: verses.byteLength ? new TextDecoder().decode(verses) : null,
+    options,
+  };
+}
+
+/**
+ * A recitation over music, rendered by the processing service.
+ *
+ * The parts travel end to end in one body with their lengths in the query, so
+ * neither side needs a multipart parser or a third of extra weight in base64.
+ */
+export async function montageLocally(params: {
+  voice: Uint8Array;
+  music: Uint8Array;
+  picture?: Uint8Array | null;
+  verses?: string | null;
+  /** output, style, level, shape, intro, denoise: the service holds the allowlist. */
+  options: Record<string, string>;
+  config?: ProcessorConfig | null;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<LocalConvertResult> {
+  const config = params.config === undefined ? processorConfig() : params.config;
+  if (!config) return { ok: false, code: "not_configured" };
+
+  const parts = {
+    voice: params.voice,
+    music: params.music,
+    picture: params.picture ?? new Uint8Array(0),
+    verses: new TextEncoder().encode(params.verses ?? ""),
+  };
+  const query = new URLSearchParams(params.options);
+  let total = 0;
+  for (const [name, bytes] of Object.entries(parts)) {
+    if (bytes.byteLength > MONTAGE_LIMITS[name as keyof typeof MONTAGE_LIMITS]) return { ok: false, code: "too_large" };
+    query.set(name, String(bytes.byteLength));
+    total += bytes.byteLength;
+  }
+  const body = new Uint8Array(total);
+  let at = 0;
+  for (const bytes of Object.values(parts)) {
+    body.set(bytes, at);
+    at += bytes.byteLength;
+  }
+
+  const doFetch = params.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), params.timeoutMs ?? MONTAGE_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await doFetch(`${config.url}/montage?${query}`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { authorization: `Bearer ${config.token}`, "content-type": "application/octet-stream" },
+      body: imageBody(body),
+    });
+    if (!response.ok) {
+      let reason = "upstream";
+      try {
+        const answer = await response.json() as { reason?: unknown };
+        if (typeof answer?.reason === "string" && /^[a-z_]{1,40}$/.test(answer.reason)) reason = answer.reason;
+      } catch {
+        // Not the service's own refusal: a proxy or a runtime.
+      }
+      if (response.status === 503) reason = "busy";
+      if (response.status === 504) reason = "timeout";
+      return { ok: false, code: reason };
+    }
+    const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim();
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength === 0) return { ok: false, code: "empty_output" };
+    return { ok: true, bytes, mime: mime || "application/octet-stream" };
+  } catch (e) {
+    const aborted = e instanceof Error && e.name === "AbortError";
+    return { ok: false, code: aborted ? "timeout" : "network" };
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
 /**
  * One picture of a clip for a vision model, with the second each cell was taken
  * at. The processor picks the frames (first, last, the scene changes, then the
