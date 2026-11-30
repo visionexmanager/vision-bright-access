@@ -588,14 +588,14 @@
     "id": "montage-studio",
     "title_en": "Montage Studio",
     "title_ar": "استوديو المونتاج",
-    "tagline_en": "Lay your recitation over music and get it back as audio or video.",
-    "tagline_ar": "ضع إلقاءك فوق الموسيقى واحصل عليه صوتاً أو فيديو.",
+    "tagline_en": "Join recordings, music, photos and videos into one audio or video.",
+    "tagline_ar": "ادمج التسجيلات والموسيقى والصور والفيديوهات في صوت أو فيديو.",
     "hub": "creative-studio",
     "kind": "tool",
     "path": "/services/montage-studio",
     "difficulty": "starter",
     "vx": 20,
-    "text": "Montage Studio. استوديو المونتاج. creative-studio. tool. Lay your recitation over music and get it back as audio or video.. ضع إلقاءك فوق الموسيقى واحصل عليه صوتاً أو فيديو.. montage. poetry. recitation. music. audio. video. مونتاج. شعر. إلقاء. موسيقى. صوت. فيديو. create-something"
+    "text": "Montage Studio. استوديو المونتاج. creative-studio. tool. Join recordings, music, photos and videos into one audio or video.. ادمج التسجيلات والموسيقى والصور والفيديوهات في صوت أو فيديو.. montage. poetry. recitation. music. audio. video. photos. slideshow. merge. مونتاج. شعر. إلقاء. موسيقى. صوت. فيديو. صور. عرض صور. دمج. create-something"
   },
   {
     "id": "live-tv",

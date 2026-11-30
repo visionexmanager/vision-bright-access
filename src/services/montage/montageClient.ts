@@ -1,13 +1,20 @@
 import { supabase } from "@/integrations/supabase/client";
 
-/** Per part, matching the processing service. A test keeps them in step. */
+const MB = 1024 * 1024;
+
+/** Matching the processing service. A test keeps them in step. */
 export const MONTAGE_FILE_LIMITS = {
-  voice: 16 * 1024 * 1024,
-  music: 16 * 1024 * 1024,
-  picture: 6 * 1024 * 1024,
+  voice: 16 * MB,
+  music: 16 * MB,
+  picture: 6 * MB,
+  video: 16 * MB,
+  total: 39 * MB,
 } as const;
 
+export const MONTAGE_COUNTS = { voice: 3, music: 3, clip: 12 } as const;
+
 export const MAX_VERSES_CHARS = 4000;
+export const MAX_CAPTION_CHARS = 80;
 
 export interface MontageSettings {
   output: "mp3" | "mp4";
@@ -16,54 +23,113 @@ export interface MontageSettings {
   shape: "portrait" | "square" | "landscape";
   /** Seconds of music before the voice; "" lets the mood decide. */
   intro: "" | "0" | "3" | "5" | "8" | "12";
+  /** The videos' own sound; "" is muted under a recitation and full without one. */
+  sound: "" | "off" | "low" | "full";
+  transition: "fade" | "cut";
+  motion: boolean;
   denoise: boolean;
+}
+
+/** Each list is in the order it is to be used. */
+export interface MontageFiles {
+  voices: Blob[];
+  music: Blob[];
+  clips: Blob[];
+  verses: string;
+  title: string;
+  credit: string;
 }
 
 /** A key under `montage.` in the dictionaries, naming what the person can do. */
 export type MontageErrorKey =
-  | "errSignIn" | "errNotAllowed" | "errLimit" | "errBusy" | "errTooBig" | "tooLong" | "failed";
+  | "errSignIn" | "errNotAllowed" | "errLimit" | "errBusy" | "errTooBig" | "errTooMany"
+  | "errMissing" | "errNothing" | "errFile" | "tooLong" | "failed";
 
-export type MontageOutcome = { ok: true; blob: Blob } | { ok: false; error: MontageErrorKey };
+/** Which file is on screen, from which second, for how long. `index` counts from 1. */
+export interface MontageMoment {
+  kind: "photo" | "video";
+  index: number;
+  start: number;
+  seconds: number;
+}
+
+export type MontageOutcome =
+  | { ok: true; blob: Blob; timeline: MontageMoment[]; repeated: boolean; sent: Blob[] }
+  | { ok: false; error: MontageErrorKey };
 
 export function montageErrorKey(status: number, code?: string): MontageErrorKey {
   if (status === 401) return "errSignIn";
   if (status === 402 || status === 403) return "errNotAllowed";
   if (status === 429) return "errLimit";
-  if (status === 413) return "errTooBig";
+  if (status === 413 || code === "clip_too_big") return "errTooBig";
   if (status === 503 || status === 504 || code === "busy" || code === "timeout") return "errBusy";
-  if (code === "voice_too_long") return "tooLong";
+  if (code === "voice_too_long" || code === "too_long") return "tooLong";
+  if (code === "nothing_to_hear") return "errNothing";
+  if (code === "bad_voice" || code === "bad_music" || code === "bad_clip") return "errFile";
   return "failed";
 }
 
-/** The parts travel end to end in one body, with their lengths in the query. */
-export function montageRequest(
-  files: { voice: Blob; music: Blob; picture: Blob | null; verses: string },
-  settings: MontageSettings,
-): { query: string; body: Blob } {
+const isVideo = (file: Blob) => file.type.startsWith("video/");
+
+/** Photos have nothing to say in an audio file, so only videos go with one. */
+const clipsFor = (files: MontageFiles, output: MontageSettings["output"]) =>
+  output === "mp4" ? files.clips : files.clips.filter(isVideo);
+
+/** What would be refused, said before anything is uploaded. */
+export function checkMontageFiles(files: MontageFiles, output: MontageSettings["output"]): MontageErrorKey | null {
+  const clips = clipsFor(files, output);
+  if (!files.voices.length && !files.music.length && !clips.length) return "errMissing";
+  if (
+    files.voices.length > MONTAGE_COUNTS.voice || files.music.length > MONTAGE_COUNTS.music ||
+    clips.length > MONTAGE_COUNTS.clip
+  ) return "errTooMany";
+  const over = (list: Blob[], limit: (f: Blob) => number) => list.some((f) => f.size > limit(f));
+  if (
+    over(files.voices, () => MONTAGE_FILE_LIMITS.voice) ||
+    over(files.music, () => MONTAGE_FILE_LIMITS.music) ||
+    over(clips, (f) => (isVideo(f) ? MONTAGE_FILE_LIMITS.video : MONTAGE_FILE_LIMITS.picture)) ||
+    [...files.voices, ...files.music, ...clips].reduce((sum, f) => sum + f.size, 0) > MONTAGE_FILE_LIMITS.total
+  ) return "errTooBig";
+  return null;
+}
+
+/** The parts travel end to end in one body, listed in the query. */
+export function montageRequest(files: MontageFiles, settings: MontageSettings): { query: string; body: Blob } {
   const video = settings.output === "mp4";
-  const parts: Record<string, Blob> = {
-    voice: files.voice,
-    music: files.music,
-    picture: video && files.picture ? files.picture : new Blob([]),
-    verses: new Blob([video ? files.verses.slice(0, MAX_VERSES_CHARS) : ""]),
-  };
+  const text = (value: string, limit: number) => new Blob([video ? value.trim().slice(0, limit) : ""]);
+  const parts: Array<[string, Blob]> = [
+    ...files.voices.map((b): [string, Blob] => ["voice", b]),
+    ...files.music.map((b): [string, Blob] => ["music", b]),
+    ...clipsFor(files, settings.output).map((b): [string, Blob] => ["clip", b]),
+    ["verses", text(files.verses, MAX_VERSES_CHARS)],
+    ["title", text(files.title, MAX_CAPTION_CHARS)],
+    ["credit", text(files.credit, MAX_CAPTION_CHARS)],
+  ];
+  const sent = parts.filter(([, blob]) => blob.size > 0);
   const query = new URLSearchParams({
     kind: "montage",
     output: settings.output,
     style: settings.style,
     level: settings.level,
-    ...(video ? { shape: settings.shape } : {}),
+    ...(video ? { shape: settings.shape, transition: settings.transition, motion: settings.motion ? "1" : "0" } : {}),
     ...(settings.intro ? { intro: settings.intro } : {}),
+    ...(settings.sound ? { sound: settings.sound } : {}),
     ...(settings.denoise ? { denoise: "1" } : {}),
+    parts: sent.map(([role, blob]) => `${role}:${blob.size}`).join(","),
   });
-  for (const [name, blob] of Object.entries(parts)) query.set(name, String(blob.size));
-  return { query: query.toString(), body: new Blob(Object.values(parts)) };
+  return { query: query.toString(), body: new Blob(sent.map(([, blob]) => blob)) };
 }
 
-export async function renderMontage(
-  files: Parameters<typeof montageRequest>[0],
-  settings: MontageSettings,
-): Promise<MontageOutcome> {
+export function readTimeline(header: string | null): MontageMoment[] {
+  return (header ?? "").split(",").flatMap((item) => {
+    const found = /^([pv])(\d+)@(\d+)\+(\d+)$/.exec(item);
+    return found
+      ? [{ kind: found[1] === "v" ? "video" as const : "photo" as const, index: Number(found[2]), start: Number(found[3]), seconds: Number(found[4]) }]
+      : [];
+  });
+}
+
+export async function renderMontage(files: MontageFiles, settings: MontageSettings): Promise<MontageOutcome> {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return { ok: false, error: "errSignIn" };
@@ -79,7 +145,13 @@ export async function renderMontage(
       const answer = (await response.json().catch(() => ({}))) as { code?: string };
       return { ok: false, error: montageErrorKey(response.status, answer.code) };
     }
-    return { ok: true, blob: await response.blob() };
+    return {
+      ok: true,
+      blob: await response.blob(),
+      timeline: readTimeline(response.headers.get("x-montage-timeline")),
+      repeated: response.headers.get("x-montage-repeated") === "1",
+      sent: clipsFor(files, settings.output),
+    };
   } catch {
     // Never the exception: it quotes a URL that was sent with a token.
     return { ok: false, error: "failed" };

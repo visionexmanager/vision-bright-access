@@ -59,6 +59,7 @@ import {
   rateLimitDecision,
   rateLimitNotice,
   RATE_LIMIT_COOLDOWN_MS,
+  RATE_LIMIT_PER_MINUTE,
   REPEAT_LIMIT,
   needsSummary,
   redactSummary,
@@ -487,6 +488,15 @@ import {
   advanceMontage,
   isMontageTap,
   MONTAGE_AUDIO_MIMES,
+  MONTAGE_MAX_ITEMS,
+  montageBurstAllowance,
+  montageItemOf,
+  montageReceived,
+  montageReport,
+  storedDraft,
+  isCollecting,
+  type MontageDraft,
+  type MontageItem,
   MONTAGE_DAILY_LIMIT,
   MONTAGE_OPERATION,
   montageJobOptions,
@@ -645,6 +655,9 @@ const SUMMARY_TARGETS = [
 
 /** Owner commands are cheap but not free; this bounds a compromised handset. */
 const OWNER_COMMAND_LIMIT_PER_HOUR = 120;
+
+/** How long a batch of montage files must be quiet before it is answered. */
+const MONTAGE_SETTLE_MS = 5_000;
 
 // ── The owner's ISP desk ───────────────────────────────────────────────
 //
@@ -2164,8 +2177,14 @@ Deno.serve(async (req) => {
                     to: jobTo,
                     body: kind === "too_long" ? montageSay("tooLong", jobLanguage)
                       : kind === "too_large" ? say("assetTooLarge", jobLanguage)
+                      : kind === "nothing_to_hear" ? montageSay("nothingToHear", jobLanguage)
                       : montageSay("failed", jobLanguage),
                   });
+                },
+                report: async (timeline, repeated) => {
+                  const body = montageReport(timeline, repeated, jobLanguage);
+                  if (!body || !token || !phoneNumberId) return;
+                  await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body });
                 },
                 // Only while the draft is still open: somebody who has moved on
                 // is not handed buttons for a flow they left.
@@ -2936,12 +2955,28 @@ Deno.serve(async (req) => {
           ? (recent ?? []).filter((row) => row.body === transcriptBody).length
           : 0;
 
+        // The files of an open montage are left out of the burst count, and
+        // only of that one; see `montageBurstAllowance`. Looked up only when
+        // the minute is already over its limit.
+        let uncounted = 0;
+        if ((minuteCount ?? 0) > RATE_LIMIT_PER_MINUTE) {
+          const { count: kept } = await db.from("whatsapp_montage_items")
+            .select("wa_message_id", { count: "exact", head: true })
+            .eq("conversation_id", conversationId)
+            .gte("created_at", new Date(nowMs - 60_000).toISOString());
+          const open = readMontageDraft(session.pending, nowMs);
+          uncounted = montageBurstAllowance(
+            kept ?? 0,
+            Boolean(open && incoming.media && montageItemOf(open.stage, incoming.media)),
+          );
+        }
+
         const verdict = rateLimitDecision({
           now: nowMs,
           blockedUntil: existing?.blocked_until ? Date.parse(existing.blocked_until as string) : null,
           notifiedAt: existing?.rate_notified_at ? Date.parse(existing.rate_notified_at as string) : null,
           lastHourCount: hourCount ?? 0,
-          lastMinuteCount: minuteCount ?? 0,
+          lastMinuteCount: Math.max((minuteCount ?? 0) - uncounted, 0),
           repeatCount,
         });
 
@@ -3750,6 +3785,81 @@ Deno.serve(async (req) => {
       // that does not answer the current step falls through untouched. Like a
       // conversion it sits above `maySpend()`: the render is ffmpeg on our own
       // server, limited by a daily count instead.
+      /** The files of one montage, in the order they were sent. */
+      const montageItems = async (draftId: string): Promise<MontageItem[]> => {
+        const { data, error } = await db
+          .from("whatsapp_montage_items")
+          .select("role, media_id, media_kind")
+          .eq("conversation_id", conversationId)
+          .eq("draft_id", draftId)
+          .order("sent_at")
+          .order("created_at")
+          .limit(MONTAGE_MAX_ITEMS + 3);
+        if (error) throw error;
+        return (data ?? []).map((row) => ({
+          role: row.role as MontageItem["role"],
+          id: row.media_id as string,
+          kind: row.media_kind as MontageItem["kind"],
+        }));
+      };
+
+      /**
+       * One answer for a batch of files. Every delivery waits a moment, and only
+       * the one that kept the newest file speaks, so an album of ten pictures is
+       * one message for a screen reader rather than ten.
+       */
+      const announceMontageFiles = async (draftId: string): Promise<void> => {
+        await new Promise((resolve) => setTimeout(resolve, MONTAGE_SETTLE_MS));
+        const { data: newest } = await db
+          .from("whatsapp_montage_items")
+          .select("wa_message_id")
+          .eq("conversation_id", conversationId)
+          .eq("draft_id", draftId)
+          .order("created_at", { ascending: false })
+          .order("wa_message_id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (newest?.wa_message_id !== incoming.messageId) return;
+        // Not after the sender has moved on: read again, not from this delivery.
+        const { data: held } = await db
+          .from("whatsapp_conversations")
+          .select("pending_operation")
+          .eq("id", conversationId)
+          .maybeSingle();
+        const now = readMontageDraft(
+          held?.pending_operation as Parameters<typeof readMontageDraft>[0],
+          Date.now(),
+        );
+        if (now?.draftId !== draftId || !isCollecting(now.stage)) return;
+        await sendTappable(delivery, montageReceived(await montageItems(draftId), answerLanguage));
+      };
+
+      /** One row per file. The conversation is deliberately not written here. */
+      const keepMontageFile = async (draft: MontageDraft, item: MontageItem): Promise<void> => {
+        // A few past the most that can be used, so that the extra is mentioned.
+        if ((draft.items?.length ?? 0) < MONTAGE_MAX_ITEMS + 3) {
+          const { error } = await db.from("whatsapp_montage_items").insert({
+            wa_message_id: incoming.messageId,
+            conversation_id: conversationId,
+            draft_id: draft.draftId,
+            role: item.role,
+            media_id: item.id,
+            media_kind: item.kind,
+            sent_at: new Date(incoming.sentAt ? incoming.sentAt * 1000 : Date.now()).toISOString(),
+          });
+          if (error && error.code !== "23505") {
+            console.error("[whatsapp] could not keep a montage file:", describeError(error));
+            await reply(featureErrorNotice(answerLanguage), "unsupported");
+            return;
+          }
+        }
+        EdgeRuntime.waitUntil(
+          announceMontageFiles(draft.draftId).catch((error) =>
+            console.error("[whatsapp] could not announce montage files:", describeError(error))
+          ),
+        );
+      };
+
       const playMontageStep = async (step: MontageStep): Promise<void> => {
         const hold = (context: Json) =>
           withPending(releaseFloor(session), {
@@ -3778,7 +3888,7 @@ Deno.serve(async (req) => {
             operation: "montage",
             target: step.render.output ?? "mp3",
             options: montageJobOptions(step.render),
-            source_media_id: step.render.voice!.id,
+            source_media_id: step.render.items![0].id,
             language: answerLanguage,
             spoken_input: false,
           });
@@ -3790,7 +3900,7 @@ Deno.serve(async (req) => {
         }
 
         // Saved before anything is sent, so the next message meets the new step.
-        session = step.draft ? hold(step.draft as unknown as Json) : releaseFloor(session);
+        session = step.draft ? hold(storedDraft(step.draft) as unknown as Json) : releaseFloor(session);
         await saveSession();
 
         if (step.render) {
@@ -3817,7 +3927,14 @@ Deno.serve(async (req) => {
           await replyWith(false, montageSay("expired", answerLanguage), "unsupported");
           continue;
         }
-        const step = draft && input ? advanceMontage(draft, input, answerLanguage) : null;
+        const step = draft && input
+          ? advanceMontage({ ...draft, items: await montageItems(draft.draftId) }, input, answerLanguage)
+          : null;
+        if (step?.collect && step.draft) {
+          stage = "montage";
+          await keepMontageFile({ ...step.draft }, step.collect);
+          continue;
+        }
         if (step) {
           stage = "montage";
           await playMontageStep(step);
@@ -4793,7 +4910,10 @@ Deno.serve(async (req) => {
             await saveSession();
             // falls through, still carrying what they asked
           } else if (node.handler === "montage") {
-            await playMontageStep(startMontage(answerLanguage));
+            // Files of drafts nobody can reach any more.
+            await db.from("whatsapp_montage_items").delete()
+              .lt("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString());
+            await playMontageStep(startMontage(answerLanguage, crypto.randomUUID()));
             continue;
           } else if (node.handler === "coming_soon") {
             await reply(

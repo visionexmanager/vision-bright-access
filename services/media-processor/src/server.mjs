@@ -36,7 +36,10 @@ import { createServer } from "node:http";
 import { checkOverpassQuery, relayOverpass } from "./overpass.mjs";
 import { readSlideshowRequest, renderSlideshow, MAX_SCENES } from "./slideshow.mjs";
 import {
+  MAX_CLIPS,
   MAX_MONTAGE_BODY_BYTES,
+  MAX_TRACKS,
+  MAX_VOICES,
   MAX_VOICE_SECONDS,
   readMontageOptions,
   renderMontage,
@@ -1219,11 +1222,11 @@ async function handleSlideshow(req, res, correlation) {
   }
 }
 
-// ── Montage: a recitation over music ─────────────────────────────────────────
+// ── Montage: recordings, music, photos and videos ───────────────────────────
 
 /**
- * One at a time. A montage keeps several uncompressed copies of five minutes of
- * audio on the 512 MB tmpfs; two of them beside the other converters would fill
+ * One at a time. A montage keeps the files it was sent, several uncompressed
+ * copies of five minutes of audio and the picture in pieces on the 512 MB tmpfs; two of them beside the other converters would fill
  * it, and the second caller is better told to come back than failed half way.
  */
 let montageRunning = false;
@@ -1252,6 +1255,8 @@ async function handleMontage(req, res, correlation) {
       return send(res, 413, { ok: false, reason: error.code ?? "unreadable" });
     }
     const files = splitMontageBody(body, parsed.options.parts);
+    // The parts are views into the body; nothing else needs the whole of it.
+    body = null;
     if (!files) {
       log("rejected", { correlation, reason: "bad_parts" });
       return send(res, 400, { ok: false, reason: "bad_parts" });
@@ -1263,9 +1268,10 @@ async function handleMontage(req, res, correlation) {
       if (made.bytes.length > MAX_OUTPUT_BYTES) {
         throw Object.assign(new Error("output_too_large"), { code: "output_too_large" });
       }
-      // Counts and labels. Never a line of the poem.
+      // Counts and labels. Never a line of the poem, a title or a name.
       log("montage", {
         correlation, output: parsed.options.output, style: parsed.options.style,
+        voices: files.voices.length, tracks: files.music.length, clips: files.clips.length,
         seconds: Math.round(made.seconds), lines: made.lines,
         ms: Date.now() - started, out: made.bytes.length,
       });
@@ -1273,6 +1279,9 @@ async function handleMontage(req, res, correlation) {
         "content-type": made.mime,
         "content-length": made.bytes.length,
         "x-montage-seconds": String(Math.round(made.seconds)),
+        // Which file is on screen when, so a sender who cannot watch can be told.
+        ...(made.timeline ? { "x-montage-timeline": made.timeline } : {}),
+        ...(made.repeated ? { "x-montage-repeated": "1" } : {}),
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
       });
@@ -2042,7 +2051,10 @@ const server = createServer(async (req, res) => {
         slideshow: { max_scenes: MAX_SCENES, max_body_bytes: MAX_SLIDESHOW_BODY_BYTES },
         overpass: true,
         // A recitation over music; a caller checks before relying on it.
-        montage: { max_body_bytes: MAX_MONTAGE_BODY_BYTES, max_voice_seconds: MAX_VOICE_SECONDS, outputs: ["mp3", "mp4"] },
+        montage: {
+          max_body_bytes: MAX_MONTAGE_BODY_BYTES, max_voice_seconds: MAX_VOICE_SECONDS, outputs: ["mp3", "mp4"],
+          max_voices: MAX_VOICES, max_tracks: MAX_TRACKS, max_clips: MAX_CLIPS,
+        },
         // Present only when a model container is configured; a caller checks before relying on it.
         describe: DESCRIBER_URL ? { languages: Object.keys(DESCRIBE_LANGUAGES) } : false,
         translate: TRANSLATOR_URL ? { languages: TRANSLATE_LANGUAGES } : false,

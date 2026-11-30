@@ -1,39 +1,66 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 import { Layout } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
+  MAX_CAPTION_CHARS,
   MAX_VERSES_CHARS,
-  MONTAGE_FILE_LIMITS,
+  checkMontageFiles,
   renderMontage,
+  type MontageMoment,
   type MontageSettings,
 } from "@/services/montage/montageClient";
 
 // Native form controls on purpose: radios in a fieldset, labelled file inputs and
 // a real submit button are what every screen reader already knows how to use.
+// The order of the files is the order of the montage, so each list can be
+// reordered with named buttons, and every change is said aloud.
 
 const field = "w-full rounded-md border border-input bg-background p-3 text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring";
 
 const START: MontageSettings = {
-  output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", denoise: false,
+  output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "",
+  transition: "fade", motion: true, denoise: false,
 };
+
+type ListName = "voices" | "music" | "clips";
+
+interface Entry {
+  id: number;
+  file: File;
+}
+
+interface Result {
+  url: string;
+  output: "mp3" | "mp4";
+  moments: Array<MontageMoment & { name: string }>;
+  repeated: boolean;
+}
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 export default function MontageStudio() {
   const { t } = useLanguage();
   const { user } = useAuth();
   const m = (key: string) => t(`montage.${key}`);
+  const say = (key: string, values: Record<string, string | number>) =>
+    Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), m(key));
 
   const [settings, setSettings] = useState<MontageSettings>(START);
-  const [voice, setVoice] = useState<File | null>(null);
-  const [music, setMusic] = useState<File | null>(null);
-  const [picture, setPicture] = useState<File | null>(null);
+  const [lists, setLists] = useState<Record<ListName, Entry[]>>({ voices: [], music: [], clips: [] });
   const [verses, setVerses] = useState("");
+  const [title, setTitle] = useState("");
+  const [credit, setCredit] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ url: string; output: "mp3" | "mp4" } | null>(null);
+  const [change, setChange] = useState("");
+  const [result, setResult] = useState<Result | null>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
+  const nextId = useRef(1);
+  const refocus = useRef("");
 
   const set = <K extends keyof MontageSettings>(key: K, value: MontageSettings[K]) =>
     setSettings((current) => ({ ...current, [key]: value }));
@@ -45,25 +72,63 @@ export default function MontageStudio() {
     return () => URL.revokeObjectURL(result.url);
   }, [result]);
 
+  // Moving a row moves its buttons, which can drop the focus that was on one.
+  useEffect(() => {
+    if (!refocus.current) return;
+    document.getElementById(refocus.current)?.focus();
+    refocus.current = "";
+  }, [lists]);
+
+  const add = (name: ListName, files: FileList | null) => {
+    const added = Array.from(files ?? []).map((file) => ({ id: nextId.current++, file }));
+    if (added.length) setLists((current) => ({ ...current, [name]: [...current[name], ...added] }));
+  };
+
+  const move = (name: ListName, from: number, to: number, button: string) => {
+    if (to < 0 || to >= lists[name].length) return;
+    const next = [...lists[name]];
+    const [entry] = next.splice(from, 1);
+    next.splice(to, 0, entry);
+    refocus.current = button;
+    setLists({ ...lists, [name]: next });
+    setChange(say("moved", { name: entry.file.name, n: to + 1 }));
+  };
+
+  const remove = (name: ListName, entry: Entry) => {
+    refocus.current = `montage-${name}`;
+    setLists({ ...lists, [name]: lists[name].filter((other) => other.id !== entry.id) });
+    setChange(say("removed", { name: entry.file.name }));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (working) return;
     setError("");
-    if (!voice || !music) return setError(m("errMissing"));
-    const video = settings.output === "mp4";
-    if (
-      voice.size > MONTAGE_FILE_LIMITS.voice || music.size > MONTAGE_FILE_LIMITS.music ||
-      (video && picture && picture.size > MONTAGE_FILE_LIMITS.picture)
-    ) return setError(m("errTooBig"));
+    const files = {
+      voices: lists.voices.map((e) => e.file),
+      music: lists.music.map((e) => e.file),
+      clips: lists.clips.map((e) => e.file),
+      verses, title, credit,
+    };
+    const refused = checkMontageFiles(files, settings.output);
+    if (refused) return setError(m(refused));
 
     setWorking(true);
-    const outcome = await renderMontage({ voice, music, picture, verses }, settings);
+    const outcome = await renderMontage(files, settings);
     setWorking(false);
-    if (outcome.ok === true) setResult({ url: URL.createObjectURL(outcome.blob), output: settings.output });
-    else setError(m(outcome.error));
+    if (outcome.ok !== true) return setError(m(outcome.error));
+    setResult({
+      url: URL.createObjectURL(outcome.blob),
+      output: settings.output,
+      repeated: outcome.repeated,
+      moments: outcome.timeline.map((moment) => ({
+        ...moment,
+        name: (outcome.sent[moment.index - 1] as File | undefined)?.name ?? String(moment.index),
+      })),
+    });
   };
 
-  const radios = <K extends "style" | "output" | "level" | "shape">(
+  const radios = <K extends "style" | "output" | "level" | "shape" | "sound" | "transition">(
     name: K, legend: string, options: Array<[MontageSettings[K], string]>,
   ) => (
     <fieldset className="space-y-2">
@@ -82,13 +147,56 @@ export default function MontageStudio() {
     </fieldset>
   );
 
-  const file = (id: string, label: string, hint: string, accept: string, pick: (f: File | null) => void) => (
+  const files = (name: ListName, label: string, hint: string, accept: string) => (
+    <div className="space-y-2">
+      <label htmlFor={`montage-${name}`} className="block font-semibold">{label}</label>
+      <p id={`montage-${name}-hint`} className="text-sm text-muted-foreground">{hint}</p>
+      <input
+        id={`montage-${name}`} type="file" multiple accept={accept}
+        aria-describedby={`montage-${name}-hint`} className={field}
+        // Emptied after each choice, so that choosing adds and the same file can be added again.
+        onChange={(e) => { add(name, e.target.files); e.target.value = ""; }}
+      />
+      {lists[name].length > 0 && (
+        <ol aria-label={label} className="list-inside list-decimal space-y-2">
+          {lists[name].map((entry, i) => (
+            <li key={entry.id} className="rounded-md border border-border p-2">
+              <span dir="auto" className="break-all">{entry.file.name}</span>
+              <span className="ms-2 inline-flex gap-1 align-middle">
+                <Button
+                  type="button" variant="outline" size="icon" id={`montage-${entry.id}-up`}
+                  aria-label={say("moveUp", { name: entry.file.name })} aria-disabled={i === 0}
+                  onClick={() => move(name, i, i - 1, `montage-${entry.id}-up`)}
+                >
+                  <ArrowUp aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button" variant="outline" size="icon" id={`montage-${entry.id}-down`}
+                  aria-label={say("moveDown", { name: entry.file.name })} aria-disabled={i === lists[name].length - 1}
+                  onClick={() => move(name, i, i + 1, `montage-${entry.id}-down`)}
+                >
+                  <ArrowDown aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button" variant="outline" size="icon"
+                  aria-label={say("remove", { name: entry.file.name })} onClick={() => remove(name, entry)}
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+
+  const line = (id: string, label: string, value: string, change_: (v: string) => void) => (
     <div className="space-y-2">
       <label htmlFor={id} className="block font-semibold">{label}</label>
-      <p id={`${id}-hint`} className="text-sm text-muted-foreground">{hint}</p>
       <input
-        id={id} type="file" accept={accept} aria-describedby={`${id}-hint`} className={field}
-        onChange={(e) => pick(e.target.files?.[0] ?? null)}
+        id={id} type="text" dir="auto" maxLength={MAX_CAPTION_CHARS} className={field}
+        value={value} onChange={(e) => change_(e.target.value)}
       />
     </div>
   );
@@ -107,10 +215,14 @@ export default function MontageStudio() {
         </header>
 
         <form onSubmit={submit} className="space-y-6" noValidate>
-          {file("montage-voice", m("voice"), m("voiceHint"), "audio/*,video/mp4", setVoice)}
-          {file("montage-music", m("music"), m("musicHint"), "audio/*", setMusic)}
+          {files("voices", m("voice"), m("voiceHint"), "audio/*,video/mp4")}
+          {files("music", m("music"), m("musicHint"), "audio/*")}
+          {files("clips", m("clips"), m("clipsHint"), "image/jpeg,image/png,video/mp4,video/quicktime,video/webm")}
+          <p role="status" className="sr-only">{change}</p>
+
           {radios("style", m("style"), [["calm", m("calm")], ["emotional", m("emotional")], ["powerful", m("powerful")]])}
           {radios("level", m("level"), [["low", m("softer")], ["normal", m("normal")], ["high", m("louder")]])}
+          {radios("sound", m("soundTitle"), [["", m("auto")], ["off", m("soundOff")], ["low", m("soundLow")], ["full", m("soundFull")]])}
 
           <div className="space-y-2">
             <label htmlFor="montage-intro" className="block font-semibold">{m("leadIn")}</label>
@@ -133,10 +245,19 @@ export default function MontageStudio() {
 
           {radios("output", m("output"), [["mp3", m("audio")], ["mp4", m("video")]])}
 
-          {/* Hidden rather than unmounted, so a chosen picture survives a change of mind. */}
+          {/* Hidden rather than unmounted, so what was typed survives a change of mind. */}
           <div className="space-y-6" hidden={settings.output !== "mp4"}>
-            {file("montage-picture", m("picture"), m("pictureHint"), "image/jpeg,image/png", setPicture)}
             {radios("shape", m("shape"), [["portrait", m("portrait")], ["square", m("square")], ["landscape", m("landscape")]])}
+            {radios("transition", m("transition"), [["fade", m("fade")], ["cut", m("cut")]])}
+            <label className="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox" className="h-5 w-5" checked={settings.motion}
+                onChange={(e) => set("motion", e.target.checked)}
+              />
+              <span>{m("motion")}</span>
+            </label>
+            {line("montage-title-text", m("heading"), title, setTitle)}
+            {line("montage-credit", m("credit"), credit, setCredit)}
             <div className="space-y-2">
               <label htmlFor="montage-verses" className="block font-semibold">{m("verses")}</label>
               <p id="montage-verses-hint" className="text-sm text-muted-foreground">{m("versesHint")}</p>
@@ -166,6 +287,22 @@ export default function MontageStudio() {
             <Button asChild>
               <a href={result.url} download={`visionex-montage.${result.output}`}>{m("download")}</a>
             </Button>
+            {result.moments.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="font-semibold">{m("report")}</h3>
+                {result.repeated && <p>{m("repeated")}</p>}
+                <ol className="list-inside list-decimal space-y-1">
+                  {result.moments.map((moment, i) => (
+                    <li key={i} dir="auto">
+                      {say("reportRow", {
+                        kind: m(moment.kind === "video" ? "video" : "photo"),
+                        name: moment.name, from: clock(moment.start), seconds: moment.seconds,
+                      })}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
           </section>
         )}
       </div>

@@ -1490,6 +1490,47 @@ jobs:
             # Five seconds of intro, about seven of voice, six of outro.
             awk -v d="$DUR" 'BEGIN { exit !(d > 15 && d < 21) }' || { echo "::error::Montage ($OUTPUT) lasted ${DUR}s."; FAILED=1; }
           done
+
+          # Photos and a video together, long enough to say how fast this box is.
+          # Two and a half minutes is the longest result still drawn full size.
+          ffmpeg -nostdin -hide_banner -loglevel error -y \
+            -f lavfi -i "aevalsrc='0.5*sin(2*PI*300*t)*gt(mod(t,4),0.7)':d=134" -c:a libmp3lame -b:a 64k /tmp/vx-long.mp3
+          for i in 1 2 3 4; do
+            ffmpeg -nostdin -hide_banner -loglevel error -y -f lavfi -i 'testsrc2=s=3000x4000:d=1' -frames:v 1 -q:v 3 "/tmp/vx-photo$i.jpg"
+          done
+          ffmpeg -nostdin -hide_banner -loglevel error -y \
+            -f lavfi -i 'testsrc2=s=1280x720:r=30:d=20' -f lavfi -i 'sine=frequency=500:duration=20' \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -b:v 2M -c:a aac -shortest /tmp/vx-film.mp4
+          printf '%s' 'عنوان الاختبار' > /tmp/vx-title.txt
+          FILES="/tmp/vx-long.mp3 /tmp/vx-music.wav /tmp/vx-photo1.jpg /tmp/vx-photo2.jpg /tmp/vx-film.mp4 /tmp/vx-photo3.jpg /tmp/vx-photo4.jpg /tmp/vx-verses.txt /tmp/vx-title.txt"
+          ROLES=(voice music clip clip clip clip clip verses title)
+          LIST=""
+          i=0
+          for f in $FILES; do
+            LIST="$LIST${LIST:+,}${ROLES[$i]}:$(stat -c%s "$f")"
+            i=$((i + 1))
+          done
+          cat $FILES > /tmp/vx-timeline.bin
+
+          STARTED=$(date +%s)
+          HTTP=$(curl -s --max-time 119 -D /tmp/vx-timeline.hdr -o /tmp/vx-timeline.mp4 -w '%{http_code}' \
+            -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream' \
+            --data-binary @/tmp/vx-timeline.bin \
+            "https://visionex.app/internal/media/montage?output=mp4&shape=portrait&sound=low&parts=$LIST")
+          TOOK=$(( $(date +%s) - STARTED ))
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/vx-timeline.mp4 2>/dev/null || echo 0)
+          SHAPE=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height -of csv=p=0 /tmp/vx-timeline.mp4 2>/dev/null)
+          SHOWN=$(grep -i '^x-montage-timeline:' /tmp/vx-timeline.hdr | tr -d '\r' | cut -d' ' -f2)
+          say "timeline: HTTP $HTTP, $SHAPE, duration ${DUR}s, $(stat -c%s /tmp/vx-timeline.mp4) bytes"
+          say "timeline: on screen $SHOWN"
+          say "timeline: answered in ${TOOK}s, upload included (the service gives up at 105s)"
+          [ "$HTTP" = "200" ] || { echo "::error::The timeline montage answered $HTTP: $(head -c 200 /tmp/vx-timeline.mp4)"; FAILED=1; }
+          # Five seconds of intro, about 134 of voice, six of outro.
+          awk -v d="$DUR" 'BEGIN { exit !(d > 138 && d < 148) }' || { echo "::error::The timeline montage lasted ${DUR}s."; FAILED=1; }
+          [ "$SHAPE" = "h264,720,1280" ] || { echo "::error::Expected h264 at 720x1280, got '$SHAPE'."; FAILED=1; }
+          case "$SHOWN" in p1@0+*,p2@*,v3@*,p4@*,p5@*) ;; *) echo "::error::The files are not on screen in the order sent: $SHOWN"; FAILED=1 ;; esac
+          rm -f /tmp/vx-long.mp3 /tmp/vx-photo?.jpg /tmp/vx-film.mp4 /tmp/vx-timeline.* /tmp/vx-montage.* /tmp/vx-title.txt
+
           say '```'
           exit $FAILED
 

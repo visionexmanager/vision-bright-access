@@ -25,6 +25,7 @@
 import { nextStatus, shouldTellSender, jobQuery, type JobStatus } from "./whatsappMediaJobs.ts";
 import { translateDocument } from "./whatsappTranslateDoc.ts";
 import type { DeliveryResult } from "./whatsappAssetDelivery.ts";
+import { MONTAGE_BODY_LIMIT, type MontagePart, type MontageResult } from "./whatsappProcessor.ts";
 import { WHATSAPP_DELIVERABLE_TARGETS } from "./whatsappConvertFormats.ts";
 
 /** A job as the claim hands it back. Only the fields the work needs. */
@@ -193,55 +194,91 @@ export async function runMediaJob(job: MediaJob, ports: WorkerPorts): Promise<Jo
 
 // ── A montage ────────────────────────────────────────────────────────────────
 //
-// The same queue, claim and sweep. What differs is that it gathers up to three
-// files before the service is asked for anything.
+// The same queue, claim and sweep. What differs is that it gathers every file
+// the sender gave before the service is asked for anything.
 
 export interface MontageJob {
   id: string;
   /** "mp3" or "mp4". */
   target: string;
-  /** The recitation. The music and the picture are named in the options. */
+  /** The first file. All of them are named in the options. */
   source_media_id: string;
   options?: Record<string, unknown> | null;
   attempts: number;
 }
 
-export type MontageNotice = "failed" | "too_large" | "too_long";
+export type MontageNotice = "failed" | "too_large" | "too_long" | "nothing_to_hear";
 
 export interface MontagePorts {
   download(mediaId: string, kind: "audio" | "video" | "image"): Promise<Uint8Array | null>;
-  render(input: {
-    voice: Uint8Array;
-    music: Uint8Array;
-    picture: Uint8Array | null;
-    verses: string | null;
-    options: Record<string, string>;
-  }): Promise<ConvertResult>;
+  render(input: { parts: MontagePart[]; options: Record<string, string> }): Promise<MontageResult>;
   deliver(bytes: Uint8Array, mime: string, filename: string): Promise<DeliveryResult>;
   finish(status: JobStatus, errorCode: string | null): Promise<void>;
   notify(kind: MontageNotice): Promise<void>;
+  /** In words, what is on screen when: the sender may not be able to watch. */
+  report(timeline: string, repeated: boolean): Promise<void>;
   /** After a delivery: offer the changes that need no file sent again. */
   offerAdjustments(): Promise<void>;
 }
 
 const word = (value: unknown, fallback: string): string => (typeof value === "string" && value ? value : fallback);
-const sourceKind = (value: unknown): "audio" | "video" => (value === "video" ? "video" : "audio");
+
+interface MontageFile {
+  role: "voice" | "music" | "clip";
+  id: string;
+  kind: "audio" | "video" | "image";
+}
+
+/** The files a job names, in the order they are to be used. */
+function montageFiles(job: MontageJob): MontageFile[] {
+  const options = job.options ?? {};
+  const listed = (value: unknown, role: MontageFile["role"]): MontageFile[] =>
+    (Array.isArray(value) ? value : []).flatMap((item) => {
+      const entry = item as { id?: unknown; kind?: unknown } | null;
+      if (typeof entry?.id !== "string" || !entry.id) return [];
+      const kind = entry.kind === "video" || entry.kind === "image" ? entry.kind : "audio";
+      return [{ role, id: entry.id, kind }];
+    });
+  if (options.voices || options.tracks || options.clips) {
+    return [...listed(options.voices, "voice"), ...listed(options.tracks, "music"), ...listed(options.clips, "clip")];
+  }
+  // A job queued before this: one recitation, one piece of music, one picture.
+  const music = word(options.music_id, "");
+  const picture = word(options.picture_id, "");
+  if (!music) return [];
+  const sound = (value: unknown): "audio" | "video" => (value === "video" ? "video" : "audio");
+  return [
+    { role: "voice", id: job.source_media_id, kind: sound(options.voice_kind) },
+    { role: "music", id: music, kind: sound(options.music_kind) },
+    ...(picture ? [{ role: "clip" as const, id: picture, kind: "image" as const }] : []),
+  ];
+}
+
+const NOTICE_FOR: Record<string, MontageNotice> = {
+  voice_too_long: "too_long", too_long: "too_long",
+  too_large: "too_large", output_too_large: "too_large",
+  nothing_to_hear: "nothing_to_hear",
+};
 
 /** Run one claimed montage to its end. Never throws, for the reason `runMediaJob` does not. */
 export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promise<JobStatus> {
   let code: string | null = null;
+  let made: MontageResult | null = null;
   const options = job.options ?? {};
 
   try {
-    const musicId = word(options.music_id, "");
-    const pictureId = word(options.picture_id, "");
-    if (!musicId) code = "bad_request";
+    const files = montageFiles(job);
+    if (!files.length) code = "bad_request";
 
-    const voice = code ? null : await ports.download(job.source_media_id, sourceKind(options.voice_kind));
-    const music = code || !voice?.length ? null : await ports.download(musicId, sourceKind(options.music_kind));
-    let picture: Uint8Array | null = null;
-    if (!code && music?.length && pictureId) picture = await ports.download(pictureId, "image");
-    if (!code && (!voice?.length || !music?.length || (pictureId && !picture?.length))) code = "upstream";
+    const parts: MontagePart[] = [];
+    let total = 0;
+    for (const file of files) {
+      if (code) break;
+      const bytes = await ports.download(file.id, file.kind);
+      if (!bytes?.length) code = "upstream";
+      else if ((total += bytes.length) > MONTAGE_BODY_LIMIT) code = "too_large";
+      else parts.push({ role: file.role, bytes });
+    }
 
     if (!code) {
       const query: Record<string, string> = {
@@ -251,15 +288,16 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
         shape: word(options.shape, "portrait"),
       };
       if (typeof options.intro === "string" && options.intro) query.intro = options.intro;
+      if (typeof options.sound === "string" && options.sound) query.sound = options.sound;
       if (options.denoise === true) query.denoise = "1";
+      for (const role of ["verses", "title", "credit"] as const) {
+        const text = options[role];
+        if (job.target === "mp4" && typeof text === "string" && text) {
+          parts.push({ role, bytes: new TextEncoder().encode(text) });
+        }
+      }
 
-      const made = await ports.render({
-        voice: voice as Uint8Array,
-        music: music as Uint8Array,
-        picture,
-        verses: typeof options.verses === "string" ? options.verses : null,
-        options: query,
-      });
+      made = await ports.render({ parts, options: query });
       if (made.ok && made.bytes?.length && made.mime) {
         const delivered = await ports.deliver(made.bytes, made.mime, `visionex-montage.${job.target}`);
         if (!delivered.outcome.startsWith("delivered_")) {
@@ -278,12 +316,11 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
 
   const status = nextStatus({ errorCode: code, attempts: job.attempts });
   await ports.finish(status, code);
-  if (status === "done") await ports.offerAdjustments();
-  if (status === "failed") {
-    await ports.notify(
-      code === "voice_too_long" ? "too_long" : code === "too_large" || code === "output_too_large" ? "too_large" : "failed",
-    );
+  if (status === "done") {
+    if (made?.timeline) await ports.report(made.timeline, made.repeated === true);
+    await ports.offerAdjustments();
   }
+  if (status === "failed") await ports.notify(NOTICE_FOR[code ?? ""] ?? "failed");
   return status;
 }
 
