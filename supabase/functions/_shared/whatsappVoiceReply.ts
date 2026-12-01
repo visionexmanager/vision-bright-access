@@ -610,6 +610,13 @@ export async function speakReply(params: {
   to: string;
   text: string;
   /**
+   * Voice notes this text may become. Omitted is `MAX_SPOKEN_PARTS`, which is
+   * what every ordinary answer gets; only an explicit "read it to me" asks for
+   * more, because reading out a text somebody chose is not the same as
+   * answering a question (see `whatsappReadAloud.ts`).
+   */
+  maxParts?: number;
+  /**
    * The delivery's correlation id, for the lines this prints.
    *
    * Optional, and used for nothing but a log suffix. It is what lets a failed
@@ -663,7 +670,7 @@ export async function speakReply(params: {
   // answer. The live store already swallows its errors; this makes that true of
   // any store.
   const store = params.cache ? neverThrows(params.cache) : null;
-  const segments = speechSegments(params.text);
+  const segments = speechSegments(params.text, MAX_SPOKEN_CHARS, Math.max(1, params.maxParts ?? MAX_SPOKEN_PARTS));
   if (segments.length === 0) return false;
 
   let spoken = 0;
@@ -810,7 +817,7 @@ export interface ReplyTransport {
   /** Send the words. Returns whether Meta accepted them. */
   sendText(body: string): Promise<boolean>;
   /** Speak the words. Returns whether at least one voice note was delivered. */
-  speak(body: string): Promise<boolean>;
+  speak(body: string, maxParts?: number): Promise<boolean>;
 }
 
 export interface ReplyDelivery {
@@ -858,6 +865,8 @@ export async function deliverReply(
     spokenInput: boolean;
     /** Set when the sender asked for audio in writing. See `wantsSpokenReply`. */
     voiceRequested?: boolean;
+    /** Voice notes this body may become; omitted is one. Only "read it to me" sets it. */
+    spokenParts?: number;
     /** Short, translated, and safe to show. Used only if an *answer* cannot be spoken. */
     failureNotice: string;
     /** The delivery's correlation id, for the one line this prints. */
@@ -875,7 +884,7 @@ export async function deliverReply(
     return { medium, sent: await transport.sendText(params.body), spokenFailed: false };
   }
 
-  if (await transport.speak(params.body)) {
+  if (await transport.speak(params.body, params.spokenParts)) {
     return { medium, sent: true, spokenFailed: false };
   }
 

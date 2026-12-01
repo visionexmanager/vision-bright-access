@@ -1093,3 +1093,51 @@ them with the word "weather" and then gets a forecast written in Turkish.
 Widening that is widening the *parsers*, which carries a different risk: a false
 match answers the wrong question, where a missing translation merely reads
 oddly.
+
+## Phase 26 — "Read it to me", and words matched inside other words · **DONE, not yet tried on a real phone**
+
+**Found in the logs of 2026-12-01 (one conversation, six minutes, eight messages).**
+A sender asked for a children's story and received it as text. They then tried
+eight times to hear it. Each attempt failed differently, and the route log says
+why:
+
+| Message (paraphrased) | What the assistant did | Why |
+| --- | --- | --- |
+| "turn it into voice so we can make a montage of it" | asked for a photo of a product or barcode | `parseVisionMode` matched «منتج» inside «نمنتجها» |
+| "convert the written story to voice" (twice) | the model said it cannot make audio | nothing handled "read my last answer"; the model has no speech tool |
+| "I want to convert text to voice" | delivered an unrelated Wikimedia recording | `parseAssetRequest` read «تحويل نص» as the title of a recording to find |
+| "should I send you the text?" | asked for a photo to read | `parseVisionMode` matched «النص» inside a sentence |
+
+**One cause, three symptoms.** There was no way to say "read that". So the
+request reached parsers that each matched one word, and two of them matched a
+word *inside* another word (Arabic has no `\b`).
+
+**What changed.**
+
+- `whatsappReadAloudParse.ts` / `whatsappReadAloud.ts`: a parser for "read it /
+  turn it into voice / `اقرأها` / `حولها الى صوت`" (Arabic and English, the typo
+  «صصوت» included), `read aloud: …` with the text attached, and "text to speech"
+  with no text. The webhook finds the previous answer (skipping short prompts and
+  its own notices), speaks it through the **same** `reply()` → `deliverReply` →
+  `speakReply` path, and answers "send me the text" with a prompt whose reply is
+  then read.
+- A read-aloud may be up to three voice notes (2,700 characters); an ordinary
+  answer is still one. A longer text says so rather than stopping silently.
+- Product, find-object, describe and read-text modes now match whole Arabic
+  words. «وصفة» (a recipe), «جديد», «جدول» and «جدا» used to arm the camera modes.
+- `parseAssetRequest` refuses speech-conversion requests.
+- The model is told it can read aloud (`READ_ALOUD_CAPABILITY_DIRECTIVE`), as it
+  is already told it can send files.
+- Four new sentences, in all twenty languages.
+
+**Tests.** `src/test/whatsapp-read-aloud.test.ts` replays the owner's messages
+and a story of the same length through the real parsers, delivery policy and
+speech pipeline; it fails against the previous code.
+
+**Not verified.** A real WhatsApp round trip: the synthesis, the upload and the
+three-note delivery were driven with injected operations, not Meta and OpenAI.
+The webhook's wiring is asserted against its source, as the other phases do.
+
+**Seen and not changed.** Every AI turn in that conversation logged
+`intent suggestion failed: rate_limited/429` and `grounding degraded`. The
+answers still arrived, but the provider is being rate-limited.

@@ -15,6 +15,8 @@
 // words (letters, digits and nothing else count as part of a word), with the
 // unspaced scripts matched as substrings because they have no word boundary.
 
+import { isSpeechConversion } from "./whatsappReadAloudParse.ts";
+
 export interface ImageRequest {
   /** What the picture should show: no verbs, no image word, no "please". */
   query: string;
@@ -379,6 +381,9 @@ function strip(message: string, removable: RegExp): string | null {
 export function parseAssetRequest(text: string | null | undefined): AssetRequest | null {
   const message = (text ?? "").normalize("NFC").trim();
   if (!message || message.length > MESSAGE_MAX_CHARS || message.startsWith("/")) return null;
+  // «تحويل نص إلى صوت» is a request to make speech, not to find a recording called
+  // "convert text": that is what sent a stranger's Wikimedia clip in reply to it.
+  if (isSpeechConversion(message)) return null;
   if (CREATE.test(message) || ANALYSE.test(message) || OTHER_MEDIA.test(message) || IMAGE.test(message)) return null;
   if (!RETRIEVE.test(message) && !WANT.test(message) && !opens(OPENS_WITH_ASSET, message)) return null;
   const kind: AssetKind | null = DOCUMENT.test(message) ? "document" : VIDEO.test(message) ? "video" : AUDIO.test(message) ? "audio" : null;
