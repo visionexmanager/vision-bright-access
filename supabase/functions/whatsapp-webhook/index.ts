@@ -521,6 +521,17 @@ import {
   deliveryLogFields,
   type DeliveryResult,
 } from "../_shared/whatsappAssetDelivery.ts";
+import {
+  exceedsReadAloud,
+  isAwaitingTextToRead,
+  parseReadAloud,
+  pickAnswerToRead,
+  readAloudNotices,
+  readAloudPrompts,
+  READ_ALOUD_CAPABILITY_DIRECTIVE,
+  READ_ALOUD_PARTS,
+  textAfterPrompt,
+} from "../_shared/whatsappReadAloud.ts";
 import { ASSET_CAPABILITY_DIRECTIVE, parseAssetRequest, parseImageRequest, wantsLink, wantsSend } from "../_shared/whatsappImageRequest.ts";
 import { translateWithChain } from "../_shared/whatsappQueryTranslate.ts";
 import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
@@ -1735,6 +1746,14 @@ Deno.serve(async (req) => {
        * accident: a voice note is already spoken back by `spokenInput`.
        */
       const voiceRequested = !spokenInput && wantsSpokenReply(incoming.text);
+      /**
+       * Set only by "read it to me" (see `whatsappReadAloud.ts`): how many voice
+       * notes this turn's reply may be, and the sentence that replaces it if none
+       * could be made. An ordinary answer is one note and the generic failure.
+       */
+      let readAloud = false;
+      let spokenParts: number | undefined;
+      let failureNoticeText: string | null = null;
 
       /**
        * Where this sender is, loaded from the row they already have.
@@ -1886,8 +1905,9 @@ Deno.serve(async (req) => {
             body,
             kind,
             spokenInput,
-            voiceRequested,
-            failureNotice: say("failed", answerLanguage),
+            voiceRequested: voiceRequested || readAloud,
+            spokenParts,
+            failureNotice: failureNoticeText ?? say("failed", answerLanguage),
             trace: correlationId,
           },
           {
@@ -1916,7 +1936,7 @@ Deno.serve(async (req) => {
                 context: phraseContext,
                 report: (event) => log("local_audio", { reason: event.id, language: event.language, outcome: event.reason ?? event.outcome }),
               });
-              const spoken = await speakReply({ phoneNumberId, token, to: incoming.from, text, trace: correlationId, cache: speechCache, local, voice: await resolveSenderVoice(incoming.from), ops: { synthesise: (text, spoken) => synthesiseSpeech({ text, spoken, record: (execution) => recordTtsInBackground(execution, db) }) } });
+              const spoken = await speakReply({ phoneNumberId, token, to: incoming.from, text, maxParts: spokenParts, trace: correlationId, cache: speechCache, local, voice: await resolveSenderVoice(incoming.from), ops: { synthesise: (text, spoken) => synthesiseSpeech({ text, spoken, record: (execution) => recordTtsInBackground(execution, db) }) } });
               if (spoken || !local || !isRegisteredPhrase(text, phraseContext)) return spoken;
               // A registered phrase with no usable recording goes out as its written copy: never synthesised, never lost.
               return sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body: text });
@@ -1930,6 +1950,10 @@ Deno.serve(async (req) => {
         // broken?" is answered from.
         if (delivered.spokenFailed && written?.id) {
           await db.from("whatsapp_messages").update({ medium: "text" }).eq("id", written.id);
+        } else if (readAloud && delivered.medium !== medium && written?.id) {
+          // "Read it to me" travels by voice whatever the question's own medium
+          // was, and the row records what actually went out.
+          await db.from("whatsapp_messages").update({ medium: delivered.medium }).eq("id", written.id);
         }
 
         log("replied", {
@@ -5162,6 +5186,86 @@ Deno.serve(async (req) => {
         continue;
       }
 
+      // ── "Read it to me" ───────────────────────────────────────────────────
+      //
+      // A written answer, then a request to hear it. That request has no question
+      // in it — it points at the last answer — so it used to fall through to the
+      // model, which has no speech tool and said it could not make audio. Here it
+      // is a feature: the earlier answer is found, spoken, and nothing else about
+      // the delivery changes (same voice, same cache, same synthesis path).
+      //
+      // Runs for the assistant's own floor too: somebody who asked it for a story
+      // is exactly who asks to hear it. Typed text and voice notes both reach
+      // here; a picture or a file does not.
+      if (!humanOwnsThis && (!incoming.media || spokenInput) && !incoming.selection) {
+        const readRequest = parseReadAloud(questionText);
+        const looksLikeText = !readRequest && textAfterPrompt(questionText) !== null;
+
+        // The message after «send me the text» is the text. One cheap read of the
+        // latest outbound row, and only when the message could be that text.
+        let awaitingText = false;
+        if (looksLikeText) {
+          const { data: lastOut } = await db
+            .from("whatsapp_messages")
+            .select("body, created_at")
+            .eq("conversation_id", conversationId)
+            .eq("direction", "outbound")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          awaitingText = isAwaitingTextToRead(lastOut, readAloudPrompts(), Date.now());
+        }
+
+        if (readRequest?.kind === "ask") {
+          await reply(say("readAloudAsk", answerLanguage), "reply");
+          await saveSession();
+          log("read_aloud", { outcome: "asked_for_text" });
+          continue;
+        }
+
+        if (readRequest || awaitingText) {
+          let text: string | null = null;
+          let source = "previous";
+          if (readRequest?.kind === "inline") {
+            text = readRequest.text;
+            source = "inline";
+          } else if (awaitingText) {
+            text = textAfterPrompt(questionText);
+            source = "sent";
+          } else {
+            const { data: recent } = await db
+              .from("whatsapp_messages")
+              .select("direction, kind, body")
+              .eq("conversation_id", conversationId)
+              .eq("direction", "outbound")
+              .eq("kind", "reply")
+              .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString())
+              .order("created_at", { ascending: false })
+              .limit(8);
+            text = pickAnswerToRead(recent ?? [], readAloudNotices());
+          }
+
+          if (!text) {
+            await reply(say("readAloudNothing", answerLanguage), "reply");
+            await saveSession();
+            log("read_aloud", { outcome: "nothing_to_read" });
+            continue;
+          }
+
+          // Spoken, in as many notes as a read-aloud may be, and a failure says so
+          // in a sentence rather than the generic one: the text is already above.
+          readAloud = true;
+          spokenParts = READ_ALOUD_PARTS;
+          failureNoticeText = say("readAloudFailed", answerLanguage);
+          const cut = exceedsReadAloud(text);
+          await reply(text, "reply");
+          if (cut) await reply(say("readAloudCut", answerLanguage), "reply");
+          await saveSession();
+          log("read_aloud", { outcome: "spoken", source, chars: text.length, cut });
+          continue;
+        }
+      }
+
       // ── Your account, and the orders on it ────────────────────────────
       //
       // The one feature here that has to know *who* is writing, and the only
@@ -7477,6 +7581,8 @@ Deno.serve(async (req) => {
             wantsDocument ? WORD_DOCUMENT_DIRECTIVE : null,
             // Pictures, recordings, videos and papers ARE sendable here; the model is told so.
             ASSET_CAPABILITY_DIRECTIVE,
+            // The same for speech: any answer can be read aloud on request.
+            READ_ALOUD_CAPABILITY_DIRECTIVE,
           ],
           summary,
           turns,

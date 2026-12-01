@@ -69,26 +69,37 @@ const TRANSLATE = [
 const PRODUCT = [
   /\b(product|barcode|bar code|ingredients|expiry|expiration|best before|nutrition|label)\b/i,
   /\b(what|which)\b.{0,20}\b(product|brand|item)\b/i,
-  /(منتج|المنتج|باركود|الباركود|المكونات|مكونات|الصلاحية|تاريخ الصلاحية|انتهاء|ماركة)/,
+  // Arabic has no word boundary (word boundaries only know Latin letters), and a bare match read «حتى نمنتجها» ("so we can
+  // make a montage of it") as «منتج» ("product") and asked for a barcode photo.
+  // The word has to start where an Arabic word starts, after at most the one-letter
+  // prefixes Arabic glues on (و ب ل ف ك) and the article, and end where it ends.
+  /(?<![ء-ي])[وبلفك]?(?:ال)?(?:منتج|باركود|مكونات|المكونات|صلاحية|تاريخ الصلاحية|انتهاء|ماركة)(?![ء-ي])/,
   /(?<![p{L}])(producto|código de barras|ingredientes|caducidad|produit|code-barres|ingrédients|péremption|produkt|strichcode|inhaltsstoffe|verfallsdatum|prodotto|codice a barre|ingredienti|scadenza|produto|código de barras|validade|ürün|barkod|içindekiler|son kullanma|продукт|штрихкод|состав|срок годности|उत्पाद|बारकोड|सामग्री|产品|条形码|成分|商品|バーコード|제품|바코드)(?![p{L}])/iu,
 ];
 
 const FIND_OBJECT = [
   /\b(find|locate|where'?s|where is|where are|look for|search for|spot)\b/i,
-  /(وين|فين|أين|جد|دور على|دوّر على|ابحث عن|لاقي|شوف وين)/,
+  // Whole words only: a bare «جد» matched «جديد», «جدول» and «جدا», and answered
+  // "what should I look for? send the photo" to «هل عندكم عرض جديد».
+  /(?<![ء-ي])(?:وين|فين|أين|جد|دور على|دوّر على|ابحث عن|لاقي|شوف وين)(?![ء-ي])/,
 ];
 
 const READ_TEXT = [
   /\b(read|reading|ocr)\b/i,
   /\b(what does (it|this) say|what'?s written|transcribe)\b/i,
-  /(اقرأ|اقرا|إقرأ|اقرألي|قراءة|شو مكتوب|شو المكتوب|ايش مكتوب|وش مكتوب|النص)/,
+  /(اقرأ|اقرا|إقرأ|اقرألي|قراءة|شو مكتوب|شو المكتوب|ايش مكتوب|وش مكتوب)/,
+  // «النص» on its own is a question about the text on a picture only when it is
+  // the whole message ("the text?"). Inside a sentence — «هل أرسل لك النص» ("shall
+  // I send you the text") — it is somebody offering text, not asking for a photo read.
+  /^\s*(?:(?:ما|شو|ايش|وش|هات|اعطني|أعطني)\s*(?:هو\s*)?)?النص\s*[؟?!.]*\s*$/,
   /(?<![p{L}])(lee|leer|lire|lesen|leggi|leggere|leia|ler|прочитай|прочти|читай|पढ़ो|पढ़|读|朗读|読んで|읽어|que dit|qu'est-ce qui est écrit|qué dice|was steht|cosa c'è scritto|o que diz|ne yazıyor|что написано)(?![p{L}])/iu,
 ];
 
 const DESCRIBE = [
   /\b(describe|description)\b/i,
   /\b(what('?s| is| are)?\s+(this|that|in (the|this) (photo|picture|image))|what do you see)\b/i,
-  /(وصف|صف لي|صفلي|وصفلي|شو هذا|شو هاد|ايش هذا|وش هذا|شو في الصورة|شو بالصورة|شو شايف)/,
+  // Whole words only: «وصفة» (a recipe) contains «وصف» and used to ask for a photo.
+  /(?<![ء-ي])(?:وصف(?:لي|ها|ه)?|صف لي|صفلي|شو هذا|شو هاد|ايش هذا|وش هذا|شو في الصورة|شو بالصورة|شو شايف)(?![ء-ي])/,
   /(?<![p{L}])(describe|descríbeme|descreva|décris|décrire|beschreibe|beschreiben|descrivi|descrivere|tarif et|açıkla|опиши|опишите|वर्णन|बताओ क्या है|描述|说明|説明して|설명해|qué es esto|qu'est-ce que c'est|was ist das|cos'è questo|o que é isto|bu ne|что это)(?![p{L}])/iu,
 ];
 

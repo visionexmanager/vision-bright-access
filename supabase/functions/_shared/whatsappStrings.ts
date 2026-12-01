@@ -1037,6 +1037,25 @@ const BASE_STRINGS = {
   },
   awaitDescribe: { ar: "أرسل الصورة وسأصفها لك.", en: "Send the photo and I'll describe it." },
 
+  // "Read it to me" (see whatsappReadAloud.ts). The trigger words named in the
+  // translations are the English ones, because the parser reads Arabic and English.
+  readAloudNothing: {
+    ar: "ليس عندي ما أقرأه لك بعد. اطلب مني شيئًا أولًا، أو اكتب «اقرأ:» ثم النص.",
+    en: "I have nothing to read to you yet. Ask me something first, or write “read aloud:” followed by the text.",
+  },
+  readAloudAsk: {
+    ar: "أرسل لي النص الذي تريد سماعه وسأقرأه لك بصوت. أو اكتب «اقرأها» لأقرأ آخر رد لي.",
+    en: "Send me the text you want to hear and I'll read it aloud. Or write “read it aloud” and I'll read my last answer.",
+  },
+  readAloudFailed: {
+    ar: "تعذّر تحويله إلى صوت الآن. النص مكتوب أعلاه، وجرّب مرة أخرى بعد قليل.",
+    en: "I couldn't turn it into audio just now. The text is written above; please try again in a moment.",
+  },
+  readAloudCut: {
+    ar: "النص طويل، فقرأت الجزء الأول فقط.",
+    en: "The text is long, so I read only the first part.",
+  },
+
   /** Carries `{values}`, the decoded payload, already quoted line by line. */
   qrContains: {
     ar: "الرمز المقروء في الصورة يحتوي على:\n{values}",
