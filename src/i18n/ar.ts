@@ -14144,6 +14144,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "الوصف صار تحت كل ملف.",
 
   "montage.errDescribe": "ما قدرت أوصف الملفات هلق. جرّب بعد شوي.",
+
+
+  "montage.errTrialUsed": "استعملت تجربتك المجانية من هالنوع. لتعمل مونتاجات تانية لازم تشترك.",
+
+
+  "montage.trialDone": "هيدي كانت تجربتك المجانية من هالنوع. لتعمل مونتاجات تانية اشترك.",
+
+
+  "montage.subscribe": "اشترك الآن",
   "montage.describing": "عم أوصف ملفاتك. ممكن ياخد دقيقة.",
   "montage.noDescription": "ما قدرت أوصفه",
   "montage.askKind": "شو بدك تعمل؟",

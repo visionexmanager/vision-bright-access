@@ -13780,6 +13780,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "اب ہر فائل کے نیچے بیان موجود ہے۔",
 
   "montage.errDescribe": "ابھی فائلیں بیان نہ ہو سکیں۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+
+
+  "montage.errTrialUsed": "آپ اس قسم کی مفت آزمائش استعمال کر چکے ہیں۔ مزید کے لیے سبسکرائب کریں۔",
+
+
+  "montage.trialDone": "یہ اس قسم کی آپ کی مفت آزمائش تھی۔ مزید کے لیے سبسکرائب کریں۔",
+
+
+  "montage.subscribe": "ابھی سبسکرائب کریں",
   "montage.describing": "آپ کی فائلیں بیان ہو رہی ہیں۔ ایک منٹ لگ سکتا ہے۔",
   "montage.noDescription": "بیان نہ ہو سکی",
   "montage.askKind": "آپ کیا بنا رہے ہیں؟",

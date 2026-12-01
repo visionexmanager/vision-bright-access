@@ -13780,6 +13780,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "Dưới mỗi tệp giờ đã có mô tả.",
 
   "montage.errDescribe": "Hiện chưa mô tả được tệp. Vui lòng thử lại sau ít phút.",
+
+
+  "montage.errTrialUsed": "Bạn đã dùng lượt thử miễn phí loại này. Muốn làm thêm, vui lòng đăng ký.",
+
+
+  "montage.trialDone": "Đó là lượt thử miễn phí loại này của bạn. Muốn làm thêm, hãy đăng ký.",
+
+
+  "montage.subscribe": "Đăng ký ngay",
   "montage.describing": "Đang mô tả tệp của bạn. Có thể mất một phút.",
   "montage.noDescription": "không mô tả được",
   "montage.askKind": "Bạn muốn làm gì?",

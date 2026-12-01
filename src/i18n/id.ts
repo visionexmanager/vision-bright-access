@@ -13780,6 +13780,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "Penjelasan sudah ada di bawah tiap berkas.",
 
   "montage.errDescribe": "Berkas belum bisa dijelaskan sekarang. Coba lagi sebentar lagi.",
+
+
+  "montage.errTrialUsed": "Percobaan gratis jenis ini sudah Anda pakai. Untuk membuat lagi, silakan berlangganan.",
+
+
+  "montage.trialDone": "Itu tadi percobaan gratis Anda untuk jenis ini. Untuk membuat lagi, berlanggananlah.",
+
+
+  "montage.subscribe": "Berlangganan sekarang",
   "montage.describing": "Sedang menjelaskan berkas Anda. Bisa sekitar satu menit.",
   "montage.noDescription": "tidak bisa dijelaskan",
   "montage.askKind": "Apa yang Anda buat?",

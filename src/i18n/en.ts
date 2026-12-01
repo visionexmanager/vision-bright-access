@@ -14172,6 +14172,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "A description is now under each file.",
 
   "montage.errDescribe": "I could not describe your files right now. Please try again a little later.",
+
+
+  "montage.errTrialUsed": "You have used your free try of this kind. To make more, please subscribe.",
+
+
+  "montage.trialDone": "That was your free try of this kind. To make more, subscribe.",
+
+
+  "montage.subscribe": "Subscribe now",
   "montage.describing": "Describing your files. This may take a minute.",
   "montage.noDescription": "could not be described",
   "montage.askKind": "What are you making?",

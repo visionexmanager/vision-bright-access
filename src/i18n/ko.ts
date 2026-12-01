@@ -13780,6 +13780,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "이제 각 파일 아래에 설명이 있습니다.",
 
   "montage.errDescribe": "지금은 파일을 설명하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+
+
+  "montage.errTrialUsed": "이 종류의 무료 체험을 이미 사용했습니다. 더 만들려면 구독해 주세요.",
+
+
+  "montage.trialDone": "방금이 이 종류의 무료 체험이었습니다. 더 만들려면 구독해 주세요.",
+
+
+  "montage.subscribe": "지금 구독",
   "montage.describing": "파일을 설명하는 중입니다. 1분쯤 걸릴 수 있습니다.",
   "montage.noDescription": "설명하지 못했습니다",
   "montage.askKind": "무엇을 만드시나요?",

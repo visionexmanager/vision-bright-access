@@ -13780,6 +13780,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "اکنون زیر هر فایل توضیحی هست.",
 
   "montage.errDescribe": "اکنون توصیف فایل‌ها ممکن نشد. کمی بعد دوباره امتحان کنید.",
+
+
+  "montage.errTrialUsed": "امتحان رایگان این نوع را استفاده کرده‌اید. برای ساخت بیشتر مشترک شوید.",
+
+
+  "montage.trialDone": "این امتحان رایگان شما از این نوع بود. برای ساخت بیشتر مشترک شوید.",
+
+
+  "montage.subscribe": "اکنون مشترک شوید",
   "montage.describing": "در حال توصیف فایل‌هایتان. شاید یک دقیقه طول بکشد.",
   "montage.noDescription": "توصیف نشد",
   "montage.askKind": "چه چیزی می‌سازید؟",

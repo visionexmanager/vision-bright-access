@@ -7485,6 +7485,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "अब हर फ़ाइल के नीचे विवरण है।",
 
   "montage.errDescribe": "अभी फ़ाइलों का विवरण नहीं बन सका। थोड़ी देर बाद फिर कोशिश करें।",
+
+
+  "montage.errTrialUsed": "आप इस प्रकार का मुफ़्त ट्रायल इस्तेमाल कर चुके हैं। और बनाने के लिए सदस्यता लें।",
+
+
+  "montage.trialDone": "यह इस प्रकार का आपका मुफ़्त ट्रायल था। और बनाने के लिए सदस्यता लें।",
+
+
+  "montage.subscribe": "अभी सदस्यता लें",
   "montage.describing": "आपकी फ़ाइलों का विवरण बन रहा है। एक मिनट लग सकता है।",
   "montage.noDescription": "विवरण नहीं बन सका",
   "montage.askKind": "आप क्या बना रहे हैं?",

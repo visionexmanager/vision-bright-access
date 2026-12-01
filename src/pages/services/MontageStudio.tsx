@@ -42,6 +42,8 @@ interface Result {
   output: "mp3" | "mp4";
   moments: Array<MontageMoment & { name: string }>;
   repeated: boolean;
+  /** This was the free week's one try of its kind. */
+  trial?: boolean;
 }
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -61,6 +63,8 @@ export default function MontageStudio() {
   const [credit, setCredit] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  // Said beside the way to subscribe, whenever the free try is used up.
+  const [trialUsed, setTrialUsed] = useState(false);
   // By the file's own id, so that a description moves with its file.
   const [described, setDescribed] = useState<Record<number, string>>({});
   const [describing, setDescribing] = useState(false);
@@ -180,8 +184,10 @@ export default function MontageStudio() {
       ...settings, ...effects, output, length: asksLength ? settings.length : "0",
     });
     setWorking(false);
+    setTrialUsed(outcome.ok !== true && outcome.error === "errTrialUsed");
     if (outcome.ok !== true) return setError(m(outcome.error));
     setResult({
+      trial: outcome.trial,
       url: URL.createObjectURL(outcome.blob),
       output,
       repeated: outcome.repeated,
@@ -426,6 +432,9 @@ export default function MontageStudio() {
           </Button>
           <p role="status" className="text-center">{working ? m("working") : result ? m("ready") : ""}</p>
           {error && <p role="alert" className="font-medium text-destructive">{error}</p>}
+          {error && trialUsed && (
+            <p><Link to="/pricing" className="underline">{m("subscribe")}</Link></p>
+          )}
         </form>
 
         {result && (
@@ -436,6 +445,11 @@ export default function MontageStudio() {
             {result.output === "mp3"
               ? <audio controls src={result.url} className="w-full" aria-label={m("ready")} />
               : <video controls src={result.url} className="max-h-[70vh] w-full" aria-label={m("ready")} />}
+            {result.trial && (
+              <p role="status">
+                {m("trialDone")} <Link to="/pricing" className="underline">{m("subscribe")}</Link>
+              </p>
+            )}
             <Button asChild>
               <a href={result.url} download={`visionex-montage.${result.output}`}>{m("download")}</a>
             </Button>

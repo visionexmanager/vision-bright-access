@@ -40,6 +40,7 @@ import { getCorsHeaders } from "../_shared/cors.ts";
 
 import { maySeeSection, sectionRefusal } from "../_shared/entitlements.ts";
 import { subscriptionGate } from "../_shared/subscriptionGate.ts";
+import { trialMontage } from "../_shared/montageTrialWeb.ts";
 import {
   convertMediaLocally,
   fetchDocJob,
@@ -99,6 +100,37 @@ function buildDocumentQuery(body: Record<string, unknown>): string | null {
   return new URLSearchParams({ from, to: target }).toString();
 }
 
+/** The upload read and rendered. The caller has already been let in. */
+async function renderMontageUpload(req: Request, url: URL, cors: Record<string, string>): Promise<Response> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > MONTAGE_BODY_LIMIT) return json({ error: "conversion_failed", code: "too_large" }, 413, cors);
+  const upload = readMontageUpload(url.searchParams, new Uint8Array(await req.arrayBuffer()));
+  if (!upload) return json({ error: "conversion_failed", code: "bad_request" }, 400, cors);
+
+  const made = await montageLocally(upload);
+  if (!made.ok || !made.bytes || !made.mime) {
+    const code = made.code ?? "render_failed";
+    const status = code === "busy" ? 503 : code === "timeout" ? 504 : code === "too_large" ? 413 : 422;
+    // A label only. Never a file, a line of the poem or the user.
+    console.error(`[file-convert] montage refused: ${code}`);
+    return json({ error: "conversion_failed", code }, status, cors);
+  }
+  return new Response(made.bytes as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      ...cors,
+      "Content-Type": made.mime,
+      "Content-Length": String(made.bytes.byteLength),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      // What is on screen when, for a page that has to say it in words.
+      ...(made.timeline ? { "X-Montage-Timeline": made.timeline } : {}),
+      ...(made.repeated ? { "X-Montage-Repeated": "1" } : {}),
+      "Access-Control-Expose-Headers": "X-Montage-Timeline, X-Montage-Repeated",
+    },
+  });
+}
+
 Deno.serve(async (req: Request) => {
   const cors = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -131,6 +163,24 @@ Deno.serve(async (req: Request) => {
 
   // Subscription gate: no AI work, limit, VX charge or provider call without an active paid plan.
   const refused = await subscriptionGate(serviceClient, req, user.id, cors);
+  // The one thing the free week may do here: its single montage of each kind
+  // (the owner's decision, 20261202000000). No model and no paid provider: it is
+  // ffmpeg on our own server. Only a real refusal, never a gate that could not
+  // be asked, and nothing else in this function is reached.
+  const asked = new URL(req.url);
+  if (refused?.status === 403 && asked.searchParams.get("kind") === "montage" && processorConfig()) {
+    const trial = await trialMontage(
+      {
+        rpc: (fn, args) => serviceClient.rpc(fn, args),
+        withinDailyLimit: async () =>
+          (await serviceClient.rpc("check_ai_rate_limit", { _user_id: user.id, _function_name: "file-convert" }))
+            .data !== false,
+        render: () => renderMontageUpload(req, asked, cors),
+      },
+      { userId: user.id, output: asked.searchParams.get("output"), headers: cors },
+    );
+    if (trial) return trial;
+  }
   if (refused) return refused;
 
   // The File Studio is a `professional` section, which only Business opens.
@@ -213,35 +263,7 @@ Deno.serve(async (req: Request) => {
 
   // ── A montage ─────────────────────────────────────────────────────────────
 
-  if (isMontage) {
-    const declared = Number(req.headers.get("content-length") ?? "0");
-    if (declared > MONTAGE_BODY_LIMIT) return json({ error: "conversion_failed", code: "too_large" }, 413, cors);
-    const upload = readMontageUpload(url.searchParams, new Uint8Array(await req.arrayBuffer()));
-    if (!upload) return json({ error: "conversion_failed", code: "bad_request" }, 400, cors);
-
-    const made = await montageLocally(upload);
-    if (!made.ok || !made.bytes || !made.mime) {
-      const code = made.code ?? "render_failed";
-      const status = code === "busy" ? 503 : code === "timeout" ? 504 : code === "too_large" ? 413 : 422;
-      // A label only. Never a file, a line of the poem or the user.
-      console.error(`[file-convert] montage refused: ${code}`);
-      return json({ error: "conversion_failed", code }, status, cors);
-    }
-    return new Response(made.bytes as unknown as BodyInit, {
-      status: 200,
-      headers: {
-        ...cors,
-        "Content-Type": made.mime,
-        "Content-Length": String(made.bytes.byteLength),
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-        // What is on screen when, for a page that has to say it in words.
-        ...(made.timeline ? { "X-Montage-Timeline": made.timeline } : {}),
-        ...(made.repeated ? { "X-Montage-Repeated": "1" } : {}),
-        "Access-Control-Expose-Headers": "X-Montage-Timeline, X-Montage-Repeated",
-      },
-    });
-  }
+  if (isMontage) return await renderMontageUpload(req, url, cors);
 
   // ── The request ───────────────────────────────────────────────────────────
 

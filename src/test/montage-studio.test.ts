@@ -447,7 +447,9 @@ describe("an album and the burst limit", () => {
   it("keeps each file as a row, without writing the conversation", () => {
     const source = readFileSync("supabase/functions/whatsapp-webhook/index.ts", "utf8");
     const from = source.indexOf("const keepMontageFile");
-    const body = source.slice(from, source.indexOf("const playMontageStep", from));
+    const body = source.slice(from, source.indexOf('stage = "subscription_gate";', from));
+    expect(from).toBeGreaterThan(-1);
+    expect(body.length).toBeGreaterThan(200);
     expect(body).toContain('from("whatsapp_montage_items").insert(');
     expect(body).not.toContain("saveSession");
   });
@@ -1071,12 +1073,17 @@ describe("the website's upload", () => {
 
   it("puts the montage behind the same gate and daily allowance as a conversion", () => {
     const source = readFileSync("supabase/functions/file-convert/index.ts", "utf8");
-    const render = source.indexOf("montageLocally(upload)");
+    const handler = source.slice(source.indexOf("Deno.serve("));
+    const render = handler.indexOf("return await renderMontageUpload(");
     expect(render).toBeGreaterThan(-1);
     for (const gate of ["auth.getUser()", "subscriptionGate(serviceClient", "maySeeSection(serviceClient", "check_ai_rate_limit"]) {
-      expect(source.indexOf(gate), gate).toBeGreaterThan(-1);
-      expect(source.indexOf(gate), gate).toBeLessThan(render);
+      expect(handler.indexOf(gate), gate).toBeGreaterThan(-1);
+      expect(handler.indexOf(gate), gate).toBeLessThan(render);
     }
+    // One render behind all of those, and one behind the free week's counted try.
+    expect(handler.match(/renderMontageUpload\(/g)).toHaveLength(2);
+    expect(handler).toContain("render: () => renderMontageUpload(");
+    expect(source.match(/montageLocally\(upload\)/g)).toHaveLength(1);
   });
 
   it("names every error it can show in the dictionaries", async () => {
