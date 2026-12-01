@@ -13782,6 +13782,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "Onder elk bestand staat nu een beschrijving.",
 
   "montage.errDescribe": "De bestanden konden nu niet worden beschreven. Probeer het zo opnieuw.",
+
+
+  "montage.errTrialUsed": "Je gratis proef van dit soort is al gebruikt. Wil je er meer maken, neem dan een abonnement.",
+
+
+  "montage.trialDone": "Dat was je gratis proef van dit soort. Voor meer kun je je abonneren.",
+
+
+  "montage.subscribe": "Nu abonneren",
   "montage.describing": "Ik beschrijf je bestanden. Dat kan een minuut duren.",
   "montage.noDescription": "kon niet worden beschreven",
   "montage.askKind": "Wat ga je maken?",

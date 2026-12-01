@@ -13782,6 +13782,15 @@ export const translations: Record<string, string> = {
   "montage.describedDone": "Artık her dosyanın altında bir anlatım var.",
 
   "montage.errDescribe": "Dosyalar şu anda anlatılamadı. Biraz sonra yeniden deneyin.",
+
+
+  "montage.errTrialUsed": "Bu türdeki ücretsiz denemenizi kullandınız. Daha fazlası için lütfen abone olun.",
+
+
+  "montage.trialDone": "Bu, o türdeki ücretsiz denemenizdi. Daha fazlası için abone olun.",
+
+
+  "montage.subscribe": "Şimdi abone ol",
   "montage.describing": "Dosyalarınız anlatılıyor. Bir dakika sürebilir.",
   "montage.noDescription": "anlatılamadı",
   "montage.askKind": "Ne hazırlıyorsunuz?",

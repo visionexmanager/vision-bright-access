@@ -72,6 +72,8 @@ export interface MontageDraft {
   length?: "0" | "15" | "30" | "60";
   /** The pictures and videos to use, by their numbers as sent. Unset means all, as sent. */
   order?: number[] | null;
+  /** Opened on the free week: one render, and nothing that reaches a model. */
+  trial?: boolean;
   /** The language the studio was opened in. A poem or a title typed in another one does not change it. */
   language?: Language;
   /** What the files' rows are filed under. */
@@ -269,7 +271,8 @@ function applies(choice: string, draft: MontageDraft): boolean {
   if (choice === "adj:intro") return has.music && has.voice && longerIntroThan(draft) !== undefined;
   if (choice === "adj:denoise") return has.voice && !draft.denoise;
   if (choice === "adj:sound") return has.video;
-  if (choice === "describe") return has.clips > 0;
+  // The free week has no AI, and describing a picture is.
+  if (choice === "describe") return has.clips > 0 && !draft.trial;
   // With no music there is no mood, and with no pictures nothing about a video.
   if (choice === "change") return has.music || has.clips > 0 || asksLength(draft);
 
@@ -554,7 +557,7 @@ function choose(draft: MontageDraft, choice: string, language: Language): Montag
     const fresh: MontageDraft = {
       stage: "voice", draftId: draft.draftId, language: draft.language, kind: draft.kind,
     };
-    return to(fresh, "voice", language, "needSomething");
+    return to(draft.trial ? { ...fresh, trial: true } : fresh, "voice", language, "needSomething");
   }
   next.stage = "done";
   return { draft: next, render: next };

@@ -69,7 +69,7 @@ export interface MontageFiles {
 /** A key under `montage.` in the dictionaries, naming what the person can do. */
 export type MontageErrorKey =
   | "errSignIn" | "errNotAllowed" | "errLimit" | "errBusy" | "errTooBig" | "errTooMany"
-  | "errMissing" | "errNothing" | "errFile" | "errDescribe" | "tooLong" | "failed";
+  | "errMissing" | "errNothing" | "errFile" | "errDescribe" | "errTrialUsed" | "tooLong" | "failed";
 
 /** Which file is on screen, from which second, for how long. `index` counts from 1. */
 export interface MontageMoment {
@@ -80,10 +80,12 @@ export interface MontageMoment {
 }
 
 export type MontageOutcome =
-  | { ok: true; blob: Blob; timeline: MontageMoment[]; repeated: boolean; sent: Blob[] }
+  | { ok: true; blob: Blob; timeline: MontageMoment[]; repeated: boolean; sent: Blob[]; trial?: boolean }
   | { ok: false; error: MontageErrorKey };
 
 export function montageErrorKey(status: number, code?: string): MontageErrorKey {
+  // The free week's one try of this kind is used: the way on is a subscription.
+  if (code === "trial_used") return "errTrialUsed";
   if (status === 401) return "errSignIn";
   if (status === 402 || status === 403) return "errNotAllowed";
   if (status === 429) return "errLimit";
@@ -182,6 +184,7 @@ export async function renderMontage(files: MontageFiles, settings: MontageSettin
       timeline: readTimeline(response.headers.get("x-montage-timeline")),
       repeated: response.headers.get("x-montage-repeated") === "1",
       sent: clipsFor(files, settings.output),
+      ...(response.headers.get("x-montage-trial") ? { trial: true } : {}),
     };
   } catch {
     // Never the exception: it quotes a URL that was sent with a token.

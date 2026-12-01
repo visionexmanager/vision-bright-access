@@ -172,7 +172,7 @@ import {
   gateAllowsAccountTurn,
   subscriptionRequiredNotice,
 } from "../_shared/whatsappEntitlements.ts";
-import { isAuthorized, requireActiveSubscription } from "../_shared/subscriptionGate.ts";
+import { isAuthorized, PRICING_URL, requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 import { runChatSignupTurn, signupOfferText } from "../_shared/chatSignup.ts";
 import { smartFreeReply } from "../_shared/chatFreeMemory.ts";
 import { isFieldValue, languageFor, signupLanguage } from "../_shared/chatLanguage.ts";
@@ -530,6 +530,7 @@ import {
   convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable, videoSheetLocally,
 } from "../_shared/whatsappProcessor.ts";
 import { describeClips, picturePorts } from "../_shared/whatsappMontageDescribe.ts";
+import { runMontageTrialTurn } from "../_shared/whatsappMontageTrial.ts";
 import { installChatAttemptRecording } from "../_shared/chatRecorder.ts";
 
 // Record each chat/vision provider attempt in the registry (Phase 2K-4). Recording only.
@@ -2176,6 +2177,9 @@ Deno.serve(async (req) => {
                 },
                 finish: async (status, errorCode) => {
                   await db.rpc("whatsapp_finish_media_job", { _id: job.id, _status: status, _error_code: errorCode });
+                  if (status === "failed" && typeof job.options?.trial === "string") {
+                    await db.rpc("trial_local_release", { _wa_phone: jobTo, _feature: job.options.trial });
+                  }
                 },
                 notify: async (kind) => {
                   if (!token || !phoneNumberId) return;
@@ -2200,6 +2204,13 @@ Deno.serve(async (req) => {
                 // is not handed buttons for a flow they left.
                 offerAdjustments: async () => {
                   if (!token || !phoneNumberId) return;
+                  if (typeof job.options?.trial === "string") {
+                    await sendWhatsAppText({
+                      phoneNumberId, token, to: jobTo,
+                      body: montageSay("trialDone", jobLanguage).replace("{url}", PRICING_URL),
+                    });
+                    return;
+                  }
                   const { data: held } = await db
                     .from("whatsapp_conversations")
                     .select("pending_operation")
@@ -2747,6 +2758,85 @@ Deno.serve(async (req) => {
         await reply(formatLinkOnly({ song, language: answerLanguage }), "reply");
       };
 
+      // ── The montage's files ────────────────────────────────────────────
+      // Declared above the gate: the free week's studio keeps files too.
+      const montageItems = async (draftId: string): Promise<MontageItem[]> => {
+        const { data, error } = await db
+          .from("whatsapp_montage_items")
+          .select("role, media_id, media_kind")
+          .eq("conversation_id", conversationId)
+          .eq("draft_id", draftId)
+          .order("sent_at")
+          .order("created_at")
+          .limit(MONTAGE_MAX_ITEMS + 3);
+        if (error) throw error;
+        return (data ?? []).map((row) => ({
+          role: row.role as MontageItem["role"],
+          id: row.media_id as string,
+          kind: row.media_kind as MontageItem["kind"],
+        }));
+      };
+
+      /**
+       * One answer for a batch of files. Every delivery waits a moment, and only
+       * the one that kept the newest file speaks, so an album of ten pictures is
+       * one message for a screen reader rather than ten.
+       */
+      const announceMontageFiles = async (draftId: string): Promise<void> => {
+        await new Promise((resolve) => setTimeout(resolve, MONTAGE_SETTLE_MS));
+        const { data: newest } = await db
+          .from("whatsapp_montage_items")
+          .select("wa_message_id")
+          .eq("conversation_id", conversationId)
+          .eq("draft_id", draftId)
+          .order("created_at", { ascending: false })
+          .order("wa_message_id", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (newest?.wa_message_id !== incoming.messageId) return;
+        // Not after the sender has moved on: read again, not from this delivery.
+        const { data: held } = await db
+          .from("whatsapp_conversations")
+          .select("pending_operation")
+          .eq("id", conversationId)
+          .maybeSingle();
+        const now = readMontageDraft(
+          held?.pending_operation as Parameters<typeof readMontageDraft>[0],
+          Date.now(),
+        );
+        if (now?.draftId !== draftId || !isCollecting(now.stage)) return;
+        await sendTappable(
+          delivery,
+          montageReceived(await montageItems(draftId), answerLanguage, now.trial ? undefined : now.stage),
+        );
+      };
+
+      /** One row per file. The conversation is deliberately not written here. */
+      const keepMontageFile = async (draft: MontageDraft, item: MontageItem): Promise<void> => {
+        // A few past the most that can be used, so that the extra is mentioned.
+        if ((draft.items?.length ?? 0) < MONTAGE_MAX_ITEMS + 3) {
+          const { error } = await db.from("whatsapp_montage_items").insert({
+            wa_message_id: incoming.messageId,
+            conversation_id: conversationId,
+            draft_id: draft.draftId,
+            role: item.role,
+            media_id: item.id,
+            media_kind: item.kind,
+            sent_at: new Date(incoming.sentAt ? incoming.sentAt * 1000 : Date.now()).toISOString(),
+          });
+          if (error && error.code !== "23505") {
+            console.error("[whatsapp] could not keep a montage file:", describeError(error));
+            await reply(featureErrorNotice(answerLanguage), "unsupported");
+            return;
+          }
+        }
+        EdgeRuntime.waitUntil(
+          announceMontageFiles(draft.draftId).catch((error) =>
+            console.error("[whatsapp] could not announce montage files:", describeError(error))
+          ),
+        );
+      };
+
       // ── Subscription gate ─────────────────────────────────────────────
       //
       // Before the rate limiter, the allowance, onboarding, transcription and
@@ -2807,6 +2897,102 @@ Deno.serve(async (req) => {
             });
             if (token && phoneNumberId) {
               await sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body: notice });
+            }
+          }
+          // The free week's one montage of each kind. Only a real refusal, never
+          // a silenced or human-owned number; it takes the studio's messages and
+          // nothing else, and reaches no model (see whatsappMontageTrial.ts).
+          if (
+            token && phoneNumberId &&
+            (verdict === "blocked_first_notice" || verdict === "blocked_silent") &&
+            !assistantIsSilenced(existing as Record<string, unknown> | null, Date.now())
+          ) {
+            try {
+              const input: MontageInput | null = incoming.media
+                ? { kind: "media", media: incoming.media }
+                : isMontageTap(incoming.selection)
+                ? { kind: "tap", id: incoming.selection as string }
+                : incoming.selection || incoming.location
+                ? null
+                : { kind: "text", text: incoming.text ?? "" };
+              const say = async (body: string) => {
+                await db.from("whatsapp_messages").insert({
+                  conversation_id: conversationId,
+                  direction: "outbound",
+                  body,
+                  kind: "reply",
+                  medium: replyMedium({ spokenInput: false, body }),
+                });
+                await sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body });
+              };
+              const trialRpc = async (fn: string, args: Record<string, unknown>) => {
+                const { data, error } = await db.rpc(fn, args);
+                if (error) throw error;
+                return (data ?? {}) as { status?: string; audio?: number; video?: number };
+              };
+              const taken = await runMontageTrialTurn(
+                {
+                  left: async () => {
+                    const state = await trialRpc("montage_trial_state", { _wa_phone: incoming.from });
+                    return state.status === "ok" ? { audio: state.audio ?? 0, video: state.video ?? 0 } : null;
+                  },
+                  take: async (feature) =>
+                    (await trialRpc("trial_local_take", { _wa_phone: incoming.from, _feature: feature })).status === "ok",
+                  release: async (feature) => {
+                    await trialRpc("trial_local_release", { _wa_phone: incoming.from, _feature: feature });
+                  },
+                  items: montageItems,
+                  keep: keepMontageFile,
+                  save: async (draft) => {
+                    session = draft
+                      ? withPending(releaseFloor(session), {
+                        operation: MONTAGE_OPERATION,
+                        startedAt: new Date().toISOString(),
+                        context: storedDraft(draft) as unknown as Json,
+                      })
+                      : releaseFloor(session);
+                    await saveSession();
+                  },
+                  send: async (message) => {
+                    await sendTappable(delivery, message);
+                  },
+                  say,
+                  dailyLimit: MONTAGE_DAILY_LIMIT,
+                  queue: async (draft, feature) => {
+                    const { count, error: countError } = await db
+                      .from("whatsapp_media_jobs")
+                      .select("id", { count: "exact", head: true })
+                      .eq("conversation_id", conversationId)
+                      .eq("operation", "montage")
+                      .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString());
+                    // A count that could not be read renders nothing.
+                    if (countError) return "failed";
+                    if ((count ?? 0) >= MONTAGE_DAILY_LIMIT) return "limit";
+                    const { error } = await db.from("whatsapp_media_jobs").insert({
+                      conversation_id: conversationId,
+                      wa_message_id: incoming.messageId,
+                      operation: "montage",
+                      target: draft.output ?? "mp3",
+                      options: { ...montageJobOptions(draft), trial: feature },
+                      source_media_id: draft.items![0].id,
+                      language: draft.language ?? answerLanguage,
+                      spoken_input: false,
+                    });
+                    if (error && error.code !== "23505") return "failed";
+                    EdgeRuntime.waitUntil(drainOneMediaJob());
+                    return "queued";
+                  },
+                  newDraftId: () => crypto.randomUUID(),
+                },
+                { draft: readMontageDraft(session.pending, Date.now()), input, language: answerLanguage },
+              );
+              if (taken) {
+                log("trial_lane", { outcome: "montage" });
+                continue;
+              }
+            } catch (e) {
+              console.error("[whatsapp] montage trial failed:", describeError(e));
+              log("feature_error", { node: "trial_lane" });
             }
           }
           // The free week's local lane: a photo's text, a QR or barcode, or an
@@ -3801,80 +3987,6 @@ Deno.serve(async (req) => {
       // conversion it sits above `maySpend()`: the render is ffmpeg on our own
       // server, limited by a daily count instead.
       /** The files of one montage, in the order they were sent. */
-      const montageItems = async (draftId: string): Promise<MontageItem[]> => {
-        const { data, error } = await db
-          .from("whatsapp_montage_items")
-          .select("role, media_id, media_kind")
-          .eq("conversation_id", conversationId)
-          .eq("draft_id", draftId)
-          .order("sent_at")
-          .order("created_at")
-          .limit(MONTAGE_MAX_ITEMS + 3);
-        if (error) throw error;
-        return (data ?? []).map((row) => ({
-          role: row.role as MontageItem["role"],
-          id: row.media_id as string,
-          kind: row.media_kind as MontageItem["kind"],
-        }));
-      };
-
-      /**
-       * One answer for a batch of files. Every delivery waits a moment, and only
-       * the one that kept the newest file speaks, so an album of ten pictures is
-       * one message for a screen reader rather than ten.
-       */
-      const announceMontageFiles = async (draftId: string): Promise<void> => {
-        await new Promise((resolve) => setTimeout(resolve, MONTAGE_SETTLE_MS));
-        const { data: newest } = await db
-          .from("whatsapp_montage_items")
-          .select("wa_message_id")
-          .eq("conversation_id", conversationId)
-          .eq("draft_id", draftId)
-          .order("created_at", { ascending: false })
-          .order("wa_message_id", { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (newest?.wa_message_id !== incoming.messageId) return;
-        // Not after the sender has moved on: read again, not from this delivery.
-        const { data: held } = await db
-          .from("whatsapp_conversations")
-          .select("pending_operation")
-          .eq("id", conversationId)
-          .maybeSingle();
-        const now = readMontageDraft(
-          held?.pending_operation as Parameters<typeof readMontageDraft>[0],
-          Date.now(),
-        );
-        if (now?.draftId !== draftId || !isCollecting(now.stage)) return;
-        await sendTappable(delivery, montageReceived(await montageItems(draftId), answerLanguage, now.stage));
-      };
-
-      /** One row per file. The conversation is deliberately not written here. */
-      const keepMontageFile = async (draft: MontageDraft, item: MontageItem): Promise<void> => {
-        // A few past the most that can be used, so that the extra is mentioned.
-        if ((draft.items?.length ?? 0) < MONTAGE_MAX_ITEMS + 3) {
-          const { error } = await db.from("whatsapp_montage_items").insert({
-            wa_message_id: incoming.messageId,
-            conversation_id: conversationId,
-            draft_id: draft.draftId,
-            role: item.role,
-            media_id: item.id,
-            media_kind: item.kind,
-            sent_at: new Date(incoming.sentAt ? incoming.sentAt * 1000 : Date.now()).toISOString(),
-          });
-          if (error && error.code !== "23505") {
-            console.error("[whatsapp] could not keep a montage file:", describeError(error));
-            await reply(featureErrorNotice(answerLanguage), "unsupported");
-            return;
-          }
-        }
-        EdgeRuntime.waitUntil(
-          announceMontageFiles(draft.draftId).catch((error) =>
-            console.error("[whatsapp] could not announce montage files:", describeError(error))
-          ),
-        );
-      };
-
       /**
        * Describe the pictures and videos, one at a time to the model, and charge
        * one operation for each description obtained. Each picture is checked and
