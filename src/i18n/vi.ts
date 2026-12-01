@@ -13775,6 +13775,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "Trộn giọng nói với nhạc tự nhỏ lại khi bạn nói",
   "montage.cardOutcomeText": "Hiện những dòng chữ của bạn trên video",
   "montage.cardSkill": "Sản xuất âm thanh",
+  "montage.describeAll": "Mô tả ảnh và video",
+  "montage.describeHint": "Mỗi ảnh hoặc video tính là một lần dùng giới hạn AI hằng ngày.",
+  "montage.describedDone": "Dưới mỗi tệp giờ đã có mô tả.",
+
+  "montage.errDescribe": "Hiện chưa mô tả được tệp. Vui lòng thử lại sau ít phút.",
+  "montage.describing": "Đang mô tả tệp của bạn. Có thể mất một phút.",
+  "montage.noDescription": "không mô tả được",
   "montage.askKind": "Bạn muốn làm gì?",
   "montage.kindAd": "Quảng cáo",
   "montage.kindExplainer": "Video giải thích",

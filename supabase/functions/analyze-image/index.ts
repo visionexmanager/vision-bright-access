@@ -4,6 +4,8 @@ import { subscriptionGate } from "../_shared/subscriptionGate.ts";
 import { getCorsHeaders } from "../_shared/cors.ts";
 import { getVisionAnalyst, VISION_SCHEMA } from "../_shared/visionAnalysts.ts";
 import { structuredCompletionWithFallback, ProviderError } from "../_shared/aiProvider.ts";
+import { describeForMontage, MONTAGE_DESCRIBE_ID } from "../_shared/montageDescribeWeb.ts";
+import { understandImage } from "../_shared/whatsappUnderstand.ts";
 import { installChatAttemptRecording } from "../_shared/chatRecorder.ts";
 import { installUsageMetering } from "../_shared/usageMeter.ts";
 
@@ -49,7 +51,16 @@ Deno.serve(async (req) => {
     );
     if (limited) return limited;
 
-    const { analystId, image, lang = "en" } = await req.json();
+    const { analystId, image, lang = "en", video = false } = await req.json();
+
+    // A montage's pictures, one sentence each. Behind the same subscription gate
+    // and daily limit as every analysis: nothing here is cheaper to reach.
+    if (analystId === MONTAGE_DESCRIBE_ID) {
+      const { status, body } = await describeForMontage({ image, lang, video: video === true }, understandImage);
+      return new Response(JSON.stringify(body), {
+        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const analyst = getVisionAnalyst(analystId);
     if (!analyst) {

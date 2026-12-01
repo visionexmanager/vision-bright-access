@@ -1,0 +1,80 @@
+name: Montage description probe
+
+# How well the live vision models describe a montage's pictures in Arabic, one
+# call each and as one numbered sheet. See
+# scripts/ai-eval/montage-describe-probe.ts.
+#
+# It spends real money on OpenAI (14 small image calls at most), so it never runs
+# on a push: a pull request runs it once, deliberately, when it carries the label
+# below, and only from a branch of this repository. The repository is public: the
+# photographs are public test images, and what is printed is the models'
+# description of them. No key and nothing from a Visionex user is printed.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [labeled]
+
+concurrency:
+  group: montage-describe-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  describe:
+    name: Describe the test pictures
+    if: github.event_name == 'workflow_dispatch' || (github.event.label.name == 'montage-describe-probe' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      # Photographs from the COCO validation set, which is published for testing
+      # vision models. Then the same six on one sheet, numbered in order.
+      - name: Fetch the test pictures
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pictures
+          n=0
+          for id in 000000039769 000000000139 000000000785 000000000872 000000000632 000000001268; do
+            n=$((n + 1))
+            curl -fsS --max-time 60 -o "/tmp/pictures/$n.jpg" "http://images.cocodataset.org/val2017/$id.jpg"
+          done
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq >/dev/null
+            sudo apt-get install -y -qq ffmpeg fonts-dejavu-core >/dev/null
+          fi
+          FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          INPUTS=()
+          GRAPH=""
+          for i in 1 2 3 4 5 6; do
+            INPUTS+=(-i "/tmp/pictures/$i.jpg")
+            GRAPH+="[$((i - 1)):v]scale=448:448:force_original_aspect_ratio=decrease,pad=448:448:(ow-iw)/2:(oh-ih)/2:black,"
+            GRAPH+="drawtext=fontfile=$FONT:text=$i:x=12:y=10:fontsize=56:fontcolor=white:box=1:boxcolor=black@0.8:boxborderw=10[c$i];"
+          done
+          GRAPH+="[c1][c2][c3][c4][c5][c6]xstack=inputs=6:layout=0_0|448_0|896_0|0_448|448_448|896_448[out]"
+          ffmpeg -nostdin -hide_banner -loglevel error -y "${INPUTS[@]}" \
+            -filter_complex "$GRAPH" -map '[out]' -frames:v 1 -q:v 3 /tmp/pictures/sheet.jpg
+          ls -l /tmp/pictures
+
+      - name: Describe them
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          deno run --no-lock --node-modules-dir=none --allow-env --allow-net --allow-read --allow-sys \
+            --allow-write="$GITHUB_STEP_SUMMARY" scripts/ai-eval/montage-describe-probe.ts /tmp/pictures
+
+      # So that what the models said can be checked against what they were shown.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: montage-describe-pictures
+          path: /tmp/pictures
+          retention-days: 3

@@ -13775,6 +13775,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "اپنی آواز کو ایسی موسیقی کے ساتھ ملائیں جو آپ کے بولتے وقت دھیمی ہو جائے",
   "montage.cardOutcomeText": "ویڈیو پر اپنی لکھی ہوئی سطریں دکھائیں",
   "montage.cardSkill": "آڈیو پروڈکشن",
+  "montage.describeAll": "تصاویر اور ویڈیوز بیان کریں",
+  "montage.describeHint": "ہر تصویر یا ویڈیو آپ کی روزانہ AI حد کا ایک استعمال شمار ہوگی۔",
+  "montage.describedDone": "اب ہر فائل کے نیچے بیان موجود ہے۔",
+
+  "montage.errDescribe": "ابھی فائلیں بیان نہ ہو سکیں۔ تھوڑی دیر بعد دوبارہ کوشش کریں۔",
+  "montage.describing": "آپ کی فائلیں بیان ہو رہی ہیں۔ ایک منٹ لگ سکتا ہے۔",
+  "montage.noDescription": "بیان نہ ہو سکی",
   "montage.askKind": "آپ کیا بنا رہے ہیں؟",
   "montage.kindAd": "اشتہار",
   "montage.kindExplainer": "وضاحتی ویڈیو",

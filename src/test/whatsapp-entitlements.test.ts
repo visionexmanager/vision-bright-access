@@ -172,8 +172,13 @@ describe("the gate is where the money is", () => {
     // Four now. The medicine leaflet is the fourth of each: openFDA and RxNav
     // are free and keyless, but rendering the label into the reader's language
     // is a provider call, so it stands behind a gate of its own like the rest.
+    // The fifth gate stands in front of describing a montage's pictures, a
+    // vision call for each of them. It asks no assistant, so the asks stay four.
     expect(asks).toBe(4);
-    expect(gates).toBe(4);
+    expect(gates).toBe(5);
+    expect(webhook.search(
+      /if \(!\(await maySpend\(\)\)\) return;\s+await replyWith\(false, montageSay\("describing"/,
+    ), "the montage description gate").toBeGreaterThan(-1);
 
     // And that gate is in front of that ask, which is the rule the numbers are
     // only a proxy for.

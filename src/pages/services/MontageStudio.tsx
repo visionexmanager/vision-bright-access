@@ -15,6 +15,7 @@ import {
   type MontageMoment,
   type MontageSettings,
 } from "@/services/montage/montageClient";
+import { describeClip } from "@/services/montage/montageDescribe";
 
 // Native form controls on purpose: radios in a fieldset, labelled file inputs and
 // a real submit button are what every screen reader already knows how to use.
@@ -46,7 +47,7 @@ interface Result {
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
 export default function MontageStudio() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const { user } = useAuth();
   const m = (key: string) => t(`montage.${key}`);
   const say = (key: string, values: Record<string, string | number>) =>
@@ -60,6 +61,9 @@ export default function MontageStudio() {
   const [credit, setCredit] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  // By the file's own id, so that a description moves with its file.
+  const [described, setDescribed] = useState<Record<number, string>>({});
+  const [describing, setDescribing] = useState(false);
   const [change, setChange] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
@@ -137,6 +141,27 @@ export default function MontageStudio() {
     setChange(say("removed", { name: entry.file.name }));
   };
 
+  // One at a time, and only files not described yet: each one counts.
+  const describeAll = async () => {
+    if (describing) return;
+    setDescribing(true);
+    setError("");
+    setChange(m("describing"));
+    let refused = "";
+    for (const entry of lists.clips) {
+      if (described[entry.id]) continue;
+      const outcome = await describeClip(entry.file, lang);
+      if (outcome.ok !== true) {
+        refused = m(outcome.error);
+        break;
+      }
+      setDescribed((current) => ({ ...current, [entry.id]: outcome.text ?? m("noDescription") }));
+    }
+    setDescribing(false);
+    setError(refused);
+    setChange(refused ? "" : m("describedDone"));
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (working) return;
@@ -201,6 +226,9 @@ export default function MontageStudio() {
           {lists[name].map((entry, i) => (
             <li key={entry.id} className="rounded-md border border-border p-2">
               <span dir="auto" className="break-all">{entry.file.name}</span>
+              {described[entry.id] && (
+                <span dir="auto" className="block text-sm text-muted-foreground">{described[entry.id]}</span>
+              )}
               <span className="ms-2 inline-flex gap-1 align-middle">
                 <Button
                   type="button" variant="outline" size="icon" id={`montage-${entry.id}-up`}
@@ -283,6 +311,18 @@ export default function MontageStudio() {
           {files("voices", m("voice"), `${m("voiceHint")} ${kindWords("Hint")}`.trim(), "audio/*,video/mp4")}
           {files("music", m("music"), m("musicHint"), "audio/*")}
           {files("clips", m("clips"), m("clipsHint"), "image/jpeg,image/png,video/mp4,video/quicktime,video/webm")}
+          {hasClips && (
+            <div className="space-y-2">
+              <p id="montage-describe-hint" className="text-sm text-muted-foreground">{m("describeHint")}</p>
+              {/* aria-disabled keeps focus on the button while the work runs. */}
+              <Button
+                type="button" variant="outline" aria-disabled={describing}
+                aria-describedby="montage-describe-hint" onClick={describeAll}
+              >
+                {describing ? m("describing") : m("describeAll")}
+              </Button>
+            </div>
+          )}
           <p role="status" className="sr-only">{change}</p>
 
           {hasMusic && radios("style", m("style"), [["calm", m("calm")], ["emotional", m("emotional")], ["powerful", m("powerful")]])}

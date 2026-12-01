@@ -13775,6 +13775,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "말하는 동안 작아지는 음악에 목소리를 섞기",
   "montage.cardOutcomeText": "직접 쓴 문구를 동영상에 표시하기",
   "montage.cardSkill": "오디오 제작",
+  "montage.describeAll": "사진과 동영상 설명",
+  "montage.describeHint": "사진이나 동영상 하나마다 하루 AI 한도에서 1회 사용됩니다.",
+  "montage.describedDone": "이제 각 파일 아래에 설명이 있습니다.",
+
+  "montage.errDescribe": "지금은 파일을 설명하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+  "montage.describing": "파일을 설명하는 중입니다. 1분쯤 걸릴 수 있습니다.",
+  "montage.noDescription": "설명하지 못했습니다",
   "montage.askKind": "무엇을 만드시나요?",
   "montage.kindAd": "광고",
   "montage.kindExplainer": "설명 영상",
