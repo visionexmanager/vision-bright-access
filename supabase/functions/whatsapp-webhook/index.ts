@@ -490,6 +490,10 @@ import {
   MONTAGE_AUDIO_MIMES,
   MONTAGE_MAX_ITEMS,
   montageBurstAllowance,
+  montageDescribeAsk,
+  montageDescribePrompt,
+  montageDescriptions,
+  sentClips,
   montageItemOf,
   montageReceived,
   montageReport,
@@ -522,7 +526,10 @@ import { translateWithChain } from "../_shared/whatsappQueryTranslate.ts";
 import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
 import { extractPdfText } from "../_shared/whatsappPdfText.ts";
 import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
-import { convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable } from "../_shared/whatsappProcessor.ts";
+import {
+  convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable, videoSheetLocally,
+} from "../_shared/whatsappProcessor.ts";
+import { describeClips, picturePorts } from "../_shared/whatsappMontageDescribe.ts";
 import { installChatAttemptRecording } from "../_shared/chatRecorder.ts";
 
 // Record each chat/vision provider attempt in the registry (Phase 2K-4). Recording only.
@@ -2183,7 +2190,9 @@ Deno.serve(async (req) => {
                   });
                 },
                 report: async (timeline, repeated) => {
-                  const body = montageReport(timeline, repeated, jobLanguage);
+                  // By the numbers the sender knows their files by, if they re-ordered them.
+                  const numbers = Array.isArray(job.options?.clipNumbers) ? job.options.clipNumbers as number[] : null;
+                  const body = montageReport(timeline, repeated, jobLanguage, numbers);
                   if (!body || !token || !phoneNumberId) return;
                   await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body });
                 },
@@ -2202,7 +2211,10 @@ Deno.serve(async (req) => {
                   // From the job, not the rows: these are the files that were rendered.
                   await sendTappable(
                     { phoneNumberId, token, to: jobTo, trace: correlationId },
-                    montagePrompt("done", jobLanguage, undefined, { ...open, items: montageJobItems(job.options) }),
+                    // The job's files are already in the sender's order: it is not applied twice.
+                    montagePrompt("done", jobLanguage, undefined, {
+                      ...open, order: null, items: montageJobItems(job.options),
+                    }),
                   );
                 },
               },
@@ -3834,7 +3846,7 @@ Deno.serve(async (req) => {
           Date.now(),
         );
         if (now?.draftId !== draftId || !isCollecting(now.stage)) return;
-        await sendTappable(delivery, montageReceived(await montageItems(draftId), answerLanguage));
+        await sendTappable(delivery, montageReceived(await montageItems(draftId), answerLanguage, now.stage));
       };
 
       /** One row per file. The conversation is deliberately not written here. */
@@ -3861,6 +3873,52 @@ Deno.serve(async (req) => {
             console.error("[whatsapp] could not announce montage files:", describeError(error))
           ),
         );
+      };
+
+      /**
+       * Describe the pictures and videos, one at a time to the model, and charge
+       * one operation for each description obtained. Each picture is checked and
+       * stripped exactly as a photograph sent on its own would be.
+       */
+      const describeMontage = async (draft: MontageDraft): Promise<void> => {
+        const clips = sentClips(draft.items ?? []);
+        const allowance = await entitlement();
+        const allowed = allowance.remaining < 0 ? clips.length : Math.min(clips.length, allowance.remaining);
+        const languageName = LANGUAGE_ENDONYM[answerLanguage];
+        const results = await describeClips(clips, allowed, {
+          ...picturePorts(
+            {
+              download: async (clip) =>
+                token ? await downloadMedia({ mediaId: clip.id, kind: clip.kind, token, trace: correlationId }) : { ok: false },
+              frames: (bytes) => videoSheetLocally({ bytes }),
+              normalise: normaliseImage,
+              inspect: inspectImage,
+              understand: understandImage,
+            },
+            languageName,
+            montageDescribePrompt(languageName),
+          ),
+          charge: (kind) => spent(kind),
+        });
+        // Counts only: what is in somebody's pictures never reaches a log.
+        log("media_job", {
+          outcome: "described",
+          target: "montage",
+          parts: results.filter((r) => r.text).length,
+          candidates: results.length,
+        });
+        // Not after the sender has left this montage.
+        const { data: held } = await db
+          .from("whatsapp_conversations")
+          .select("pending_operation")
+          .eq("id", conversationId)
+          .maybeSingle();
+        const now = readMontageDraft(held?.pending_operation as Parameters<typeof readMontageDraft>[0], Date.now());
+        if (now?.draftId !== draft.draftId) return;
+        await replyWith(false, montageDescriptions(results, answerLanguage), "reply");
+        if (now.stage === "order") {
+          await sendTappable(delivery, montagePrompt("order", answerLanguage, undefined, { ...now, items: draft.items }));
+        }
       };
 
       const playMontageStep = async (step: MontageStep): Promise<void> => {
@@ -3906,7 +3964,22 @@ Deno.serve(async (req) => {
         session = step.draft ? hold(storedDraft(step.draft) as unknown as Json) : releaseFloor(session);
         await saveSession();
 
-        if (step.render) {
+        if (step.describe === "ask" && step.draft) {
+          // Asked before anything is spent: how many, and how far today goes.
+          // Nothing is paid for here, so a used-up day is only told.
+          const allowance = await entitlement();
+          if (!allowance.allowed) await reply(planLimitNotice(answerLanguage, allowance), "unsupported");
+          else await sendTappable(delivery, montageDescribeAsk(step.draft, allowance.remaining, answerLanguage));
+        } else if (step.describe === "run" && step.draft) {
+          if (!(await maySpend())) return;
+          await replyWith(false, montageSay("describing", answerLanguage), "reply");
+          const draft = step.draft;
+          EdgeRuntime.waitUntil(
+            describeMontage(draft).catch((error) =>
+              console.error("[whatsapp] could not describe a montage:", describeError(error))
+            ),
+          );
+        } else if (step.render) {
           await replyWith(false, montageSay("queued", answerLanguage), "reply");
           log("media_job", { outcome: "queued", target: "montage", kind: step.render.output ?? "mp3" });
           EdgeRuntime.waitUntil(drainOneMediaJob());

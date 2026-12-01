@@ -7480,6 +7480,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "अपनी आवाज़ को ऐसे संगीत के साथ मिलाएँ जो आपके बोलते समय धीमा हो जाए",
   "montage.cardOutcomeText": "वीडियो पर अपनी लिखी पंक्तियाँ दिखाएँ",
   "montage.cardSkill": "ऑडियो प्रोडक्शन",
+  "montage.describeAll": "तस्वीरों और वीडियो का विवरण",
+  "montage.describeHint": "हर तस्वीर या वीडियो आपकी दैनिक AI सीमा का एक उपयोग गिना जाता है।",
+  "montage.describedDone": "अब हर फ़ाइल के नीचे विवरण है।",
+
+  "montage.errDescribe": "अभी फ़ाइलों का विवरण नहीं बन सका। थोड़ी देर बाद फिर कोशिश करें।",
+  "montage.describing": "आपकी फ़ाइलों का विवरण बन रहा है। एक मिनट लग सकता है।",
+  "montage.noDescription": "विवरण नहीं बन सका",
   "montage.askKind": "आप क्या बना रहे हैं?",
   "montage.kindAd": "विज्ञापन",
   "montage.kindExplainer": "समझाने वाला वीडियो",

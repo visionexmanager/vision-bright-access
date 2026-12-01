@@ -472,7 +472,7 @@ describe("an album and the burst limit", () => {
 describe("the montage's words", () => {
   const stages = [
     "kind", "length", "voice", "music", "visuals", "style", "output", "shape", "titles", "verses", "confirm", "done",
-    "effects", "voiceEffect", "soundEffect", "look", "transition",
+    "effects", "voiceEffect", "soundEffect", "look", "transition", "describeAsk", "order",
   ] as const;
 
   it("has every sentence in all twenty languages, within Meta's limits", () => {

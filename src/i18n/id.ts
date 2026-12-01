@@ -13775,6 +13775,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "Padukan suara dengan musik yang mengecil saat Anda berbicara",
   "montage.cardOutcomeText": "Tampilkan baris teks Anda sendiri pada video",
   "montage.cardSkill": "Produksi audio",
+  "montage.describeAll": "Jelaskan foto dan video",
+  "montage.describeHint": "Tiap foto atau video dihitung satu pemakaian dari batas AI harian Anda.",
+  "montage.describedDone": "Penjelasan sudah ada di bawah tiap berkas.",
+
+  "montage.errDescribe": "Berkas belum bisa dijelaskan sekarang. Coba lagi sebentar lagi.",
+  "montage.describing": "Sedang menjelaskan berkas Anda. Bisa sekitar satu menit.",
+  "montage.noDescription": "tidak bisa dijelaskan",
   "montage.askKind": "Apa yang Anda buat?",
   "montage.kindAd": "Iklan",
   "montage.kindExplainer": "Video penjelasan",

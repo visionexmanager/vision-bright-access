@@ -16,6 +16,7 @@
 
 import type { ProviderTarget } from "../../supabase/functions/_shared/aiProvider.ts";
 import { montageDescribePrompt, montageSheetPrompt } from "../../supabase/functions/_shared/whatsappMontage.ts";
+import { DESCRIBE_QUESTION } from "../../supabase/functions/_shared/whatsappMontageDescribe.ts";
 import { understandImage } from "../../supabase/functions/_shared/whatsappUnderstand.ts";
 
 const TARGETS: ProviderTarget[] = [
@@ -35,7 +36,7 @@ async function say(line: string) {
 async function ask(target: ProviderTarget, bytes: Uint8Array, systemPrompt: string) {
   const started = Date.now();
   const seen = await understandImage({
-    bytes, mimeType: "image/jpeg", question: "", languageName: "العربية", systemPrompt, targets: [target],
+    bytes, mimeType: "image/jpeg", question: DESCRIBE_QUESTION, languageName: "العربية", systemPrompt, targets: [target],
   });
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   if (!seen) return { seconds, text: "(no answer)" };

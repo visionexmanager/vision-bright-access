@@ -14167,6 +14167,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "Mix a voice over music that steps back while you speak",
   "montage.cardOutcomeText": "Show your own lines of text on a video",
   "montage.cardSkill": "Audio production",
+  "montage.describeAll": "Describe pictures and videos",
+  "montage.describeHint": "Each picture or video counts as one use of your daily AI limit.",
+  "montage.describedDone": "A description is now under each file.",
+
+  "montage.errDescribe": "I could not describe your files right now. Please try again a little later.",
+  "montage.describing": "Describing your files. This may take a minute.",
+  "montage.noDescription": "could not be described",
   "montage.askKind": "What are you making?",
   "montage.kindAd": "Advert",
   "montage.kindExplainer": "Explainer video",

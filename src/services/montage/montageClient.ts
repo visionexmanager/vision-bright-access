@@ -69,7 +69,7 @@ export interface MontageFiles {
 /** A key under `montage.` in the dictionaries, naming what the person can do. */
 export type MontageErrorKey =
   | "errSignIn" | "errNotAllowed" | "errLimit" | "errBusy" | "errTooBig" | "errTooMany"
-  | "errMissing" | "errNothing" | "errFile" | "tooLong" | "failed";
+  | "errMissing" | "errNothing" | "errFile" | "errDescribe" | "tooLong" | "failed";
 
 /** Which file is on screen, from which second, for how long. `index` counts from 1. */
 export interface MontageMoment {

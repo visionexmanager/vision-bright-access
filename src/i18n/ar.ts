@@ -14139,6 +14139,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "دمج صوتك مع موسيقى تنخفض أثناء كلامك",
   "montage.cardOutcomeText": "عرض كلامك المكتوب على الفيديو",
   "montage.cardSkill": "الإنتاج الصوتي",
+  "montage.describeAll": "صف الصور والفيديوهات",
+  "montage.describeHint": "كل صورة أو فيديو بينحسب استعمالاً واحداً من حدك اليومي للذكاء الاصطناعي.",
+  "montage.describedDone": "الوصف صار تحت كل ملف.",
+
+  "montage.errDescribe": "ما قدرت أوصف الملفات هلق. جرّب بعد شوي.",
+  "montage.describing": "عم أوصف ملفاتك. ممكن ياخد دقيقة.",
+  "montage.noDescription": "ما قدرت أوصفه",
   "montage.askKind": "شو بدك تعمل؟",
   "montage.kindAd": "إعلان",
   "montage.kindExplainer": "فيديو شرح",

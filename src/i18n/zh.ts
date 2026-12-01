@@ -13775,6 +13775,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "将人声与说话时自动压低的音乐混合",
   "montage.cardOutcomeText": "在视频上显示你自己写的文字",
   "montage.cardSkill": "音频制作",
+  "montage.describeAll": "描述照片和视频",
+  "montage.describeHint": "每张照片或每段视频计为每日 AI 限额的一次使用。",
+  "montage.describedDone": "每个文件下方现在都有描述。",
+
+  "montage.errDescribe": "暂时无法描述你的文件，请稍后再试。",
+  "montage.describing": "正在描述你的文件，可能需要一分钟。",
+  "montage.noDescription": "无法描述",
   "montage.askKind": "你想制作什么？",
   "montage.kindAd": "广告",
   "montage.kindExplainer": "讲解视频",

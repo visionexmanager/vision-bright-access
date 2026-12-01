@@ -13777,6 +13777,13 @@ export const translations: Record<string, string> = {
   "montage.cardOutcomeVoice": "Sesinizi, siz konuşurken kısılan bir müzikle karıştırın",
   "montage.cardOutcomeText": "Kendi yazdığınız satırları videoda gösterin",
   "montage.cardSkill": "Ses prodüksiyonu",
+  "montage.describeAll": "Fotoğraf ve videoları anlat",
+  "montage.describeHint": "Her fotoğraf veya video günlük yapay zekâ sınırınızdan bir kullanım sayılır.",
+  "montage.describedDone": "Artık her dosyanın altında bir anlatım var.",
+
+  "montage.errDescribe": "Dosyalar şu anda anlatılamadı. Biraz sonra yeniden deneyin.",
+  "montage.describing": "Dosyalarınız anlatılıyor. Bir dakika sürebilir.",
+  "montage.noDescription": "anlatılamadı",
   "montage.askKind": "Ne hazırlıyorsunuz?",
   "montage.kindAd": "Reklam",
   "montage.kindExplainer": "Anlatım videosu",
