@@ -270,6 +270,78 @@ describe("the mix", () => {
   });
 });
 
+describe("the finish", () => {
+  const frame = { w: 720, h: 1280 };
+  const clips = [{ kind: "photo" }, { kind: "photo" }, { kind: "video" }];
+  const segments = [
+    { clip: 0, start: 0, seconds: 5 }, { clip: 1, start: 5, seconds: 5 }, { clip: 2, start: 10, seconds: 8 },
+  ];
+
+  it("polishes the voice before it is compressed, without letting the boosts clip", () => {
+    const chain = engine.voiceArgs("a", "b", { denoise: false }).join(" ");
+    expect(chain).toMatch(/volume=-4dB,equalizer=.*deesser=.*acompressor=/);
+  });
+
+  it("builds a room from noise and measures it rather than trusting the filter's gain", () => {
+    expect(engine.impulseArgs(engine.ROOMS.hall, "i.wav").join(" ")).toContain("aevalsrc");
+    expect(engine.wetArgs("v.wav", "i.wav", engine.ROOMS.hall, "w.wav").join(" ")).toContain("afir[out]");
+    expect(engine.roomArgs("v.wav", "w.wav", -9, "r.wav").join(" ")).toContain("volume=-9dB[room]");
+  });
+
+  it("finds where the music strikes, and nothing in a held tone", () => {
+    const rate = 8000;
+    const tone = (i: number) => Math.sin((2 * Math.PI * 220 * i) / rate);
+    const beat = Int16Array.from({ length: rate * 4 }, (_, i) => 20000 * tone(i) * Math.exp(-12 * ((i / rate) % 1)));
+    const hits: number[] = engine.findHits(beat);
+    for (const second of [1, 2, 3]) expect(hits.some((h) => Math.abs(h - second) < 0.05), `${second}`).toBe(true);
+    const held = Int16Array.from({ length: rate * 4 }, (_, i) => 8000 * tone(i));
+    expect(engine.findHits(held).filter((h: number) => h > 0.1)).toEqual([]);
+    expect(engine.findHits(new Int16Array(0))).toEqual([]);
+  });
+
+  it("moves a change of photo onto a hit, and never a video's edges", () => {
+    const moved = engine.snapToHits(segments, clips, [5.4, 10.3]);
+    expect(moved[0]).toEqual({ clip: 0, start: 0, seconds: 5.4 });
+    expect(moved[1]).toEqual({ clip: 1, start: 5.4, seconds: 4.6 });
+    expect(moved[2]).toEqual(segments[2]);
+    expect(engine.snapToHits(segments, clips, [6, 2])).toEqual(segments);
+    expect(segments[0].seconds).toBe(5);
+  });
+
+  const segment = (extra: Record<string, unknown>) => engine.segmentArgs({
+    source: { kind: "photo", file: "p.jpg" }, output: "o.mp4", frame, at: 0, frames: 96, index: 0,
+    first: false, last: false, motion: true, transition: "fade", script: null, kbps: 500, ...extra,
+  }).join(" ");
+
+  it("dissolves out of the picture the scene before ended on", () => {
+    const joined = segment({ tail: "tail.jpg", script: "text.ass" });
+    expect(joined).toContain("-i tail.jpg");
+    expect(joined).toContain("fade=t=out:st=0:d=0.7:alpha=1[before]");
+    expect(joined).toContain("[now][before]overlay=eof_action=pass,");
+    expect(joined).not.toContain("fade=t=in");
+    // Words go over the dissolve, not into one side of it.
+    expect(joined.indexOf("ass=text.ass")).toBeGreaterThan(joined.indexOf("overlay="));
+    expect(segment({ tail: "tail.jpg", transition: "cut" })).not.toContain("[before]");
+    expect(segment({ tail: "tail.jpg", first: true })).not.toContain("[before]");
+  });
+
+  it("closes in on one photo and drifts across the next, zooming only when asked", () => {
+    expect(segment({ zoom: true })).toContain("perspective=");
+    expect(segment({ zoom: true, index: 1 })).not.toContain("perspective=");
+    expect(segment({ zoom: false })).not.toContain("perspective=");
+    expect(segment({ zoom: true, motion: false })).not.toMatch(/perspective=|crop=/);
+  });
+
+  it("underlines the title and the credit, and nothing when there is neither", () => {
+    const rules = (options: Record<string, unknown>) =>
+      engine.versesScript([], frame, { total: 30, ...options }).match(/,Accent,/g)?.length ?? 0;
+    expect(rules({ title: "عنوان", credit: "visionex" })).toBe(2);
+    expect(rules({})).toBe(0);
+    expect(engine.versesScript([], frame, { title: "عنوان" })).toContain("Style: Title,Noto Kufi Arabic,");
+    expect(engine.versesScript([], frame, { title: "Title" })).toContain("Style: Title,Noto Sans,");
+  });
+});
+
 // ── The conversation ─────────────────────────────────────────────────────
 
 const media = (id: string, kind: string, mimeType: string): Input => ({ kind: "media", media: { id, kind, mimeType } });
@@ -611,7 +683,9 @@ describe("a skipped step", () => {
     const graph = (music: string | null) => engine.mixArgs({
       voice: "v.wav", music, output: "o.wav", style: engine.STYLES.emotional, intro: 8, total: 30,
     }).join(" ");
-    expect(graph("m.wav")).toContain("aecho");
+    // The mood's room belongs to the music; the mix itself adds no echo.
+    expect(engine.roomFor("auto", engine.STYLES.emotional, true)).toBe(engine.ROOMS.hall);
+    expect(engine.roomFor("auto", engine.STYLES.emotional, false)).toBeNull();
     expect(graph(null)).not.toContain("aecho");
     expect(engine.BARE_EDGES.intro + engine.BARE_EDGES.outro).toBeLessThan(2);
   });
@@ -720,7 +794,12 @@ describe("the effects", () => {
     const graph = (voicefx: string, effects: string | null = null) => engine.mixArgs({
       voice: "v.wav", music: null, effects, voicefx, output: "o.wav", style: engine.STYLES.calm, intro: 1, total: 20,
     }).join(" ");
-    expect(graph("hall")).toContain("aecho");
+    expect(engine.roomFor("hall", engine.STYLES.calm, false)).toBe(engine.ROOMS.hall);
+    expect(engine.roomFor("room", engine.STYLES.calm, false)).toBe(engine.ROOMS.light);
+    expect(engine.roomFor("radio", engine.STYLES.calm, true)).toBeNull();
+    // A room is a stem of its own, never a filter in the mix.
+    expect(graph("hall")).not.toContain("undefined");
+    expect(graph("hall")).not.toContain("[object");
     expect(graph("radio")).toContain("lowpass=f=3000");
     expect(graph("auto")).not.toContain("aecho");
     expect(graph("none", "added.wav")).toContain("-i added.wav");
