@@ -399,7 +399,62 @@ export interface MontageResult extends LocalConvertResult {
   seconds?: number;
 }
 
-const TIMELINE = /^[pv]\d{1,2}@\d{1,3}\+\d{1,3}(,[pv]\d{1,2}@\d{1,3}\+\d{1,3}){0,39}$/;
+const TIMELINE = /^[pv]\d{1,2}@\d{1,4}\+\d{1,4}(,[pv]\d{1,2}@\d{1,4}\+\d{1,4}){0,39}$/;
+
+/** A finished montage as the service answers it. */
+async function montageAnswer(response: Response): Promise<MontageResult> {
+  const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim();
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength === 0) return { ok: false, code: "empty_output" };
+  const timeline = response.headers.get("x-montage-timeline") ?? "";
+  const seconds = Number(response.headers.get("x-montage-seconds"));
+  return {
+    ok: true,
+    bytes,
+    mime: mime || "application/octet-stream",
+    ...(TIMELINE.test(timeline) ? { timeline } : {}),
+    ...(response.headers.get("x-montage-repeated") === "1" ? { repeated: true } : {}),
+    ...(Number.isFinite(seconds) && seconds > 0 ? { seconds } : {}),
+  };
+}
+
+/**
+ * A long montage that was answered with an id: still being made (`job`),
+ * finished, failed by name, or forgotten (`unknown_job`, after a restart).
+ */
+export async function collectMontageJob(params: {
+  jobId: string;
+  /** Only whether it is ready: the finished file is not fetched. */
+  stateOnly?: boolean;
+  config?: ProcessorConfig | null;
+  fetchImpl?: typeof fetch;
+}): Promise<MontageResult> {
+  const config = params.config === undefined ? processorConfig() : params.config;
+  if (!config) return { ok: false, code: "not_configured" };
+  if (!JOB_ID.test(params.jobId)) return { ok: false, code: "unknown_job" };
+  const doFetch = params.fetchImpl ?? fetch;
+  const ask = (path: string, ms: number) => doFetch(`${config.url}/montage/job/${params.jobId}${path}`, {
+    headers: { authorization: `Bearer ${config.token}` },
+    signal: AbortSignal.timeout(ms),
+  });
+  try {
+    const status = await ask("", 10_000);
+    if (status.status === 404) return { ok: false, code: "unknown_job" };
+    if (!status.ok) return { ok: false, code: "upstream" };
+    const said = await status.json() as { state?: unknown; reason?: unknown };
+    if (said.state === "running") return { ok: false, code: "job", jobId: params.jobId };
+    if (said.state !== "done") {
+      const reason = typeof said.reason === "string" && /^[a-z_]{1,40}$/.test(said.reason) ? said.reason : "render_failed";
+      // A render that ran out its own twenty minutes would only do so again.
+      return { ok: false, code: reason === "timeout" ? "render_failed" : reason };
+    }
+    if (params.stateOnly) return { ok: true };
+    const response = await ask("/result", 60_000);
+    return response.ok ? await montageAnswer(response) : { ok: false, code: "upstream" };
+  } catch {
+    return { ok: false, code: "network" };
+  }
+}
 
 /**
  * A montage, rendered by the processing service.
@@ -411,6 +466,8 @@ export async function montageLocally(params: {
   parts: readonly MontagePart[];
   /** The service holds the allowlist. */
   options: Record<string, string>;
+  /** The caller can come back for it, so it may be longer than five minutes. */
+  long?: boolean;
   config?: ProcessorConfig | null;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -421,6 +478,7 @@ export async function montageLocally(params: {
 
   const query = new URLSearchParams(params.options);
   query.set("parts", params.parts.map((p) => `${p.role}:${p.bytes.byteLength}`).join(","));
+  if (params.long) query.set("job", "1");
   const body = new Uint8Array(params.parts.reduce((sum, p) => sum + p.bytes.byteLength, 0));
   let at = 0;
   for (const { bytes } of params.parts) {
@@ -450,19 +508,14 @@ export async function montageLocally(params: {
       if (response.status === 504) reason = "timeout";
       return { ok: false, code: reason };
     }
-    const mime = (response.headers.get("content-type") ?? "").split(";")[0].trim();
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength === 0) return { ok: false, code: "empty_output" };
-    const timeline = response.headers.get("x-montage-timeline") ?? "";
-    const seconds = Number(response.headers.get("x-montage-seconds"));
-    return {
-      ok: true,
-      bytes,
-      mime: mime || "application/octet-stream",
-      ...(TIMELINE.test(timeline) ? { timeline } : {}),
-      ...(response.headers.get("x-montage-repeated") === "1" ? { repeated: true } : {}),
-      ...(Number.isFinite(seconds) && seconds > 0 ? { seconds } : {}),
-    };
+    // Still being made: an id to ask about, not a file.
+    if (response.status === 202) {
+      const jobId = ((await response.json()) as { job?: unknown }).job;
+      return typeof jobId === "string" && JOB_ID.test(jobId)
+        ? { ok: false, code: "job", jobId }
+        : { ok: false, code: "upstream" };
+    }
+    return await montageAnswer(response);
   } catch (e) {
     const aborted = e instanceof Error && e.name === "AbortError";
     return { ok: false, code: aborted ? "timeout" : "network" };

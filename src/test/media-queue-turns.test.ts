@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUSY_PATIENCE_MS, MAX_ATTEMPTS, nextStatus, waitsForTurn } from "../../supabase/functions/_shared/whatsappMediaJobs";
 import * as bell from "../../supabase/functions/_shared/whatsappQueueBell";
 import * as timer from "../../services/media-processor/src/queuebell.mjs";
-import { montageBusy } from "../../supabase/functions/_shared/whatsappProcessor";
+import { collectMontageJob, montageBusy, montageLocally } from "../../supabase/functions/_shared/whatsappProcessor";
 
 // jsdom has no AbortSignal.timeout; Deno and the service both do.
 if (!("timeout" in AbortSignal)) Object.assign(AbortSignal, { timeout: () => new AbortController().signal });
@@ -135,6 +135,54 @@ vi.mock("@/integrations/supabase/client", () => ({
   },
 }));
 
+describe("asking after a long montage", () => {
+  const config = { url: "https://processor.example", token: "t" };
+  const jobId = "c".repeat(32);
+  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
+
+  it("asks for a long one only when it can come back, and reads the id", async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => { urls.push(url); return answer(202, { ok: true, job: jobId }); }) as typeof fetch;
+    const parts = [{ role: "voice" as const, bytes: new Uint8Array([1]) }];
+    await expect(montageLocally({ parts, options: {}, long: true, config, fetchImpl }))
+      .resolves.toEqual({ ok: false, code: "job", jobId });
+    await montageLocally({ parts, options: {}, config, fetchImpl });
+    expect(urls[0]).toContain("job=1");
+    expect(urls[1]).not.toContain("job=1");
+  });
+
+  it("tells running, forgotten, failed and finished apart", async () => {
+    const says = (status: number, body: unknown) =>
+      collectMontageJob({ jobId, config, stateOnly: true, fetchImpl: (async () => answer(status, body)) as typeof fetch });
+    await expect(says(200, { state: "running" })).resolves.toMatchObject({ code: "job" });
+    await expect(says(404, {})).resolves.toMatchObject({ code: "unknown_job" });
+    await expect(says(200, { state: "failed", reason: "too_long" })).resolves.toMatchObject({ code: "too_long" });
+    // Its own twenty minutes ran out: asking for it again would not help.
+    await expect(says(200, { state: "failed", reason: "timeout" })).resolves.toMatchObject({ code: "render_failed" });
+    await expect(says(200, { state: "done" })).resolves.toEqual({ ok: true });
+    await expect(collectMontageJob({ jobId: "../health", config })).resolves.toMatchObject({ code: "unknown_job" });
+  });
+
+  it("fetches the finished file with what it says about itself", async () => {
+    const fetchImpl = (async (url: string) => url.endsWith("/result")
+      ? new Response(new Uint8Array([7]), { headers: { "content-type": "video/mp4", "x-montage-timeline": "p1@1200+600" } })
+      : answer(200, { state: "done" })) as typeof fetch;
+    const made = await collectMontageJob({ jobId, config, fetchImpl });
+    expect(made).toMatchObject({ ok: true, mime: "video/mp4", timeline: "p1@1200+600" });
+  });
+
+  it("leaves the other jobs in line while one is being made", () => {
+    const webhook = read("supabase/functions/whatsapp-webhook/index.ts");
+    const hold = webhook.slice(webhook.indexOf("hold: async (jobId, first)"));
+    // Still running under a short lease, so no second montage is claimed; the attempt is given back.
+    expect(hold).toContain("attempts: Math.max(job.attempts - 1, 0)");
+    expect(hold).toContain("lease_until: new Date(Date.now() + MONTAGE_LOOK_AGAIN_MS)");
+    expect(hold.indexOf("settled = true")).toBeGreaterThan(0);
+    expect(webhook).toMatch(/MONTAGE_LOOK_AGAIN_MS = 50_000/);
+    expect(timer.QUEUE_BELL_MS).toBeGreaterThan(50_000);
+  });
+});
+
 describe("a web page that is told the studio is busy", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -167,6 +215,29 @@ describe("a web page that is told the studio is busy", () => {
     expect(outcome.ok).toBe(true);
     expect(asked).toEqual(["upload+files", "ask", "ask", "upload+files"]);
     expect(waits).toHaveLength(1);
+  });
+
+  it("follows a long montage by its id and collects it", async () => {
+    const asked: string[] = [];
+    const urls: string[] = [];
+    const answers = [
+      () => new Response(JSON.stringify({ job: "d".repeat(32) }), { status: 202 }),
+      () => new Response('{"state":"running"}'),
+      () => new Response('{"state":"done"}'),
+      () => new Response("mp3", { status: 200 }),
+    ];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      urls.push(url);
+      asked.push((/ask=(job|result)/.exec(url)?.[1] ?? "upload") + (init.body ? "+files" : ""));
+      return answers.shift()!();
+    });
+    const { renderMontage } = await import("@/services/montage/montageClient");
+    let told = 0;
+    const outcome = await renderMontage(files, settings, { every: 1, onLong: () => { told += 1; } });
+    expect(outcome.ok).toBe(true);
+    expect(asked).toEqual(["upload+files", "job", "job", "result"]);
+    expect(urls[0]).toContain("long=1");
+    expect(told).toBe(1);
   });
 
   it("says anything else at once", async () => {

@@ -46,8 +46,10 @@ import {
   fetchDocJob,
   MAX_CONVERT_UPLOAD_BYTES,
   MONTAGE_BODY_LIMIT,
+  collectMontageJob,
   montageBusy,
   montageLocally,
+  type MontageResult,
   processorConfig,
   readMontageUpload,
 } from "../_shared/whatsappProcessor.ts";
@@ -102,13 +104,22 @@ function buildDocumentQuery(body: Record<string, unknown>): string | null {
 }
 
 /** The upload read and rendered. The caller has already been let in. */
-async function renderMontageUpload(req: Request, url: URL, cors: Record<string, string>): Promise<Response> {
+async function renderMontageUpload(
+  req: Request, url: URL, cors: Record<string, string>, long: boolean,
+): Promise<Response> {
   const declared = Number(req.headers.get("content-length") ?? "0");
   if (declared > MONTAGE_BODY_LIMIT) return json({ error: "conversion_failed", code: "too_large" }, 413, cors);
   const upload = readMontageUpload(url.searchParams, new Uint8Array(await req.arrayBuffer()));
   if (!upload) return json({ error: "conversion_failed", code: "bad_request" }, 400, cors);
 
-  const made = await montageLocally(upload);
+  const made = await montageLocally({ ...upload, long });
+  // Longer than a request can wait: the page asks for it by this id.
+  if (made.code === "job" && made.jobId) return json({ job: made.jobId }, 202, cors);
+  return montageResponse(made, cors);
+}
+
+/** A finished montage, or why there is none. */
+function montageResponse(made: MontageResult, cors: Record<string, string>): Response {
   if (!made.ok || !made.bytes || !made.mime) {
     const code = made.code ?? "render_failed";
     const status = code === "busy" ? 503 : code === "timeout" ? 504 : code === "too_large" ? 413 : 422;
@@ -170,9 +181,21 @@ Deno.serve(async (req: Request) => {
     return json({ busy: await montageBusy() }, 200, cors);
   }
 
+  // Asking after a long montage, and collecting it. No work is done here, and
+  // the id, 128 random bits, was given only to the page that passed the gates.
+  if (turn.get("kind") === "montage" && (turn.get("ask") === "job" || turn.get("ask") === "result")) {
+    const found = await collectMontageJob({ jobId: turn.get("job") ?? "", stateOnly: turn.get("ask") === "job" });
+    if (turn.get("ask") === "result") return montageResponse(found, cors);
+    // A look that did not get through says nothing about the montage.
+    const state = found.ok ? "done"
+      : ["job", "network", "upstream"].includes(found.code ?? "") ? "running"
+      : "failed";
+    return json({ state, ...(state === "failed" ? { code: found.code } : {}) }, 200, cors);
+  }
+
   // A montage the service was too busy for did no work: its count is handed back.
-  const renderMontageCounted = async (url: URL): Promise<Response> => {
-    const made = await renderMontageUpload(req, url, cors);
+  const renderMontageCounted = async (url: URL, long: boolean): Promise<Response> => {
+    const made = await renderMontageUpload(req, url, cors, long);
     // 503 from the render means `busy` and nothing else.
     if (made.status === 503) {
       await serviceClient.rpc("refund_ai_rate_limit", { _user_id: user.id, _function_name: "file-convert" });
@@ -194,7 +217,8 @@ Deno.serve(async (req: Request) => {
         withinDailyLimit: async () =>
           (await serviceClient.rpc("check_ai_rate_limit", { _user_id: user.id, _function_name: "file-convert" }))
             .data !== false,
-        render: () => renderMontageCounted(asked),
+        // The free week's montage keeps the five-minute limit it was given.
+        render: () => renderMontageCounted(asked, false),
       },
       { userId: user.id, output: asked.searchParams.get("output"), headers: cors },
     );
@@ -282,7 +306,9 @@ Deno.serve(async (req: Request) => {
 
   // ── A montage ─────────────────────────────────────────────────────────────
 
-  if (isMontage) return await renderMontageCounted(url);
+  // Only a page that says it can follow a background render is given one: a
+  // page loaded before this would take the id for the montage itself.
+  if (isMontage) return await renderMontageCounted(url, url.searchParams.get("long") === "1");
 
   // ── The request ───────────────────────────────────────────────────────────
 

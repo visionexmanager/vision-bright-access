@@ -37,6 +37,8 @@ import { checkOverpassQuery, relayOverpass } from "./overpass.mjs";
 import { readSlideshowRequest, renderSlideshow, MAX_SCENES } from "./slideshow.mjs";
 import {
   MAX_CLIPS,
+  LONG_MAX_SECONDS,
+  LONG_TIMEOUT_MS,
   MAX_MONTAGE_BODY_BYTES,
   MAX_TRACKS,
   MAX_VOICES,
@@ -45,6 +47,7 @@ import {
   renderMontage,
   splitMontageBody,
 } from "./montage.mjs";
+import { createMontageJobs, MONTAGE_ANSWER_MS, within } from "./montagejobs.mjs";
 import { startQueueBell } from "./queuebell.mjs";
 import {
   MAX_PDF_BYTES,
@@ -1227,10 +1230,52 @@ async function handleSlideshow(req, res, correlation) {
 
 /**
  * One at a time. A montage keeps the files it was sent, several uncompressed
- * copies of five minutes of audio and the picture in pieces on the 512 MB tmpfs; two of them beside the other converters would fill
+ * copies of up to half an hour of audio and the picture in pieces on the tmpfs; two of them beside the other converters would fill
  * it, and the second caller is better told to come back than failed half way.
  */
 let montageRunning = false;
+const montageJobs = createMontageJobs();
+
+/** Render one, and say what its answer will carry. */
+async function makeMontage(options, files, long, correlation) {
+  const started = Date.now();
+  await acquireSlot();
+  try {
+    const made = await renderMontage(options, files,
+      long ? { timeoutMs: LONG_TIMEOUT_MS, maxSeconds: LONG_MAX_SECONDS } : {});
+    if (made.bytes.length > MAX_OUTPUT_BYTES) {
+      throw Object.assign(new Error("output_too_large"), { code: "output_too_large" });
+    }
+    // Counts and labels. Never a line of the poem, a title or a name.
+    log("montage", {
+      correlation, output: options.output, style: options.style,
+      voices: files.voices.length, tracks: files.music.length, clips: files.clips.length,
+      seconds: Math.round(made.seconds), lines: made.lines,
+      ms: Date.now() - started, out: made.bytes.length,
+    });
+    return {
+      bytes: made.bytes,
+      headers: {
+        "content-type": made.mime,
+        "content-length": made.bytes.length,
+        "x-montage-seconds": String(Math.round(made.seconds)),
+        // Which file is on screen when, so a sender who cannot watch can be told.
+        ...(made.timeline ? { "x-montage-timeline": made.timeline } : {}),
+        ...(made.repeated ? { "x-montage-repeated": "1" } : {}),
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+      },
+    };
+  } catch (error) {
+    log("montage", { correlation, outcome: error.code ?? "render_failed", ms: Date.now() - started });
+    throw error;
+  } finally {
+    releaseSlot();
+  }
+}
+
+const montageFailure = (res, reason) =>
+  send(res, reason === "timeout" ? 504 : reason === "output_too_large" ? 413 : 422, { ok: false, reason });
 
 async function handleMontage(req, res, correlation) {
   const url = new URL(req.url, "http://internal");
@@ -1245,8 +1290,10 @@ async function handleMontage(req, res, correlation) {
   }
   if (tooBusy(res, correlation)) return;
 
+  // A caller that can come back for the result may ask for a long one.
+  const long = url.searchParams.get("job") === "1";
   montageRunning = true;
-  const started = Date.now();
+  let work = null;
   try {
     let body;
     try {
@@ -1263,40 +1310,29 @@ async function handleMontage(req, res, correlation) {
       return send(res, 400, { ok: false, reason: "bad_parts" });
     }
 
-    await acquireSlot();
-    try {
-      const made = await renderMontage(parsed.options, files);
-      if (made.bytes.length > MAX_OUTPUT_BYTES) {
-        throw Object.assign(new Error("output_too_large"), { code: "output_too_large" });
-      }
-      // Counts and labels. Never a line of the poem, a title or a name.
-      log("montage", {
-        correlation, output: parsed.options.output, style: parsed.options.style,
-        voices: files.voices.length, tracks: files.music.length, clips: files.clips.length,
-        seconds: Math.round(made.seconds), lines: made.lines,
-        ms: Date.now() - started, out: made.bytes.length,
-      });
-      res.writeHead(200, {
-        "content-type": made.mime,
-        "content-length": made.bytes.length,
-        "x-montage-seconds": String(Math.round(made.seconds)),
-        // Which file is on screen when, so a sender who cannot watch can be told.
-        ...(made.timeline ? { "x-montage-timeline": made.timeline } : {}),
-        ...(made.repeated ? { "x-montage-repeated": "1" } : {}),
-        "cache-control": "no-store",
-        "x-content-type-options": "nosniff",
-      });
-      res.end(made.bytes);
-    } catch (error) {
-      const reason = error.code ?? "render_failed";
-      log("montage", { correlation, outcome: reason, ms: Date.now() - started });
-      send(res, reason === "timeout" ? 504 : reason === "output_too_large" ? 413 : 422, { ok: false, reason });
-    } finally {
-      releaseSlot();
-    }
+    work = makeMontage(parsed.options, files, long, correlation).finally(() => { montageRunning = false; });
+    // Without `job=1` the render is over long before the second wait: its own limit is 105 s.
+    const outcome = await within(work, long ? MONTAGE_ANSWER_MS : LONG_TIMEOUT_MS);
+    if (!outcome) return send(res, 202, { ok: true, job: montageJobs.keep(work) });
+    if (outcome.error) return montageFailure(res, outcome.error.code ?? "render_failed");
+    res.writeHead(200, outcome.made.headers);
+    res.end(outcome.made.bytes);
   } finally {
-    montageRunning = false;
+    // Once the work has started it frees the studio itself, however long it takes.
+    if (!work) montageRunning = false;
   }
+}
+
+/** `/montage/job/<id>` and `/montage/job/<id>/result`. */
+async function handleMontageJob(res, url) {
+  const m = /^\/montage\/job\/([0-9a-f]{32})(\/result)?$/.exec(url.pathname);
+  const status = m ? montageJobs.status(m[1]) : null;
+  if (!status) return send(res, 404, { ok: false, reason: "unknown_job" });
+  if (!m[2]) return send(res, 200, { ok: true, ...status });
+  const done = await montageJobs.result(m[1]);
+  if (!done) return send(res, 409, { ok: false, reason: status.reason ?? "not_ready" });
+  res.writeHead(200, done.headers);
+  res.end(done.bytes);
 }
 
 // ── Routes ───────────────────────────────────────────────────────────────────
@@ -2069,6 +2105,10 @@ const server = createServer(async (req, res) => {
     // turn without sending a hundred megabytes to find out.
     if (req.method === "GET" && url.pathname === "/montage/status") {
       return send(res, 200, { ok: true, busy: montageRunning });
+    }
+
+    if (req.method === "GET" && url.pathname.startsWith("/montage/job/")) {
+      return await handleMontageJob(res, url);
     }
 
     if (req.method === "POST" && url.pathname === "/ocr") {
