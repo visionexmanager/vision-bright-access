@@ -13728,6 +13728,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "اختیاری۔ 3 تک دھنیں، ہر ایک 16 MB۔ وہی موسیقی لیں جس کا آپ کو حق ہو۔",
   "montage.readyMusic": "تیار موسیقی شامل کریں",
   "montage.readyMusicHint": "ہر موڈ کے لیے ایک دھن، استعمال کے لیے آزاد۔ موڈ نیچے منتخب کریں۔",
+  "montage.waitingTurn": "اسٹوڈیو ایک اور مونتاج میں مصروف ہے۔ آپ کا مونتاج انتظار میں ہے اور خود شروع ہو جائے گا۔ یہ صفحہ کھلا رکھیں۔",
   "montage.style": "ماحول",
   "montage.level": "موسیقی کی آواز",
   "montage.normal": "معمول",

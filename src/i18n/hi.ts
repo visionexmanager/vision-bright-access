@@ -7433,6 +7433,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "वैकल्पिक। 3 तक धुनें, हर एक 16 MB। वही संगीत लें जिसका आपको अधिकार हो।",
   "montage.readyMusic": "तैयार संगीत जोड़ें",
   "montage.readyMusicHint": "हर मूड के लिए एक धुन, इस्तेमाल के लिए मुफ़्त। नीचे मूड चुनें।",
+  "montage.waitingTurn": "स्टूडियो अभी किसी और मोंटाज में व्यस्त है। आपका मोंटाज प्रतीक्षा में है और अपने आप शुरू होगा। यह पेज खुला रखें।",
   "montage.style": "माहौल",
   "montage.level": "संगीत का स्तर",
   "montage.normal": "सामान्य",

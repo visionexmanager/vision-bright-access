@@ -38,15 +38,19 @@ describe("downloading the source of a document conversion", () => {
 
 describe("the worker answers the job's owner", () => {
   const webhook = readFileSync("supabase/functions/whatsapp-webhook/index.ts", "utf8");
-  const drain = webhook.slice(webhook.indexOf("const drainOneMediaJob"), webhook.indexOf("const drainOneMediaJob") + 9000);
+  const from = webhook.indexOf("async function runQueuedMediaJob");
+  const drain = webhook.slice(from);
 
   it("looks the recipient up when the claimed job belongs to another conversation", () => {
-    expect(drain).toContain("job.conversation_id !== conversationId");
+    // Only a delivery from the job's own conversation answers it directly.
+    expect(drain).toContain("here && job.conversation_id === here.conversationId ? here : null");
+    expect(drain).toContain("if (!asker) {");
     expect(drain).toContain("wa_phone");
   });
 
   it("never sends to the sender of the message that happened to drain the queue", () => {
-    expect(drain.slice(drain.indexOf("let jobTo")).match(/to: incoming\.from/g)?.length ?? 0).toBe(0);
+    expect(drain.indexOf("let jobTo")).toBeGreaterThan(-1);
+    expect(drain.slice(drain.indexOf("let jobTo")).match(/to: (incoming|here|asker)\??\.from/g)?.length ?? 0).toBe(0);
   });
 });
 

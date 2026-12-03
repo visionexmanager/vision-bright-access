@@ -7433,6 +7433,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "ঐচ্ছিক। সর্বোচ্চ ৩টি সুর, প্রতিটি 16 MB। শুধু অধিকার আছে এমন সঙ্গীত ব্যবহার করুন।",
   "montage.readyMusic": "তৈরি সঙ্গীত যোগ করুন",
   "montage.readyMusicHint": "প্রতিটি আবহের জন্য একটি সুর, ব্যবহার করতে মুক্ত। নিচে আবহ বেছে নিন।",
+  "montage.waitingTurn": "স্টুডিও এখন অন্য একটি মন্টাজ নিয়ে ব্যস্ত। আপনারটি অপেক্ষায় আছে এবং নিজে থেকেই শুরু হবে। এই পৃষ্ঠাটি খোলা রাখুন।",
   "montage.style": "আবহ",
   "montage.level": "সঙ্গীতের মাত্রা",
   "montage.normal": "স্বাভাবিক",

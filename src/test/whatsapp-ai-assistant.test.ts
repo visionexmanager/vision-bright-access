@@ -297,7 +297,7 @@ describe("voice", () => {
     // reached by "why?" during a lesson rather than by a spoken question.)
     const askBlock = webhook.slice(
       webhook.indexOf("const asked = await askAssistant("),
-      webhook.indexOf("const parts = splitAnswer("),
+      webhook.indexOf("// ── The media queue ──"),
     );
     expect(askBlock.match(/askAssistant\(/g)?.length).toBe(1);
   });

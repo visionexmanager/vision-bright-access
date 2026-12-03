@@ -291,6 +291,25 @@ export async function convertMediaLocally(params: {
   }
 }
 
+/**
+ * Whether the service is rendering somebody's montage right now. False when it
+ * cannot be asked: the render itself is still refused if it is, so a failed
+ * question must never be what stops somebody.
+ */
+export async function montageBusy(params: { config?: ProcessorConfig | null; fetchImpl?: typeof fetch } = {}): Promise<boolean> {
+  const config = params.config === undefined ? processorConfig() : params.config;
+  if (!config) return false;
+  try {
+    const response = await (params.fetchImpl ?? fetch)(`${config.url}/montage/status`, {
+      headers: { authorization: `Bearer ${config.token}` },
+      signal: AbortSignal.timeout(5_000),
+    });
+    return response.ok && ((await response.json()) as { busy?: unknown }).busy === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The montage's own ceiling: the service allows a render 105 s, and the upload and answer sit around it. */
 export const MONTAGE_REQUEST_TIMEOUT_MS = 118_000;
 

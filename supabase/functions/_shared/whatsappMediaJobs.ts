@@ -61,6 +61,21 @@ export const RETRYABLE_ERRORS = ["busy", "timeout", "network", "upstream"] as co
 
 export type JobStatus = "queued" | "running" | "done" | "failed";
 
+/**
+ * How long a job may keep being told the service is busy.
+ *
+ * Waiting for a turn is not an attempt at the work, so it does not spend one:
+ * the service renders one montage at a time, and three attempts were gone within
+ * seconds of a burst. Past this, `busy` counts like any other failure, so that a
+ * service that is stuck does end in a sentence to the sender. Well inside the
+ * day Meta allows for answering them.
+ */
+export const BUSY_PATIENCE_MS = 6 * 60 * 60_000;
+
+/** Whether this outcome means "wait your turn" rather than "that was a try". */
+export const waitsForTurn = (code: string | null | undefined, waitedMs: number | undefined): boolean =>
+  code === "busy" && waitedMs !== undefined && waitedMs < BUSY_PATIENCE_MS;
+
 export const isRetryable = (code: string | null | undefined): boolean =>
   typeof code === "string" && (RETRYABLE_ERRORS as readonly string[]).includes(code);
 
@@ -75,10 +90,13 @@ export function nextStatus(params: {
   errorCode: string | null | undefined;
   attempts: number;
   maxAttempts?: number;
+  /** Since the job was asked for. */
+  waitedMs?: number;
 }): JobStatus {
-  const { errorCode, attempts, maxAttempts = MAX_ATTEMPTS } = params;
+  const { errorCode, attempts, maxAttempts = MAX_ATTEMPTS, waitedMs } = params;
   if (!errorCode) return "done";
   if (!isRetryable(errorCode)) return "failed";
+  if (waitsForTurn(errorCode, waitedMs)) return "queued";
   return attempts >= maxAttempts ? "failed" : "queued";
 }
 

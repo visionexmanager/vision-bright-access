@@ -13728,6 +13728,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "Opsional. Hingga 3 lagu, masing-masing 16 MB. Gunakan hanya musik yang berhak Anda pakai.",
   "montage.readyMusic": "Tambahkan musik siap pakai",
   "montage.readyMusicHint": "Satu lagu untuk tiap suasana, bebas dipakai. Pilih suasananya di bawah.",
+  "montage.waitingTurn": "Studio sedang mengerjakan montase lain. Milik Anda menunggu giliran dan akan mulai sendiri. Biarkan halaman ini terbuka.",
   "montage.style": "Suasana",
   "montage.level": "Volume musik",
   "montage.normal": "Normal",

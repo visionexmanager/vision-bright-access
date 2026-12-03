@@ -14120,6 +14120,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "Optional. Up to 3 pieces, 16 MB each. Use only music you have the right to use.",
   "montage.readyMusic": "Add ready-made music",
   "montage.readyMusicHint": "One piece for each mood, free to use. Choose the mood below.",
+  "montage.waitingTurn": "The studio is busy with another montage. Yours is waiting and will start by itself. Keep this page open.",
   "montage.style": "Mood",
   "montage.level": "Music level",
   "montage.normal": "Normal",

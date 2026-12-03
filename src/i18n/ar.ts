@@ -14092,6 +14092,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "اختياري. حتى 3 مقطوعات، 16 ميغابايت لكل منها. استخدم موسيقى تملك حق استعمالها.",
   "montage.readyMusic": "أضف موسيقى جاهزة",
   "montage.readyMusicHint": "مقطوعة لكل جو، حرة الاستعمال. تختار الجو أدناه.",
+  "montage.waitingTurn": "الاستوديو مشغول بمونتاج آخر. طلبك بالانتظار وسيبدأ تلقائياً. أبقِ هذه الصفحة مفتوحة.",
   "montage.style": "الجو",
   "montage.level": "مستوى الموسيقى",
   "montage.normal": "عادي",

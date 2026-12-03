@@ -212,7 +212,7 @@ describe("a voice question, end to end", () => {
     // this is checked on the assistant's block rather than on the file.
     const askBlock = webhook.slice(
       webhook.indexOf("const asked = await askAssistant("),
-      webhook.indexOf("const parts = splitAnswer("),
+      webhook.indexOf("// ── The media queue ──"),
     );
     expect(askBlock.length).toBeGreaterThan(100);
     expect(askBlock.match(/askAssistant\(/g)?.length).toBe(1);

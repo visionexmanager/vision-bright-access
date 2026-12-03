@@ -13730,6 +13730,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "Facoltativo. Fino a 3 brani, 16 MB ciascuno. Usa solo musica che hai il diritto di usare.",
   "montage.readyMusic": "Aggiungi musica pronta",
   "montage.readyMusicHint": "Un brano per ogni atmosfera, libero da usare. Scegli l'atmosfera qui sotto.",
+  "montage.waitingTurn": "Lo studio è occupato con un altro montaggio. Il suo è in attesa e partirà da solo. Tenga aperta questa pagina.",
   "montage.style": "Atmosfera",
   "montage.level": "Volume della musica",
   "montage.normal": "Normale",

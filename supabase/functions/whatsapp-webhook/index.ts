@@ -482,7 +482,10 @@ import {
   LEASE_SECONDS,
   MAX_ATTEMPTS,
   queuedNotice,
+  waitsForTurn,
+  type JobStatus,
 } from "../_shared/whatsappMediaJobs.ts";
+import { isQueueKey, QUEUE_KEY_HEADER, ringQueue } from "../_shared/whatsappQueueBell.ts";
 import { runMediaJob, runMontageJob, runTranslateJob } from "../_shared/whatsappMediaWorker.ts";
 import {
   advanceMontage,
@@ -1169,6 +1172,25 @@ Deno.serve(async (req) => {
 
   if (req.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
+  }
+
+  // ── The queue's bell ───────────────────────────────────────────────────
+  // Not a delivery: no body is read and nothing is routed. It takes the next
+  // queued job and nothing else (`_shared/whatsappQueueBell.ts`).
+  const bell = req.headers.get(QUEUE_KEY_HEADER);
+  if (bell !== null) {
+    if (!await isQueueKey(bell, Deno.env.get("MEDIA_PROCESSOR_TOKEN"))) {
+      await recordSecurityEvent(service(), req, "webhook.queue_key_failed", "whatsapp-webhook");
+      return new Response("Forbidden", { status: 403 });
+    }
+    const run = newCorrelationId();
+    EdgeRuntime.waitUntil(runQueuedMediaJob({
+      db: service(),
+      correlationId: run,
+      log: createTelemetry({ correlation: run, kind: "queue" }),
+      here: null,
+    }));
+    return new Response("OK", { status: 202 });
   }
 
   // Read the raw body: Meta signs the exact bytes it sent, so re-serialising
@@ -2111,320 +2133,13 @@ Deno.serve(async (req) => {
         log("menu", { node: target, medium: shown.medium, sent: shown.sent, spokenFailed: shown.spokenFailed });
       };
 
-      /**
-       * Claim one queued conversion and run it to the end.
-       *
-       * Called from `EdgeRuntime.waitUntil` after the delivery has answered, so
-       * the ninety seconds happen where no redelivery is waiting on them.
-       *
-       * It claims *the oldest* job rather than the one this delivery created,
-       * and that is deliberate: it makes every inbound message a drain. A job
-       * whose worker was torn down mid-run has its lease expire and is picked
-       * up by whoever writes next, which is why this needs no scheduler at all
-       * — and this repository does not use pg_net, so it could not have had one
-       * without putting two credentials in the database.
-       *
-       * Everything it needs is bound here, once, because the ports are what
-       * `runMediaJob` is tested against and a second set built inline would be
-       * a second thing that can drift.
-       */
-      const drainOneMediaJob = async (): Promise<void> => {
-        try {
-          const { data: claimed, error } = await db
-            .rpc("whatsapp_claim_media_job", { _lease_seconds: LEASE_SECONDS, _max_attempts: MAX_ATTEMPTS });
-          if (error) {
-            console.error("[whatsapp] could not claim a media job:", describeError(error));
-            return;
-          }
-          const job = Array.isArray(claimed) ? claimed[0] : claimed;
-          if (!job) return;
-
-          const jobLanguage = (job.language ?? "en") as Language;
-
-          // The claim takes the oldest job of anybody, and this delivery may
-          // belong to somebody else: the file and every notice go to the job's
-          // own conversation, never to whoever's message happened to drain it.
-          let jobTo = incoming.from;
-          if (job.conversation_id !== conversationId) {
-            const { data: owner } = await db
-              .from("whatsapp_conversations")
-              .select("wa_phone")
-              .eq("id", job.conversation_id)
-              .maybeSingle();
-            if (!owner?.wa_phone) {
-              await db.rpc("whatsapp_finish_media_job", { _id: job.id, _status: "failed", _error_code: "no_recipient" });
-              return;
-            }
-            jobTo = owner.wa_phone as string;
-          }
-          const tellOwner = async (text: string, kind: "reply" | "unsupported") => {
-            if (jobTo === incoming.from) {
-              await reply(text, kind);
-            } else if (token && phoneNumberId) {
-              await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body: text });
-            }
-          };
-
-          if (job.operation === "montage") {
-            const montage = await runMontageJob(
-              {
-                id: job.id,
-                target: job.target,
-                source_media_id: job.source_media_id,
-                options: job.options ?? {},
-                attempts: job.attempts,
-              },
-              {
-                download: async (mediaId, kind) => {
-                  if (!token) return null;
-                  const media = await downloadMedia({
-                    mediaId,
-                    kind,
-                    // A music file is usually shared as a document, under any of these names.
-                    extraMimes: kind === "audio" ? MONTAGE_AUDIO_MIMES : undefined,
-                    token,
-                    trace: correlationId,
-                  });
-                  return media.ok ? media.bytes : null;
-                },
-                render: (input) => montageLocally(input),
-                deliver: async (bytes, mimeType, filename): Promise<DeliveryResult> => {
-                  if (!token || !phoneNumberId) return { outcome: "failed", reason: "whatsapp_transport_error", ms: 0 };
-                  const delivered = await deliverAsset({
-                    phoneNumberId,
-                    token,
-                    to: jobTo,
-                    asset: { bytes, mimeType, fileName: filename, caption: deliveryCaption(mimeType, jobLanguage) },
-                  });
-                  log("asset_delivery", { flow: "montage", ...deliveryLogFields(delivered, "bytes", mimeType) });
-                  return delivered;
-                },
-                finish: async (status, errorCode) => {
-                  await db.rpc("whatsapp_finish_media_job", { _id: job.id, _status: status, _error_code: errorCode });
-                  if (status === "failed" && typeof job.options?.trial === "string") {
-                    await db.rpc("trial_local_release", { _wa_phone: jobTo, _feature: job.options.trial });
-                  }
-                },
-                notify: async (kind) => {
-                  if (!token || !phoneNumberId) return;
-                  await sendWhatsAppText({
-                    phoneNumberId,
-                    token,
-                    to: jobTo,
-                    body: kind === "too_long" ? montageSay("tooLong", jobLanguage)
-                      : kind === "too_large" ? say("assetTooLarge", jobLanguage)
-                      : kind === "nothing_to_hear" ? montageSay("nothingToHear", jobLanguage)
-                      : montageSay("failed", jobLanguage),
-                  });
-                },
-                report: async (timeline, repeated) => {
-                  // By the numbers the sender knows their files by, if they re-ordered them.
-                  const numbers = Array.isArray(job.options?.clipNumbers) ? job.options.clipNumbers as number[] : null;
-                  const body = montageReport(timeline, repeated, jobLanguage, numbers);
-                  if (!body || !token || !phoneNumberId) return;
-                  await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body });
-                },
-                // Only while the draft is still open: somebody who has moved on
-                // is not handed buttons for a flow they left.
-                offerAdjustments: async () => {
-                  if (!token || !phoneNumberId) return;
-                  if (typeof job.options?.trial === "string") {
-                    await sendWhatsAppText({
-                      phoneNumberId, token, to: jobTo,
-                      body: montageSay("trialDone", jobLanguage).replace("{url}", PRICING_URL),
-                    });
-                    return;
-                  }
-                  const { data: held } = await db
-                    .from("whatsapp_conversations")
-                    .select("pending_operation")
-                    .eq("id", job.conversation_id)
-                    .maybeSingle();
-                  const pending = held?.pending_operation as Parameters<typeof readMontageDraft>[0];
-                  const open = readMontageDraft(pending, Date.now());
-                  if (open?.stage !== "done") return;
-                  // From the job, not the rows: these are the files that were rendered.
-                  await sendTappable(
-                    { phoneNumberId, token, to: jobTo, trace: correlationId },
-                    // The job's files are already in the sender's order: it is not applied twice.
-                    montagePrompt("done", jobLanguage, undefined, {
-                      ...open, order: null, items: montageJobItems(job.options),
-                    }),
-                  );
-                },
-              },
-            );
-            log("media_job", { outcome: montage, target: "montage", attempt: job.attempts });
-            return;
-          }
-
-          // Two kinds of work, one queue. The claim does not care which, and
-          // neither does the lease or the sweep — only the middle differs.
-          if (job.operation === "translate") {
-            const translated = await runTranslateJob(
-              {
-                id: job.id,
-                target: job.target,
-                source_media_id: job.source_media_id,
-                source_mime: job.source_mime,
-                source_filename: job.source_filename,
-                attempts: job.attempts,
-              },
-              {
-                download: async (mediaId) => {
-                  if (!token) return null;
-                  const media = await downloadMedia({
-                    mediaId, kind: "document", token, trace: correlationId,
-                  });
-                  return media.ok ? media.bytes : null;
-                },
-                extract: (bytes, mimeType, filename) => extractDocumentText({
-                  bytes,
-                  mimeType,
-                  filename,
-                  // Both readers are handed in because the module that owns
-                  // them imports `npm:pdf-parse`, and a module that imports
-                  // that cannot be loaded by the suite.
-                  readPdf: (input) => extractPdfText(input),
-                  readOffice: (input, mime) => readOfficeLocally({ bytes: input, mimeType: mime }),
-                }),
-                translate: async (text, target) => {
-                  // `askAssistant` takes the input and the provider as two
-                  // separate arguments, and its instruction belongs in
-                  // `systemParts`, not folded into the question text — the
-                  // same shape the other translation call site in this file
-                  // already uses via `streamChatCompletionWithFallback`.
-                  const answer = await askAssistant(
-                    {
-                      systemParts: [translateTextPrompt(LANGUAGE_ENDONYM[jobLanguage], target)],
-                      question: text,
-                    },
-                    chainProvider(),
-                  );
-                  return answer.status === "answered" ? answer.text : null;
-                },
-                sendText: async (text) => {
-                  await tellOwner(text, "reply");
-                  return true;
-                },
-                sendFile: async (content, filename, mime) => {
-                  if (!token || !phoneNumberId) return false;
-                  const delivered = await deliverAsset({
-                    phoneNumberId,
-                    token,
-                    to: jobTo,
-                    asset: {
-                      bytes: new TextEncoder().encode(content),
-                      mimeType: mime,
-                      fileName: filename,
-                      caption: deliveryCaption(mime, jobLanguage),
-                    },
-                  });
-                  log("asset_delivery", { flow: "translate", ...deliveryLogFields(delivered, "bytes", mime) });
-                  return delivered.outcome.startsWith("delivered_");
-                },
-                finish: async (status, errorCode) => {
-                  await db.rpc("whatsapp_finish_media_job", {
-                    _id: job.id, _status: status, _error_code: errorCode,
-                  });
-                },
-                // Each reason needs a different thing from the sender, which is
-                // why they are not one sentence. A scan needs a photograph of
-                // the page; an empty file needs a different file; a protected
-                // one needs an unprotected copy.
-                notify: async (reason) => {
-                  await tellOwner(
-                    reason === "scanned_pdf" ? scannedPdfNotice(jobLanguage)
-                      : reason === "encrypted_pdf" ? encryptedDocumentNotice(jobLanguage)
-                      : reason === "unsupported_format" ? unsupportedDocumentNotice(jobLanguage)
-                      : failedNotice(jobLanguage),
-                    "unsupported",
-                  );
-                },
-              },
-            );
-            log("media_job", { outcome: translated, target: "translate", attempt: job.attempts });
-            return;
-          }
-
-          const outcome = await runMediaJob(
-            {
-              id: job.id,
-              target: job.target,
-              options: job.options ?? {},
-              source_media_id: job.source_media_id,
-              source_filename: job.source_filename,
-              attempts: job.attempts,
-            },
-            {
-              download: async (mediaId) => {
-                if (!token) return null;
-                // A document conversion carries its source format in the options.
-                // It used to be downloaded as a "video" like everything else,
-                // and that kind's type list refuses a PDF, so every PDF to Word
-                // job failed at once and was retried until it gave up.
-                const isDocument = typeof job.options?.from === "string";
-                const media = await downloadMedia({
-                  mediaId,
-                  // Otherwise the ceiling that matters is the conversion
-                  // service's, and `video` carries the largest of the limits.
-                  kind: isDocument ? "document" : "video",
-                  extraMimes: isDocument ? DOC_CONVERT_MIMES : undefined,
-                  token,
-                  trace: correlationId,
-                });
-                return media.ok ? media.bytes : null;
-              },
-              // A long PDF is a job on the server; this worker is already off the request path, so it waits.
-              convert: (bytes, query) => convertMediaLocally({ bytes, query, followJobs: true, timeoutMs: 140_000 }),
-              deliver: async (bytes, mimeType, filename): Promise<DeliveryResult> => {
-                if (!token || !phoneNumberId) return { outcome: "failed", reason: "whatsapp_transport_error", ms: 0 };
-                const delivered = await deliverAsset({
-                  phoneNumberId,
-                  token,
-                  to: jobTo,
-                  asset: { bytes, mimeType, fileName: filename, caption: deliveryCaption(mimeType, jobLanguage) },
-                });
-                log("asset_delivery", { flow: "convert", ...deliveryLogFields(delivered, "bytes", mimeType) });
-                return delivered;
-              },
-              finish: async (status, errorCode) => {
-                await db.rpc("whatsapp_finish_media_job", {
-                  _id: job.id,
-                  _status: status,
-                  _error_code: errorCode,
-                });
-              },
-              // The sender is told in the language the job was created in, not
-              // the language of whatever message happened to drain it — this
-              // delivery may belong to somebody else entirely.
-              notify: async (kind) => {
-                if (!token || !phoneNumberId) return;
-                await sendWhatsAppText({
-                  phoneNumberId,
-                  token,
-                  to: jobTo,
-                  // A file too large for WhatsApp is not a failed conversion:
-                  // the sender is told what would get it through.
-                  body: kind === "too_large" ? say("assetTooLarge", jobLanguage) : failedNotice(jobLanguage),
-                });
-              },
-            },
-          );
-          log("media_job", { outcome, target: job.target, attempt: job.attempts });
-        } catch (e) {
-          // A drain that throws must not take the delivery with it — this runs
-          // after the response has already gone back, so there is nothing left
-          // to tell anybody.
-          console.error("[whatsapp] media drain failed:", describeError(e));
-        }
-      };
-
       // Every inbound message drains the queue, whatever it is. The queue was
       // meant to work that way from the start (see the comment above), but only
       // the branches that queue something ever called the drain, so a job that
       // failed once sat there until somebody asked for another conversion —
       // which is how two PDFs stayed unconverted for hours. Cheap when empty.
+      const drainOneMediaJob = () =>
+        runQueuedMediaJob({ db, correlationId, log, here: { conversationId, from: incoming.from, reply } });
       if (token && phoneNumberId) EdgeRuntime.waitUntil(drainOneMediaJob());
 
       /**
@@ -7784,3 +7499,341 @@ Deno.serve(async (req) => {
 
   return new Response("OK", { status: 200 });
 });
+
+// ── The media queue ────────────────────────────────────────────────────────
+// Below the handler on purpose: it is run by a delivery and by the queue's
+// bell, which has no delivery.
+
+/** What a run of the queue is given. */
+interface QueueRun {
+  db: ReturnType<typeof service>;
+  correlationId: string;
+  log: ReturnType<typeof createTelemetry>;
+  /** The delivery that set this off, when one did: its sender is answered through it. */
+  here: { conversationId: string; from: string; reply: (body: string, kind: string) => Promise<void> } | null;
+}
+
+/**
+ * Claim one queued conversion and run it to the end.
+ *
+ * Called from `EdgeRuntime.waitUntil` after the delivery has answered, so
+ * the ninety seconds happen where no redelivery is waiting on them. The
+ * queue's bell calls it too, with no delivery at all (`here` is null).
+ *
+ * It claims *the oldest* job rather than the one this delivery created,
+ * and that is deliberate: it makes every inbound message a drain. A job
+ * whose worker was torn down mid-run has its lease expire and is picked
+ * up by whoever writes next, or by the bell: a job that ends rings it, and
+ * the processing service rings it on a timer, so no scheduler in the
+ * database and no credential in it is needed.
+ *
+ * A job the service was too busy for goes back in line without spending an
+ * attempt (`whatsappMediaJobs.ts`).
+ *
+ * Everything it needs is bound here, once, because the ports are what
+ * `runMediaJob` is tested against and a second set built inline would be
+ * a second thing that can drift.
+ */
+async function runQueuedMediaJob(run: QueueRun): Promise<void> {
+  const { db, correlationId, log, here } = run;
+  const token = Deno.env.get("WHATSAPP_TOKEN");
+  const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+  // Set once a job has reached its end: there may be another behind it.
+  let settled = false;
+  try {
+    const { data: claimed, error } = await db
+      .rpc("whatsapp_claim_media_job", { _lease_seconds: LEASE_SECONDS, _max_attempts: MAX_ATTEMPTS });
+    if (error) {
+      console.error("[whatsapp] could not claim a media job:", describeError(error));
+      return;
+    }
+    const job = Array.isArray(claimed) ? claimed[0] : claimed;
+    if (!job) return;
+
+    const jobLanguage = (job.language ?? "en") as Language;
+    const waitedMs = Date.now() - Date.parse(job.created_at);
+    const finishJob = async (status: JobStatus, errorCode: string | null) => {
+      if (status === "queued" && waitsForTurn(errorCode, waitedMs)) {
+        await db.rpc("whatsapp_requeue_busy_media_job", { _id: job.id });
+        return;
+      }
+      settled = status !== "queued";
+      await db.rpc("whatsapp_finish_media_job", { _id: job.id, _status: status, _error_code: errorCode });
+    };
+
+    // The claim takes the oldest job of anybody, and this delivery may
+    // belong to somebody else: the file and every notice go to the job's
+    // own conversation, never to whoever's message happened to drain it.
+    const asker = here && job.conversation_id === here.conversationId ? here : null;
+    let jobTo = asker?.from ?? "";
+    if (!asker) {
+      const { data: owner } = await db
+        .from("whatsapp_conversations")
+        .select("wa_phone")
+        .eq("id", job.conversation_id)
+        .maybeSingle();
+      if (!owner?.wa_phone) {
+        await finishJob("failed", "no_recipient");
+        return;
+      }
+      jobTo = owner.wa_phone as string;
+    }
+    const tellOwner = async (text: string, kind: "reply" | "unsupported") => {
+      if (asker) {
+        await asker.reply(text, kind);
+      } else if (token && phoneNumberId) {
+        await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body: text });
+      }
+    };
+
+    if (job.operation === "montage") {
+      const montage = await runMontageJob(
+        {
+          id: job.id,
+          target: job.target,
+          source_media_id: job.source_media_id,
+          options: job.options ?? {},
+          attempts: job.attempts,
+          waitedMs,
+        },
+        {
+          download: async (mediaId, kind) => {
+            if (!token) return null;
+            const media = await downloadMedia({
+              mediaId,
+              kind,
+              // A music file is usually shared as a document, under any of these names.
+              extraMimes: kind === "audio" ? MONTAGE_AUDIO_MIMES : undefined,
+              token,
+              trace: correlationId,
+            });
+            return media.ok ? media.bytes : null;
+          },
+          render: (input) => montageLocally(input),
+          deliver: async (bytes, mimeType, filename): Promise<DeliveryResult> => {
+            if (!token || !phoneNumberId) return { outcome: "failed", reason: "whatsapp_transport_error", ms: 0 };
+            const delivered = await deliverAsset({
+              phoneNumberId,
+              token,
+              to: jobTo,
+              asset: { bytes, mimeType, fileName: filename, caption: deliveryCaption(mimeType, jobLanguage) },
+            });
+            log("asset_delivery", { flow: "montage", ...deliveryLogFields(delivered, "bytes", mimeType) });
+            return delivered;
+          },
+          finish: async (status, errorCode) => {
+            await finishJob(status, errorCode);
+            if (status === "failed" && typeof job.options?.trial === "string") {
+              await db.rpc("trial_local_release", { _wa_phone: jobTo, _feature: job.options.trial });
+            }
+          },
+          notify: async (kind) => {
+            if (!token || !phoneNumberId) return;
+            await sendWhatsAppText({
+              phoneNumberId,
+              token,
+              to: jobTo,
+              body: kind === "too_long" ? montageSay("tooLong", jobLanguage)
+                : kind === "too_large" ? say("assetTooLarge", jobLanguage)
+                : kind === "nothing_to_hear" ? montageSay("nothingToHear", jobLanguage)
+                : montageSay("failed", jobLanguage),
+            });
+          },
+          report: async (timeline, repeated) => {
+            // By the numbers the sender knows their files by, if they re-ordered them.
+            const numbers = Array.isArray(job.options?.clipNumbers) ? job.options.clipNumbers as number[] : null;
+            const body = montageReport(timeline, repeated, jobLanguage, numbers);
+            if (!body || !token || !phoneNumberId) return;
+            await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body });
+          },
+          // Only while the draft is still open: somebody who has moved on
+          // is not handed buttons for a flow they left.
+          offerAdjustments: async () => {
+            if (!token || !phoneNumberId) return;
+            if (typeof job.options?.trial === "string") {
+              await sendWhatsAppText({
+                phoneNumberId, token, to: jobTo,
+                body: montageSay("trialDone", jobLanguage).replace("{url}", PRICING_URL),
+              });
+              return;
+            }
+            const { data: held } = await db
+              .from("whatsapp_conversations")
+              .select("pending_operation")
+              .eq("id", job.conversation_id)
+              .maybeSingle();
+            const pending = held?.pending_operation as Parameters<typeof readMontageDraft>[0];
+            const open = readMontageDraft(pending, Date.now());
+            if (open?.stage !== "done") return;
+            // From the job, not the rows: these are the files that were rendered.
+            await sendTappable(
+              { phoneNumberId, token, to: jobTo, trace: correlationId },
+              // The job's files are already in the sender's order: it is not applied twice.
+              montagePrompt("done", jobLanguage, undefined, {
+                ...open, order: null, items: montageJobItems(job.options),
+              }),
+            );
+          },
+        },
+      );
+      log("media_job", { outcome: montage, target: "montage", attempt: job.attempts });
+      return;
+    }
+
+    // Two kinds of work, one queue. The claim does not care which, and
+    // neither does the lease or the sweep — only the middle differs.
+    if (job.operation === "translate") {
+      const translated = await runTranslateJob(
+        {
+          id: job.id,
+          target: job.target,
+          source_media_id: job.source_media_id,
+          source_mime: job.source_mime,
+          source_filename: job.source_filename,
+          attempts: job.attempts,
+          waitedMs,
+        },
+        {
+          download: async (mediaId) => {
+            if (!token) return null;
+            const media = await downloadMedia({
+              mediaId, kind: "document", token, trace: correlationId,
+            });
+            return media.ok ? media.bytes : null;
+          },
+          extract: (bytes, mimeType, filename) => extractDocumentText({
+            bytes,
+            mimeType,
+            filename,
+            // Both readers are handed in because the module that owns
+            // them imports `npm:pdf-parse`, and a module that imports
+            // that cannot be loaded by the suite.
+            readPdf: (input) => extractPdfText(input),
+            readOffice: (input, mime) => readOfficeLocally({ bytes: input, mimeType: mime }),
+          }),
+          translate: async (text, target) => {
+            // `askAssistant` takes the input and the provider as two
+            // separate arguments, and its instruction belongs in
+            // `systemParts`, not folded into the question text — the
+            // same shape the other translation call site in this file
+            // already uses via `streamChatCompletionWithFallback`.
+            const answer = await askAssistant(
+              {
+                systemParts: [translateTextPrompt(LANGUAGE_ENDONYM[jobLanguage], target)],
+                question: text,
+              },
+              chainProvider(),
+            );
+            return answer.status === "answered" ? answer.text : null;
+          },
+          sendText: async (text) => {
+            await tellOwner(text, "reply");
+            return true;
+          },
+          sendFile: async (content, filename, mime) => {
+            if (!token || !phoneNumberId) return false;
+            const delivered = await deliverAsset({
+              phoneNumberId,
+              token,
+              to: jobTo,
+              asset: {
+                bytes: new TextEncoder().encode(content),
+                mimeType: mime,
+                fileName: filename,
+                caption: deliveryCaption(mime, jobLanguage),
+              },
+            });
+            log("asset_delivery", { flow: "translate", ...deliveryLogFields(delivered, "bytes", mime) });
+            return delivered.outcome.startsWith("delivered_");
+          },
+          finish: finishJob,
+          // Each reason needs a different thing from the sender, which is
+          // why they are not one sentence. A scan needs a photograph of
+          // the page; an empty file needs a different file; a protected
+          // one needs an unprotected copy.
+          notify: async (reason) => {
+            await tellOwner(
+              reason === "scanned_pdf" ? scannedPdfNotice(jobLanguage)
+                : reason === "encrypted_pdf" ? encryptedDocumentNotice(jobLanguage)
+                : reason === "unsupported_format" ? unsupportedDocumentNotice(jobLanguage)
+                : failedNotice(jobLanguage),
+              "unsupported",
+            );
+          },
+        },
+      );
+      log("media_job", { outcome: translated, target: "translate", attempt: job.attempts });
+      return;
+    }
+
+    const outcome = await runMediaJob(
+      {
+        id: job.id,
+        target: job.target,
+        options: job.options ?? {},
+        source_media_id: job.source_media_id,
+        source_filename: job.source_filename,
+        attempts: job.attempts,
+        waitedMs,
+      },
+      {
+        download: async (mediaId) => {
+          if (!token) return null;
+          // A document conversion carries its source format in the options.
+          // It used to be downloaded as a "video" like everything else,
+          // and that kind's type list refuses a PDF, so every PDF to Word
+          // job failed at once and was retried until it gave up.
+          const isDocument = typeof job.options?.from === "string";
+          const media = await downloadMedia({
+            mediaId,
+            // Otherwise the ceiling that matters is the conversion
+            // service's, and `video` carries the largest of the limits.
+            kind: isDocument ? "document" : "video",
+            extraMimes: isDocument ? DOC_CONVERT_MIMES : undefined,
+            token,
+            trace: correlationId,
+          });
+          return media.ok ? media.bytes : null;
+        },
+        // A long PDF is a job on the server; this worker is already off the request path, so it waits.
+        convert: (bytes, query) => convertMediaLocally({ bytes, query, followJobs: true, timeoutMs: 140_000 }),
+        deliver: async (bytes, mimeType, filename): Promise<DeliveryResult> => {
+          if (!token || !phoneNumberId) return { outcome: "failed", reason: "whatsapp_transport_error", ms: 0 };
+          const delivered = await deliverAsset({
+            phoneNumberId,
+            token,
+            to: jobTo,
+            asset: { bytes, mimeType, fileName: filename, caption: deliveryCaption(mimeType, jobLanguage) },
+          });
+          log("asset_delivery", { flow: "convert", ...deliveryLogFields(delivered, "bytes", mimeType) });
+          return delivered;
+        },
+        finish: finishJob,
+        // The sender is told in the language the job was created in, not
+        // the language of whatever message happened to drain it — this
+        // delivery may belong to somebody else entirely.
+        notify: async (kind) => {
+          if (!token || !phoneNumberId) return;
+          await sendWhatsAppText({
+            phoneNumberId,
+            token,
+            to: jobTo,
+            // A file too large for WhatsApp is not a failed conversion:
+            // the sender is told what would get it through.
+            body: kind === "too_large" ? say("assetTooLarge", jobLanguage) : failedNotice(jobLanguage),
+          });
+        },
+      },
+    );
+    log("media_job", { outcome, target: job.target, attempt: job.attempts });
+  } catch (e) {
+    // A drain that throws must not take the delivery with it — this runs
+    // after the response has already gone back, so there is nothing left
+    // to tell anybody.
+    console.error("[whatsapp] media drain failed:", describeError(e));
+  } finally {
+    if (settled) {
+      await ringQueue({ baseUrl: Deno.env.get("SUPABASE_URL"), token: Deno.env.get("MEDIA_PROCESSOR_TOKEN") });
+    }
+  }
+}
