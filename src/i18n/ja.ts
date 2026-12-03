@@ -13728,6 +13728,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "任意。音楽は3曲まで、各16MB。利用する権利のある音楽だけを使ってください。",
   "montage.readyMusic": "用意された音楽を追加",
   "montage.readyMusicHint": "雰囲気ごとに1曲、自由に使えます。雰囲気は下で選びます。",
+  "montage.waitingTurn": "スタジオは別のモンタージュを処理中です。順番が来ると自動で始まります。このページを開いたままにしてください。",
   "montage.style": "雰囲気",
   "montage.level": "音楽の音量",
   "montage.normal": "標準",

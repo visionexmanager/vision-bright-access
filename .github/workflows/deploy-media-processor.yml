@@ -170,8 +170,14 @@ jobs:
         if: inputs.action == 'deploy'
         env:
           TOKEN: ${{ secrets.PROCESSOR_TOKEN }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
         run: |
           set -uo pipefail
+          # Where the media queue's bell is rung once a minute (queuebell.mjs).
+          # Without the secret it stays empty and the queue is only run by
+          # incoming messages, as before.
+          QUEUE_URL=''
+          [ -n "${SUPABASE_URL:-}" ] && QUEUE_URL="${SUPABASE_URL%/}/functions/v1/whatsapp-webhook"
           # Its own connection, because stdin can only carry one thing. The
           # first version piped the token into an ssh call that also had a
           # heredoc; the heredoc won, the pipe was discarded, and the remote
@@ -188,7 +194,7 @@ jobs:
           # TRANSLATOR_URL likewise, for deploy-translator.yml: inert until that
           # container runs and the Edge Function's LOCAL_TRANSLATE is `on`.
           # CHAT_URL likewise, for deploy-local-chat.yml and LOCAL_CHAT.
-          printf 'PROCESSOR_TOKEN=%s\nDESCRIBER_URL=http://host.docker.internal:8098\nTRANSLATOR_URL=http://host.docker.internal:8097\nCHAT_URL=http://host.docker.internal:8096\n' "$TOKEN" \
+          printf 'PROCESSOR_TOKEN=%s\nDESCRIBER_URL=http://host.docker.internal:8098\nTRANSLATOR_URL=http://host.docker.internal:8097\nCHAT_URL=http://host.docker.internal:8096\nQUEUE_URL=%s\n' "$TOKEN" "$QUEUE_URL" \
             | ssh target 'umask 077 && cat > ~/.visionex-processor.env'
           echo "Token delivered."
 
@@ -279,6 +285,10 @@ jobs:
           echo "(the container publishes to 127.0.0.1 only; nginx was not touched)"
           echo
           echo "free RAM      : $(free -m | awk '/^Mem:/{print $7" MB available"}')"
+          # Status codes only. 202 means the queue heard it.
+          sleep 6
+          echo "queue bell    :"
+          sudo docker logs visionex-media 2>&1 | grep queue_bell | tail -3 | sed 's/^/  /' || true
           REMOTE
           say '```'
 

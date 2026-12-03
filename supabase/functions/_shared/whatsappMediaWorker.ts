@@ -38,6 +38,8 @@ export interface MediaJob {
   /** The sender's own file name, when Meta gave one (documents). */
   source_filename?: string | null;
   attempts: number;
+  /** Since it was asked for: how long a busy service is waited on. */
+  waitedMs?: number;
 }
 
 /**
@@ -181,7 +183,7 @@ export async function runMediaJob(job: MediaJob, ports: WorkerPorts): Promise<Jo
     code = "network";
   }
 
-  const status = nextStatus({ errorCode: code, attempts: job.attempts });
+  const status = nextStatus({ errorCode: code, attempts: job.attempts, waitedMs: job.waitedMs });
   await ports.finish(status, code);
 
   // Only at the end, and only once. A job going back into the queue is not
@@ -205,6 +207,8 @@ export interface MontageJob {
   source_media_id: string;
   options?: Record<string, unknown> | null;
   attempts: number;
+  /** Since it was asked for: how long a busy service is waited on. */
+  waitedMs?: number;
 }
 
 export type MontageNotice = "failed" | "too_large" | "too_long" | "nothing_to_hear";
@@ -318,7 +322,7 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
     code = "network";
   }
 
-  const status = nextStatus({ errorCode: code, attempts: job.attempts });
+  const status = nextStatus({ errorCode: code, attempts: job.attempts, waitedMs: job.waitedMs });
   await ports.finish(status, code);
   if (status === "done") {
     if (made?.timeline) await ports.report(made.timeline, made.repeated === true);
@@ -347,6 +351,8 @@ export interface TranslateJob {
   source_mime?: string | null;
   source_filename?: string | null;
   attempts: number;
+  /** Since it was asked for: how long a busy service is waited on. */
+  waitedMs?: number;
 }
 
 export interface TranslatePorts {
@@ -456,7 +462,7 @@ export async function runTranslateJob(
     code = "network";
   }
 
-  const status = nextStatus({ errorCode: code, attempts: job.attempts });
+  const status = nextStatus({ errorCode: code, attempts: job.attempts, waitedMs: job.waitedMs });
   await ports.finish(status, code);
 
   // Told once, and only if they have not been told something more useful

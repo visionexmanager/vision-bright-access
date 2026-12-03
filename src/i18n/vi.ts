@@ -13728,6 +13728,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "Không bắt buộc. Tối đa 3 bài, mỗi bài 16 MB. Chỉ dùng nhạc bạn có quyền dùng.",
   "montage.readyMusic": "Thêm nhạc có sẵn",
   "montage.readyMusicHint": "Mỗi không khí một bản nhạc, được dùng tự do. Chọn không khí ở bên dưới.",
+  "montage.waitingTurn": "Phòng dựng đang bận với một montage khác. Montage của bạn đang chờ và sẽ tự bắt đầu. Hãy giữ trang này mở.",
   "montage.style": "Không khí",
   "montage.level": "Âm lượng nhạc",
   "montage.normal": "Bình thường",

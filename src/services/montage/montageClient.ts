@@ -165,21 +165,69 @@ export function readTimeline(header: string | null): MontageMoment[] {
   });
 }
 
-export async function renderMontage(files: MontageFiles, settings: MontageSettings): Promise<MontageOutcome> {
+/** How often a waiting page asks whether it is its turn, and for how long at most. */
+export const MONTAGE_TURN_EVERY_MS = 10_000;
+export const MONTAGE_TURN_PATIENCE_MS = 15 * 60_000;
+
+export interface MontageWait {
+  /** Told once, when the studio turns out to be busy and the waiting starts. */
+  onWaiting?: () => void;
+  /** Stops the waiting: the page was left. */
+  signal?: AbortSignal;
+  every?: number;
+  patience?: number;
+}
+
+const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) => {
+  const timer = setTimeout(resolve, ms);
+  signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
+});
+
+export async function renderMontage(
+  files: MontageFiles,
+  settings: MontageSettings,
+  { onWaiting, signal, every = MONTAGE_TURN_EVERY_MS, patience = MONTAGE_TURN_PATIENCE_MS }: MontageWait = {},
+): Promise<MontageOutcome> {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return { ok: false, error: "errSignIn" };
     const base = (supabase as unknown as { functionsUrl?: string }).functionsUrl
       ?? `${(import.meta as { env?: Record<string, string> }).env?.VITE_SUPABASE_URL ?? ""}/functions/v1`;
     const { query, body } = montageRequest(files, settings);
-    const response = await fetch(`${base}/file-convert?${query}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/octet-stream" },
-      body,
-    });
-    if (!response.ok) {
+    // A long wait can outlive the token it started with.
+    const authorization = async () =>
+      `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? session.access_token}`;
+    const started = Date.now();
+    let waiting = false;
+    let response: Response;
+    for (;;) {
+      response = await fetch(`${base}/file-convert?${query}`, {
+        method: "POST",
+        headers: { Authorization: await authorization(), "Content-Type": "application/octet-stream" },
+        body,
+        signal,
+      });
+      if (response.ok) break;
       const answer = (await response.json().catch(() => ({}))) as { code?: string };
-      return { ok: false, error: montageErrorKey(response.status, answer.code) };
+      // Only `busy` is a queue. A timeout or an outage is said, not repeated.
+      if (answer.code !== "busy" || Date.now() - started >= patience) {
+        return { ok: false, error: montageErrorKey(response.status, answer.code) };
+      }
+      if (!waiting) onWaiting?.();
+      waiting = true;
+      // Asked without the files, so that waiting does not upload them over and over.
+      for (;;) {
+        await pause(every, signal);
+        if (signal?.aborted) return { ok: false, error: "failed" };
+        if (Date.now() - started >= patience) return { ok: false, error: "errBusy" };
+        const turn = await fetch(`${base}/file-convert?kind=montage&ask=turn`, {
+          method: "POST",
+          headers: { Authorization: await authorization() },
+          signal,
+        });
+        const said = (await turn.json().catch(() => ({}))) as { busy?: boolean };
+        if (said.busy !== true) break;
+      }
     }
     return {
       ok: true,

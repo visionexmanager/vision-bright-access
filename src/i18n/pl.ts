@@ -13730,6 +13730,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "Opcjonalnie. Do 3 utworów, po 16 MB. Używaj tylko muzyki, do której masz prawa.",
   "montage.readyMusic": "Dodaj gotową muzykę",
   "montage.readyMusicHint": "Po jednym utworze na każdy nastrój, do swobodnego użytku. Nastrój wybierzesz niżej.",
+  "montage.waitingTurn": "Studio jest zajęte innym montażem. Twój czeka i rozpocznie się sam. Nie zamykaj tej strony.",
   "montage.style": "Nastrój",
   "montage.level": "Głośność muzyki",
   "montage.normal": "Normalna",

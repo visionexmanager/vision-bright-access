@@ -45,6 +45,7 @@ import {
   renderMontage,
   splitMontageBody,
 } from "./montage.mjs";
+import { startQueueBell } from "./queuebell.mjs";
 import {
   MAX_PDF_BYTES,
   PDFINFO_TIMEOUT_MS,
@@ -2064,6 +2065,12 @@ const server = createServer(async (req, res) => {
       });
     }
 
+    // Whether a montage would be taken now, so that a caller can wait for its
+    // turn without sending a hundred megabytes to find out.
+    if (req.method === "GET" && url.pathname === "/montage/status") {
+      return send(res, 200, { ok: true, busy: montageRunning });
+    }
+
     if (req.method === "POST" && url.pathname === "/ocr") {
       return await handleOcr(req, res, correlation);
     }
@@ -2168,6 +2175,15 @@ server.headersTimeout = 10_000;
 
 server.listen(PORT, HOST, () => {
   log("listening", { port: PORT, authenticated: !!TOKEN });
+  const bell = startQueueBell({
+    url: process.env.QUEUE_URL,
+    token: TOKEN,
+    // A status code and nothing else: not the address, never the key.
+    onChange: (status) => log("queue_bell", { status }),
+  });
+  log("queue_bell", { configured: !!bell });
+  // Once soon after starting, so a deployment can be seen to have worked.
+  if (bell) setTimeout(bell.ring, 3_000).unref();
   if (!TOKEN) {
     // Loud, because the service is running and refusing everything, which from
     // the outside looks identical to a broken deployment.

@@ -13728,6 +13728,7 @@ export const translations: Record<string, string> = {
   "montage.musicHint": "可选。最多3首音乐，每首16MB。请只使用您有权使用的音乐。",
   "montage.readyMusic": "添加现成音乐",
   "montage.readyMusicHint": "每种氛围一首曲子，可自由使用。请在下方选择氛围。",
+  "montage.waitingTurn": "工作室正在制作另一个蒙太奇。您的任务正在排队，轮到时会自动开始。请保持此页面打开。",
   "montage.style": "氛围",
   "montage.level": "音乐音量",
   "montage.normal": "正常",

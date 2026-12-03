@@ -232,7 +232,7 @@ describe("the seam itself", () => {
   });
 
   it("logs provenance and timing, never the prompt or the answer", () => {
-    const askBlock = webhook.slice(webhook.indexOf("const asked = await askAssistant("), webhook.indexOf("const parts = splitAnswer("));
+    const askBlock = webhook.slice(webhook.indexOf("const asked = await askAssistant("), webhook.indexOf("// ── The media queue ──"));
     expect(askBlock).toContain("provider: asked.provider");
     expect(askBlock).toContain("ms: asked.ms");
     expect(askBlock).toContain("chars: asked.text.length");
@@ -262,7 +262,7 @@ describe("the seam itself", () => {
   });
 
   it("answers a failed, timed-out or empty ask with the same friendly sentence", () => {
-    const askBlock = webhook.slice(webhook.indexOf("const asked = await askAssistant("), webhook.indexOf("const parts = splitAnswer("));
+    const askBlock = webhook.slice(webhook.indexOf("const asked = await askAssistant("), webhook.indexOf("// ── The media queue ──"));
     expect(askBlock).toContain('await reply(failureNotice(answerLanguage), "handover");');
     expect(askBlock.match(/await reply\(failureNotice/g)?.length).toBe(1);
   });

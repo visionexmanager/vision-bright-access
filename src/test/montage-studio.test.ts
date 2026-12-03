@@ -1237,15 +1237,21 @@ describe("the website's upload", () => {
   it("puts the montage behind the same gate and daily allowance as a conversion", () => {
     const source = readFileSync("supabase/functions/file-convert/index.ts", "utf8");
     const handler = source.slice(source.indexOf("Deno.serve("));
-    const render = handler.indexOf("return await renderMontageUpload(");
+    const render = handler.indexOf("return await renderMontageCounted(");
     expect(render).toBeGreaterThan(-1);
     for (const gate of ["auth.getUser()", "subscriptionGate(serviceClient", "maySeeSection(serviceClient", "check_ai_rate_limit"]) {
       expect(handler.indexOf(gate), gate).toBeGreaterThan(-1);
       expect(handler.indexOf(gate), gate).toBeLessThan(render);
     }
     // One render behind all of those, and one behind the free week's counted try.
-    expect(handler.match(/renderMontageUpload\(/g)).toHaveLength(2);
-    expect(handler).toContain("render: () => renderMontageUpload(");
+    // The upload is read in one place, which only those two reach.
+    expect(handler.match(/renderMontageUpload\(/g)).toHaveLength(1);
+    expect(handler.match(/renderMontageCounted\(/g)).toHaveLength(2);
+    expect(handler).toContain("render: () => renderMontageCounted(");
+    // "Is it my turn?" needs a signed-in caller and answers one boolean.
+    const turn = handler.indexOf('turn.get("ask") === "turn"');
+    expect(turn).toBeGreaterThan(handler.indexOf("auth.getUser()"));
+    expect(handler).toContain("return json({ busy: await montageBusy() }, 200, cors);");
     expect(source.match(/montageLocally\(upload\)/g)).toHaveLength(1);
   });
 

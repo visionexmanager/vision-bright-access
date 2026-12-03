@@ -62,6 +62,15 @@ export default function MontageStudio() {
   const [title, setTitle] = useState("");
   const [credit, setCredit] = useState("");
   const [working, setWorking] = useState(false);
+  // The studio is rendering somebody else's: this one is waiting for its turn.
+  const [waiting, setWaiting] = useState(false);
+  // Leaving the page ends the wait, and with it the upload that would follow.
+  const leaving = useRef(new AbortController());
+  useEffect(() => {
+    const controller = new AbortController();
+    leaving.current = controller;
+    return () => controller.abort();
+  }, []);
   const [error, setError] = useState("");
   // Said beside the way to subscribe, whenever the free try is used up.
   const [trialUsed, setTrialUsed] = useState(false);
@@ -184,8 +193,9 @@ export default function MontageStudio() {
     setWorking(true);
     const outcome = await renderMontage(files, {
       ...settings, ...effects, output, length: asksLength ? settings.length : "0",
-    });
+    }, { onWaiting: () => setWaiting(true), signal: leaving.current.signal });
     setWorking(false);
+    setWaiting(false);
     setTrialUsed(outcome.ok !== true && outcome.error === "errTrialUsed");
     if (outcome.ok !== true) return setError(m(outcome.error));
     setResult({
@@ -444,7 +454,7 @@ export default function MontageStudio() {
           <Button type="submit" size="lg" className="w-full" aria-disabled={working}>
             {working ? m("working") : m("submit")}
           </Button>
-          <p role="status" className="text-center">{working ? m("working") : result ? m("ready") : ""}</p>
+          <p role="status" className="text-center">{working ? m(waiting ? "waitingTurn" : "working") : result ? m("ready") : ""}</p>
           {error && <p role="alert" className="font-medium text-destructive">{error}</p>}
           {error && trialUsed && (
             <p><Link to="/pricing" className="underline">{m("subscribe")}</Link></p>

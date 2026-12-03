@@ -46,6 +46,7 @@ import {
   fetchDocJob,
   MAX_CONVERT_UPLOAD_BYTES,
   MONTAGE_BODY_LIMIT,
+  montageBusy,
   montageLocally,
   processorConfig,
   readMontageUpload,
@@ -161,6 +162,24 @@ Deno.serve(async (req: Request) => {
   const { data: { user }, error: authErr } = await userClient.auth.getUser();
   if (authErr || !user) return json({ error: "Unauthorized" }, 401, cors);
 
+  // "Is it my turn?", asked by a page that was told the studio is busy. It
+  // renders nothing, counts nothing and says one boolean, so it sits ahead of
+  // the plan and the daily allowance.
+  const turn = new URL(req.url).searchParams;
+  if (turn.get("kind") === "montage" && turn.get("ask") === "turn") {
+    return json({ busy: await montageBusy() }, 200, cors);
+  }
+
+  // A montage the service was too busy for did no work: its count is handed back.
+  const renderMontageCounted = async (url: URL): Promise<Response> => {
+    const made = await renderMontageUpload(req, url, cors);
+    // 503 from the render means `busy` and nothing else.
+    if (made.status === 503) {
+      await serviceClient.rpc("refund_ai_rate_limit", { _user_id: user.id, _function_name: "file-convert" });
+    }
+    return made;
+  };
+
   // Subscription gate: no AI work, limit, VX charge or provider call without an active paid plan.
   const refused = await subscriptionGate(serviceClient, req, user.id, cors);
   // The one thing the free week may do here: its single montage of each kind
@@ -175,7 +194,7 @@ Deno.serve(async (req: Request) => {
         withinDailyLimit: async () =>
           (await serviceClient.rpc("check_ai_rate_limit", { _user_id: user.id, _function_name: "file-convert" }))
             .data !== false,
-        render: () => renderMontageUpload(req, asked, cors),
+        render: () => renderMontageCounted(asked),
       },
       { userId: user.id, output: asked.searchParams.get("output"), headers: cors },
     );
@@ -263,7 +282,7 @@ Deno.serve(async (req: Request) => {
 
   // ── A montage ─────────────────────────────────────────────────────────────
 
-  if (isMontage) return await renderMontageUpload(req, url, cors);
+  if (isMontage) return await renderMontageCounted(url);
 
   // ── The request ───────────────────────────────────────────────────────────
 
