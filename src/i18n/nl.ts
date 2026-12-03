@@ -13728,6 +13728,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "Optioneel. Maximaal 3 opnames, in deze volgorde, elk 16 MB.",
   "montage.music": "Muziek",
   "montage.musicHint": "Optioneel. Maximaal 3 nummers, elk 16 MB. Gebruik alleen muziek die je mag gebruiken.",
+  "montage.readyMusic": "Kant-en-klare muziek toevoegen",
+  "montage.readyMusicHint": "Eén stuk per sfeer, vrij te gebruiken. Kies de sfeer hieronder.",
   "montage.style": "Sfeer",
   "montage.level": "Muziekvolume",
   "montage.normal": "Normaal",

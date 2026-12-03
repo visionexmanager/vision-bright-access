@@ -342,6 +342,90 @@ describe("the finish", () => {
   });
 });
 
+describe("ready music and recorded sounds", () => {
+  const at30 = (kind: string, recorded: string | null) => engine.effectArgs(kind, 30, "o.wav", recorded).join(" ");
+
+  it("repeats a recorded bed to length, plays a recorded stroke once, and generates without a file", () => {
+    expect(at30("rain", "rain.flac")).toMatch(/-stream_loop -1 -i rain\.flac -t 30 /);
+    expect(at30("chime", "chime.wav")).not.toMatch(/stream_loop|lavfi/);
+    expect(at30("waves", null)).toContain("lavfi");
+  });
+
+  it("has a track for every mood and a recording for every added sound", () => {
+    expect(Object.keys(engine.READY_MUSIC)).toEqual(Object.keys(engine.STYLES));
+    expect(Object.keys(engine.RECORDED_SOUNDS)).toEqual(engine.SOUND_EFFECTS.filter((s: string) => s !== "none"));
+    const made = readFileSync("services/media-processor/assets.sh", "utf8");
+    for (const name of [...Object.values(engine.READY_MUSIC), ...Object.values(engine.RECORDED_SOUNDS)]) {
+      expect(made, String(name)).toContain(`$out/${name}`);
+    }
+  });
+
+  it("fetches every source over a checksum", () => {
+    const image = readFileSync("services/media-processor/Dockerfile", "utf8");
+    const block = image.slice(image.indexOf("COPY assets.sh"), image.indexOf("# ── Who it runs as"));
+    const named = [...block.matchAll(/curl -fsSL -o "?([\w$]+\.\w+)/g)].map((m) => m[1]);
+    const summed = [...block.matchAll(/^\s+[0-9a-f]{64} (\S+) \\\r?$/gm)].map((m) => m[1]);
+    expect(named).toHaveLength(7);
+    expect(summed).toHaveLength(10);
+    for (const name of named.filter((n) => !n.includes("$"))) expect(summed, name).toContain(name);
+    expect(block).toContain("sha256sum -c -");
+  });
+
+  it("is asked for only when it is wanted", () => {
+    const asked = (query: string) =>
+      engine.readMontageOptions(new URLSearchParams(`${query}&parts=voice:10`)).options.ready;
+    expect(asked("output=mp3")).toBe(false);
+    expect(asked("output=mp3&ready=1")).toBe(true);
+    // There has to be something of the sender's to lay it under.
+    expect(engine.readMontageOptions(new URLSearchParams("ready=1&parts=")).ok).toBe(false);
+  });
+
+  it("is a button at the music step, until music is sent", () => {
+    const ids = (items: Item[]) => {
+      const message = flow.montagePrompt("music", "en", undefined, at("music", items)).interactive;
+      return (message.type === "button"
+        ? message.action.buttons.map((b) => b.reply.id)
+        : message.action.sections.flatMap((s) => s.rows.map((r) => r.id)));
+    };
+    expect(ids([{ role: "voice", id: "v", kind: "audio" }])).toEqual(["mtg:skip", "mtg:ready", "mtg:cancel"]);
+    expect(ids([{ role: "music", id: "m", kind: "audio" }])).not.toContain("mtg:ready");
+  });
+
+  it("asks its mood, is named before the render and goes with the job", () => {
+    const { draft, rows, last } = play([audio("v"), tap("next"), tap("ready"), tap("next")]);
+    expect(draft).toMatchObject({ stage: "style", ready: true });
+    const chosen = flow.advanceMontage({ ...draft, items: rows }, tap("style:emotional"), "ar")!;
+    expect(chosen.draft!.stage).toBe("confirm");
+    expect(JSON.stringify(chosen.message)).toContain("🎵");
+    expect(flow.montageJobOptions({ ...chosen.draft!, items: rows })).toMatchObject({ ready: true, style: "emotional" });
+    expect(last).toBeTruthy();
+  });
+
+  it("is dropped by skipping, and gives way to music that was sent", () => {
+    const skipped = flow.advanceMontage({ ...at("music"), ready: true }, tap("skip"), "en")!;
+    expect(skipped.draft!.ready).toBe(false);
+    const own: Item[] = [{ role: "music", id: "m", kind: "audio" }];
+    expect(flow.montageJobOptions({ ...at("confirm", own), ready: true })).not.toHaveProperty("ready");
+  });
+
+  it("leaves silent pictures a video", () => {
+    const { draft } = play([tap("skip"), tap("ready"), image("p"), tap("next"), tap("style:calm")]);
+    expect(draft).toMatchObject({ stage: "shape", output: "mp4", ready: true });
+  });
+
+  it("travels from the website only without music of one's own", async () => {
+    const { montageRequest } = await import("@/services/montage/montageClient");
+    const settings = { output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "",
+      transition: "fade", voicefx: "auto", fx: "none", look: "none", length: "0", captions: "speech",
+      motion: true, denoise: false, ready: true } as const;
+    const voice = new Blob(["v"]);
+    const query = (music: Blob[]) =>
+      montageRequest({ voices: [voice], music, clips: [], verses: "", title: "", credit: "" }, settings).query;
+    expect(query([])).toContain("ready=1");
+    expect(query([new Blob(["m"])])).not.toContain("ready=");
+  });
+});
+
 // ── The conversation ─────────────────────────────────────────────────────
 
 const media = (id: string, kind: string, mimeType: string): Input => ({ kind: "media", media: { id, kind, mimeType } });
@@ -817,7 +901,7 @@ describe("the effects", () => {
   });
 
   it("places a bell at both ends and a sweep before every new scene", () => {
-    expect(engine.effectStarts("chime", 20, [])).toEqual([0, 18.3]);
+    expect(engine.effectStarts("chime", 20, [])).toEqual([0, 17.5]);
     expect(engine.effectStarts("whoosh", 9, [{ start: 0 }, { start: 3 }, { start: 6 }])).toEqual([2.55, 5.55]);
     expect(engine.effectStarts("whoosh", 9, [])).toEqual([]);
   });
@@ -1073,7 +1157,7 @@ describe("the website's upload", () => {
   const settings = {
     output: "mp4", style: "emotional", level: "low", shape: "square", intro: "12", sound: "low",
     transition: "white", motion: false, denoise: true, voicefx: "clear", fx: "chime", look: "vintage",
-    length: "30", captions: "scenes",
+    length: "30", captions: "scenes", ready: false,
   } as const;
   const files = {
     voices: [new Blob(["voice!"])], music: [new Blob(["mu"])],

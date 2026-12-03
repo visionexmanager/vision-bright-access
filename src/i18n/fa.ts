@@ -13726,6 +13726,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "اختیاری. تا ۳ ضبط، به همین ترتیب، هر کدام ۱۶ مگابایت.",
   "montage.music": "موسیقی",
   "montage.musicHint": "اختیاری. تا ۳ قطعه، هر کدام ۱۶ مگابایت. فقط موسیقی‌ای که حق استفاده از آن را دارید.",
+  "montage.readyMusic": "افزودن موسیقی آماده",
+  "montage.readyMusicHint": "برای هر حال‌وهوا یک قطعه، آزاد برای استفاده. حال‌وهوا را در پایین انتخاب کنید.",
   "montage.style": "حال‌وهوا",
   "montage.level": "بلندی موسیقی",
   "montage.normal": "معمولی",

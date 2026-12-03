@@ -7431,6 +7431,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "Необязательно. До 3 записей в этом порядке, по 16 МБ.",
   "montage.music": "Музыка",
   "montage.musicHint": "Необязательно. До 3 композиций по 16 МБ. Используйте только музыку, на которую у вас есть права.",
+  "montage.readyMusic": "Добавить готовую музыку",
+  "montage.readyMusicHint": "По одной композиции на каждое настроение, свободно для использования. Настроение выберите ниже.",
   "montage.style": "Настроение",
   "montage.level": "Громкость музыки",
   "montage.normal": "Обычная",

@@ -13728,6 +13728,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "Opcional. Até 3 gravações, nesta ordem, de 16 MB cada.",
   "montage.music": "Música",
   "montage.musicHint": "Opcional. Até 3 músicas, de 16 MB cada. Use só música que você tem direito de usar.",
+  "montage.readyMusic": "Adicionar música pronta",
+  "montage.readyMusicHint": "Uma faixa para cada clima, de uso livre. Escolha o clima abaixo.",
   "montage.style": "Clima",
   "montage.level": "Volume da música",
   "montage.normal": "Normal",

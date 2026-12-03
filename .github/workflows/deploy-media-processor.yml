@@ -1567,6 +1567,18 @@ jobs:
 
           rm -f /tmp/vx-long.mp3 /tmp/vx-photo?.jpg /tmp/vx-film.mp4 /tmp/vx-timeline.* /tmp/vx-montage.* /tmp/vx-title.txt
 
+          # Ready music and a recorded sound, both of which live in the image.
+          # Without the files the first is refused, so this fails if they are gone.
+          HTTP=$(curl -s --max-time 118 -o /tmp/vx-ready.mp3 -w '%{http_code}' \
+            -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream' \
+            --data-binary @/tmp/vx-voice.wav \
+            "https://visionex.app/internal/media/montage?output=mp3&style=calm&ready=1&fx=chime&parts=voice:$(stat -c%s /tmp/vx-voice.wav)")
+          DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/vx-ready.mp3 2>/dev/null || echo 0)
+          say "ready music: HTTP $HTTP, duration ${DUR}s"
+          [ "$HTTP" = "200" ] || { echo "::error::Ready music answered $HTTP: $(head -c 200 /tmp/vx-ready.mp3)"; FAILED=1; }
+          awk -v d="$DUR" 'BEGIN { exit !(d > 15 && d < 21) }' || { echo "::error::A recording over ready music lasted ${DUR}s."; FAILED=1; }
+          rm -f /tmp/vx-ready.mp3
+
           # A recording sent without music: no lead-in and no tail of silence.
           HTTP=$(curl -s --max-time 118 -o /tmp/vx-bare.mp3 -w '%{http_code}'             -H "authorization: Bearer $TOKEN" -H 'content-type: application/octet-stream'             --data-binary @/tmp/vx-voice.wav             "https://visionex.app/internal/media/montage?output=mp3&parts=voice:$(stat -c%s /tmp/vx-voice.wav)")
           DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 /tmp/vx-bare.mp3 2>/dev/null || echo 0)

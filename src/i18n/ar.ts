@@ -14090,6 +14090,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "اختياري. حتى 3 تسجيلات تُشغَّل بهذا الترتيب، 16 ميغابايت لكل منها.",
   "montage.music": "الموسيقى",
   "montage.musicHint": "اختياري. حتى 3 مقطوعات، 16 ميغابايت لكل منها. استخدم موسيقى تملك حق استعمالها.",
+  "montage.readyMusic": "أضف موسيقى جاهزة",
+  "montage.readyMusicHint": "مقطوعة لكل جو، حرة الاستعمال. تختار الجو أدناه.",
   "montage.style": "الجو",
   "montage.level": "مستوى الموسيقى",
   "montage.normal": "عادي",

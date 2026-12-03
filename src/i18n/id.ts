@@ -13726,6 +13726,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "Opsional. Hingga 3 rekaman, diputar sesuai urutan ini, masing-masing 16 MB.",
   "montage.music": "Musik",
   "montage.musicHint": "Opsional. Hingga 3 lagu, masing-masing 16 MB. Gunakan hanya musik yang berhak Anda pakai.",
+  "montage.readyMusic": "Tambahkan musik siap pakai",
+  "montage.readyMusicHint": "Satu lagu untuk tiap suasana, bebas dipakai. Pilih suasananya di bawah.",
   "montage.style": "Suasana",
   "montage.level": "Volume musik",
   "montage.normal": "Normal",

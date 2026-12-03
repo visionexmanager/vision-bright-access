@@ -13726,6 +13726,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "선택 사항. 녹음 최대 3개, 이 순서대로 재생, 각 16MB.",
   "montage.music": "음악",
   "montage.musicHint": "선택 사항. 음악 최대 3곡, 각 16MB. 사용할 권리가 있는 음악만 쓰세요.",
+  "montage.readyMusic": "준비된 음악 추가",
+  "montage.readyMusicHint": "분위기마다 한 곡씩, 자유롭게 쓸 수 있습니다. 분위기는 아래에서 고르세요.",
   "montage.style": "분위기",
   "montage.level": "음악 크기",
   "montage.normal": "보통",

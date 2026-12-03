@@ -105,13 +105,14 @@ export const MONTAGE_STRING_KEYS = [
   "trialUsed",
   "trialDone",
   "trialAllUsed",
+  "readyMusic",
 ] as const;
 
 export type MontageKey = (typeof MONTAGE_STRING_KEYS)[number];
 
 /** Titles that sit on a reply button: 20 characters. */
 export const MONTAGE_BUTTON_KEYS: readonly MontageKey[] = [
-  "audio", "video", "skip", "next", "portrait", "square", "landscape", "noText", "go", "change", "cancel", "describe", "describeGo",
+  "audio", "video", "skip", "next", "portrait", "square", "landscape", "noText", "go", "change", "cancel", "describe", "describeGo", "readyMusic",
 ];
 
 /** Titles that sit on a list row: 24 characters. */
@@ -254,6 +255,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "استعملت تجربتك المجانية من هالنوع. لتعمل مونتاجات تانية لازم تشترك: {url}",
     "هيدي كانت تجربتك المجانية من هالنوع. لتعمل مونتاجات تانية اشترك: {url}",
     "استعملت تجاربك المجانية. لتكمّل استعمال الاستوديو لازم تشترك: {url}",
+    "موسيقى جاهزة",
   ],
   en: [
     "🎙️ Montage studio\nI put together your recordings, music, pictures and videos.\nStep 1: send your voice recordings in order, up to 3. No recording? Press Skip.",
@@ -387,6 +389,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "You have used your free try of this kind. To make more, please subscribe: {url}",
     "That was your free try of this kind. To make more, subscribe: {url}",
     "You have used your free tries. To keep using the studio, please subscribe: {url}",
+    "Ready music",
   ],
   ur: [
     "🎙️ مونتاج اسٹوڈیو\nمیں آپ کی ریکارڈنگز، موسیقی، تصاویر اور ویڈیوز جوڑتا ہوں۔\nمرحلہ 1: اپنی آواز کی ریکارڈنگز ترتیب سے بھیجیں، زیادہ سے زیادہ 3۔ کوئی ریکارڈنگ نہیں؟ «چھوڑیں» دبائیں۔",
@@ -520,6 +523,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "آپ اس قسم کی مفت آزمائش استعمال کر چکے ہیں۔ مزید کے لیے سبسکرائب کریں: {url}",
     "یہ اس قسم کی آپ کی مفت آزمائش تھی۔ مزید کے لیے سبسکرائب کریں: {url}",
     "آپ اپنی مفت آزمائشیں استعمال کر چکے ہیں۔ اسٹوڈیو جاری رکھنے کے لیے سبسکرائب کریں: {url}",
+    "تیار موسیقی",
   ],
   hi: [
     "🎙️ मोंटाज स्टूडियो\nमैं आपकी रिकॉर्डिंग, संगीत, तस्वीरें और वीडियो जोड़ता हूँ।\nचरण 1: अपनी आवाज़ की रिकॉर्डिंग क्रम से भेजें, अधिकतम 3। कोई रिकॉर्डिंग नहीं? «छोड़ें» दबाएँ।",
@@ -653,6 +657,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "आप इस प्रकार का मुफ़्त ट्रायल इस्तेमाल कर चुके हैं। और बनाने के लिए सदस्यता लें: {url}",
     "यह इस प्रकार का आपका मुफ़्त ट्रायल था। और बनाने के लिए सदस्यता लें: {url}",
     "आप अपने मुफ़्त ट्रायल इस्तेमाल कर चुके हैं। स्टूडियो जारी रखने के लिए सदस्यता लें: {url}",
+    "तैयार संगीत",
   ],
   id: [
     "🎙️ Studio montase\nSaya menggabungkan rekaman, musik, foto, dan video Anda.\nLangkah 1: kirim rekaman suara secara berurutan, maksimal 3. Tanpa rekaman? Tekan «Lewati».",
@@ -786,6 +791,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Percobaan gratis jenis ini sudah Anda pakai. Untuk membuat lagi, silakan berlangganan: {url}",
     "Itu tadi percobaan gratis Anda untuk jenis ini. Untuk membuat lagi, berlanggananlah: {url}",
     "Percobaan gratis Anda sudah habis. Untuk terus memakai studio, silakan berlangganan: {url}",
+    "Musik siap pakai",
   ],
   ja: [
     "🎙️ モンタージュスタジオ\n録音、音楽、写真、動画をまとめます。\nステップ1：音声の録音を順番に送ってください（最大3件）。録音がなければ「スキップ」を押してください。",
@@ -919,6 +925,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "この種類の無料お試しは利用済みです。続けて作るにはご登録ください：{url}",
     "今のがこの種類の無料お試しでした。続けて作るにはご登録ください：{url}",
     "無料お試しはすべて利用済みです。スタジオを使い続けるにはご登録ください：{url}",
+    "用意された音楽",
   ],
   it: [
     "🎙️ Studio di montaggio\nUnisco registrazioni, musica, foto e video.\nPasso 1: invia le registrazioni vocali in ordine, fino a 3. Nessuna registrazione? Premi «Salta».",
@@ -1052,6 +1059,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Hai già usato la prova gratuita di questo tipo. Per crearne altri, abbonati: {url}",
     "Quella era la tua prova gratuita di questo tipo. Per crearne altri, abbonati: {url}",
     "Hai usato le prove gratuite. Per continuare a usare lo studio, abbonati: {url}",
+    "Musica pronta",
   ],
   ko: [
     "🎙️ 몽타주 스튜디오\n녹음, 음악, 사진, 동영상을 합쳐 드립니다.\n1단계: 음성 녹음을 순서대로 최대 3개 보내세요. 녹음이 없으면 «건너뛰기»를 누르세요.",
@@ -1185,6 +1193,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "이 종류의 무료 체험을 이미 사용했습니다. 더 만들려면 구독해 주세요: {url}",
     "방금이 이 종류의 무료 체험이었습니다. 더 만들려면 구독해 주세요: {url}",
     "무료 체험을 모두 사용했습니다. 스튜디오를 계속 쓰려면 구독해 주세요: {url}",
+    "준비된 음악",
   ],
   nl: [
     "🎙️ Montagestudio\nIk voeg je opnames, muziek, foto's en video's samen.\nStap 1: stuur je spraakopnames in volgorde, maximaal 3. Geen opname? Druk op «Overslaan».",
@@ -1318,6 +1327,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Je gratis proef van dit soort is al gebruikt. Wil je er meer maken, neem dan een abonnement: {url}",
     "Dat was je gratis proef van dit soort. Voor meer kun je je abonneren: {url}",
     "Je gratis proeven zijn op. Wil je de studio blijven gebruiken, neem dan een abonnement: {url}",
+    "Onze muziek",
   ],
   pl: [
     "🎙️ Studio montażu\nŁączę nagrania, muzykę, zdjęcia i filmy.\nKrok 1: wyślij nagrania głosowe po kolei, maksymalnie 3. Bez nagrania? Naciśnij «Pomiń».",
@@ -1451,6 +1461,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Darmowa próba tego rodzaju jest już wykorzystana. Aby tworzyć dalej, wykup subskrypcję: {url}",
     "To była twoja darmowa próba tego rodzaju. Aby tworzyć dalej, wykup subskrypcję: {url}",
     "Darmowe próby są wykorzystane. Aby dalej korzystać ze studia, wykup subskrypcję: {url}",
+    "Gotowa muzyka",
   ],
   vi: [
     "🎙️ Phòng dựng\nTôi ghép bản ghi âm, nhạc, ảnh và video của bạn.\nBước 1: gửi các bản ghi giọng nói theo thứ tự, tối đa 3. Không có bản ghi? Nhấn «Bỏ qua».",
@@ -1584,6 +1595,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Bạn đã dùng lượt thử miễn phí loại này. Muốn làm thêm, vui lòng đăng ký: {url}",
     "Đó là lượt thử miễn phí loại này của bạn. Muốn làm thêm, hãy đăng ký: {url}",
     "Bạn đã dùng hết lượt thử miễn phí. Để tiếp tục dùng studio, vui lòng đăng ký: {url}",
+    "Nhạc có sẵn",
   ],
   bn: [
     "🎙️ মন্টাজ স্টুডিও\nআমি আপনার রেকর্ডিং, সঙ্গীত, ছবি ও ভিডিও জুড়ে দিই।\nধাপ ১: আপনার কণ্ঠের রেকর্ডিং ক্রমে পাঠান, সর্বোচ্চ ৩টি। রেকর্ডিং নেই? «বাদ দিন» চাপুন।",
@@ -1717,6 +1729,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "এই ধরনের ফ্রি ট্রায়াল আপনি ব্যবহার করে ফেলেছেন। আরও বানাতে সাবস্ক্রাইব করুন: {url}",
     "এটি ছিল এই ধরনের আপনার ফ্রি ট্রায়াল। আরও বানাতে সাবস্ক্রাইব করুন: {url}",
     "আপনার ফ্রি ট্রায়ালগুলো শেষ। স্টুডিও ব্যবহার চালিয়ে যেতে সাবস্ক্রাইব করুন: {url}",
+    "তৈরি সঙ্গীত",
   ],
   fa: [
     "🎙️ استودیوی مونتاژ\nضبط‌ها، موسیقی، عکس‌ها و ویدیوهایتان را کنار هم می‌گذارم.\nگام ۱: ضبط‌های صدایتان را به ترتیب بفرستید، حداکثر ۳ تا. ضبطی ندارید؟ «رد کردن» را بزنید.",
@@ -1850,6 +1863,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "امتحان رایگان این نوع را استفاده کرده‌اید. برای ساخت بیشتر مشترک شوید: {url}",
     "این امتحان رایگان شما از این نوع بود. برای ساخت بیشتر مشترک شوید: {url}",
     "امتحان‌های رایگان تمام شده است. برای ادامهٔ استفاده از استودیو مشترک شوید: {url}",
+    "موسیقی آماده",
   ],
   es: [
     "🎙️ Estudio de montaje\nUno tus grabaciones, música, fotos y vídeos.\nPaso 1: envía tus grabaciones de voz en orden, hasta 3. ¿Sin grabación? Pulsa «Omitir».",
@@ -1983,6 +1997,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Ya usaste tu prueba gratis de este tipo. Para hacer más, suscríbete: {url}",
     "Esa era tu prueba gratis de este tipo. Para hacer más, suscríbete: {url}",
     "Ya usaste tus pruebas gratis. Para seguir usando el estudio, suscríbete: {url}",
+    "Música lista",
   ],
   de: [
     "🎙️ Montagestudio\nIch füge Aufnahmen, Musik, Fotos und Videos zusammen.\nSchritt 1: Schick deine Sprachaufnahmen der Reihe nach, höchstens 3. Keine Aufnahme? Drück «Überspringen».",
@@ -2116,6 +2131,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Deinen Gratisversuch dieser Art hast du schon genutzt. Für weitere bitte abonnieren: {url}",
     "Das war dein Gratisversuch dieser Art. Für weitere kannst du abonnieren: {url}",
     "Deine Gratisversuche sind aufgebraucht. Um das Studio weiter zu nutzen, bitte abonnieren: {url}",
+    "Fertige Musik",
   ],
   pt: [
     "🎙️ Estúdio de montagem\nJunto as suas gravações, música, fotos e vídeos.\nPasso 1: envie as gravações de voz em ordem, até 3. Sem gravação? Toque em «Pular».",
@@ -2249,6 +2265,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Você já usou o teste grátis deste tipo. Para fazer mais, assine: {url}",
     "Esse foi o seu teste grátis deste tipo. Para fazer mais, assine: {url}",
     "Você já usou os testes grátis. Para continuar usando o estúdio, assine: {url}",
+    "Música pronta",
   ],
   zh: [
     "🎙️ 配乐工作室\n我把录音、音乐、照片和视频合在一起。\n第1步：按顺序发送你的人声录音，最多3段。没有录音？点击「跳过」。",
@@ -2382,6 +2399,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "你已用过此类免费试用。如需继续制作，请订阅：{url}",
     "这就是你的此类免费试用。如需继续制作，请订阅：{url}",
     "你的免费试用已用完。如需继续使用工作室，请订阅：{url}",
+    "现成音乐",
   ],
   tr: [
     "🎙️ Montaj stüdyosu\nKayıtlarınızı, müziği, fotoğraf ve videolarınızı birleştiririm.\n1. adım: ses kayıtlarınızı sırayla gönderin, en fazla 3. Kayıt yok mu? «Atla» düğmesine basın.",
@@ -2515,6 +2533,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Bu türdeki ücretsiz denemenizi kullandınız. Daha fazlası için lütfen abone olun: {url}",
     "Bu, o türdeki ücretsiz denemenizdi. Daha fazlası için abone olun: {url}",
     "Ücretsiz denemeleriniz bitti. Stüdyoyu kullanmaya devam etmek için lütfen abone olun: {url}",
+    "Hazır müzik",
   ],
   fr: [
     "🎙️ Studio de montage\nJ'assemble vos enregistrements, musiques, photos et vidéos.\nÉtape 1 : envoyez vos enregistrements vocaux dans l'ordre, 3 au maximum. Aucun ? Appuyez sur « Passer ».",
@@ -2648,6 +2667,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Vous avez déjà utilisé l'essai gratuit de ce type. Pour continuer, abonnez-vous : {url}",
     "C'était votre essai gratuit de ce type. Pour en créer d'autres, abonnez-vous : {url}",
     "Vos essais gratuits sont utilisés. Pour continuer à utiliser le studio, abonnez-vous : {url}",
+    "Musique prête",
   ],
   ru: [
     "🎙️ Студия монтажа\nЯ объединяю ваши записи, музыку, фото и видео.\nШаг 1: пришлите голосовые записи по порядку, не больше 3. Нет записи? Нажмите «Пропустить».",
@@ -2781,6 +2801,7 @@ export const MONTAGE_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>
     "Бесплатная проба этого вида уже использована. Чтобы делать ещё, оформите подписку: {url}",
     "Это была ваша бесплатная проба этого вида. Чтобы делать ещё, оформите подписку: {url}",
     "Бесплатные пробы использованы. Чтобы продолжать пользоваться студией, оформите подписку: {url}",
+    "Готовая музыка",
   ],
 };
 

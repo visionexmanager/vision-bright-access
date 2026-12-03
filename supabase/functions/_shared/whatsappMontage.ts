@@ -92,6 +92,8 @@ export interface MontageDraft {
   /** Seconds of music before the voice; unset means the mood's own. */
   intro?: string | null;
   denoise?: boolean;
+  /** The studio's own music was asked for. Music that was sent comes first. */
+  ready?: boolean;
   /** Unset means the mood's own echo when there is music, and nothing otherwise. */
   voicefx?: "auto" | "none" | "room" | "hall" | "warm" | "clear" | "radio";
   fx?: "none" | "chime" | "whoosh" | "rain" | "waves";
@@ -175,7 +177,7 @@ const CHOICES: Record<MontageStage, readonly Choice[]> = {
   kind: KIND_CHOICES,
   length: [["len:0", "lenAuto"], ["len:15", "len15"], ["len:30", "len30"], ["len:60", "len60"], CANCEL],
   voice: COLLECT,
-  music: COLLECT,
+  music: [["skip", "skip"], ["ready", "readyMusic"], ["next", "next"], CANCEL],
   // "describe" is offered once pictures have arrived, not before.
   visuals: [...COLLECT, ["describe", "describe"]],
   style: [["style:calm", "calm"], ["style:emotional", "emotional"], ["style:powerful", "powerful"], CANCEL],
@@ -235,10 +237,13 @@ export function orderedItems(draft: MontageDraft): MontageItem[] {
 function holds(draft: MontageDraft) {
   const items = orderedItems(draft);
   const voice = items.some((item) => item.role === "voice");
-  const music = items.some((item) => item.role === "music");
+  const own = items.some((item) => item.role === "music");
+  const music = own || draft.ready === true;
   const video = items.some((item) => item.role === "clip" && item.kind === "video");
   const clips = items.filter((item) => item.role === "clip").length;
-  return { voice, music, video, clips, audible: voice || music || video };
+  // Ready music is something to lay under what was sent, not something that was
+  // sent: silent pictures with it are still a video.
+  return { voice, music, video, clips, audible: voice || own || video };
 }
 
 /** The lead-in each mood starts with. Matching the processing service. */
@@ -271,6 +276,7 @@ function applies(choice: string, draft: MontageDraft): boolean {
   if (choice === "adj:intro") return has.music && has.voice && longerIntroThan(draft) !== undefined;
   if (choice === "adj:denoise") return has.voice && !draft.denoise;
   if (choice === "adj:sound") return has.video;
+  if (choice === "ready") return !(draft.items ?? []).some((item) => item.role === "music");
   // The free week has no AI, and describing a picture is.
   if (choice === "describe") return has.clips > 0 && !draft.trial;
   // With no music there is no mood, and with no pictures nothing about a video.
@@ -298,7 +304,10 @@ function chosenEffects(draft: MontageDraft, language: Language): string | null {
     const found = options.find(([option]) => option === value);
     return found ? [montageSay(found[1], language)] : [];
   });
-  return names.length ? `✨ ${names.join(" · ")}` : null;
+  const ready = draft.ready && !(draft.items ?? []).some((item) => item.role === "music")
+    ? `🎵 ${montageSay("readyMusic", language)}`
+    : null;
+  return [ready, names.length ? `✨ ${names.join(" · ")}` : null].filter(Boolean).join("\n") || null;
 }
 
 
@@ -513,9 +522,12 @@ function choose(draft: MontageDraft, choice: string, language: Language): Montag
     return items.length ? firstQuestion(draft, language) : to(draft, "voice", language, "needSomething");
   }
 
+  if (choice === "ready") return to({ ...draft, ready: true }, "visuals", language);
+
   if (choice === "next" || choice === "skip") {
     if (draft.stage === "voice") return to(draft, "music", language);
-    if (draft.stage === "music") return to(draft, "visuals", language);
+    // Skipping the music is a no to the ready kind too.
+    if (draft.stage === "music") return to(choice === "skip" ? { ...draft, ready: false } : draft, "visuals", language);
     return items.length ? firstQuestion(draft, language) : to(draft, "voice", language, "needSomething");
   }
 
@@ -628,6 +640,7 @@ export function montageJobOptions(draft: MontageDraft): Record<string, unknown> 
     ...(draft.sound ? { sound: draft.sound } : {}),
     ...(draft.intro ? { intro: draft.intro } : {}),
     ...(draft.denoise ? { denoise: true } : {}),
+    ...(draft.ready && !items.some((item) => item.role === "music") ? { ready: true } : {}),
     ...(draft.voicefx ? { voicefx: draft.voicefx } : {}),
     ...(draft.fx ? { fx: draft.fx } : {}),
     ...(asksLength(draft) && draft.length && draft.length !== "0" ? { length: draft.length } : {}),

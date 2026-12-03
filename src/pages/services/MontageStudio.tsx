@@ -27,7 +27,7 @@ const field = "w-full rounded-md border border-input bg-background p-3 text-fore
 const START: MontageSettings = {
   output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "",
   transition: "fade", motion: true, denoise: false, voicefx: "auto", fx: "none", look: "none",
-  length: "0", captions: "speech",
+  length: "0", captions: "speech", ready: false,
 };
 
 type ListName = "voices" | "music" | "clips";
@@ -92,12 +92,14 @@ export default function MontageStudio() {
 
   // Only what the chosen files can use is asked about.
   const hasVoice = lists.voices.length > 0;
-  const hasMusic = lists.music.length > 0;
+  const ownMusic = lists.music.length > 0;
   const hasClips = lists.clips.length > 0;
+  // Ready music is only offered when none was chosen, and needs something to lie under.
+  const hasMusic = ownMusic || (settings.ready && (hasVoice || hasClips));
   const hasVideo = lists.clips.some((entry) => entry.file.type.startsWith("video/"));
   const hasPhoto = lists.clips.some((entry) => entry.file.type.startsWith("image/"));
   // Pictures with nothing to hear can only be a video.
-  const silentPictures = hasClips && !hasVoice && !hasMusic && !hasVideo;
+  const silentPictures = hasClips && !hasVoice && !ownMusic && !hasVideo;
   // Without a picture or a video the result is audio, and a video is never mentioned.
   const output = !hasClips ? "mp3" : silentPictures ? "mp4" : settings.output;
   const scenes = output === "mp4" && lists.clips.length > 1;
@@ -316,6 +318,18 @@ export default function MontageStudio() {
 
           {files("voices", m("voice"), `${m("voiceHint")} ${kindWords("Hint")}`.trim(), "audio/*,video/mp4")}
           {files("music", m("music"), m("musicHint"), "audio/*")}
+          {!ownMusic && (
+            <div className="space-y-1">
+              <label className="flex min-h-11 items-center gap-2">
+                <input
+                  type="checkbox" className="h-5 w-5" checked={settings.ready}
+                  aria-describedby="montage-ready-hint" onChange={(e) => set("ready", e.target.checked)}
+                />
+                <span>{m("readyMusic")}</span>
+              </label>
+              <p id="montage-ready-hint" className="text-sm text-muted-foreground">{m("readyMusicHint")}</p>
+            </div>
+          )}
           {files("clips", m("clips"), m("clipsHint"), "image/jpeg,image/png,video/mp4,video/quicktime,video/webm")}
           {hasClips && (
             <div className="space-y-2">
