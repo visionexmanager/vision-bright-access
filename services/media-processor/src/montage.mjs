@@ -26,7 +26,7 @@
 // memory at once; this holds one.
 
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -127,10 +127,15 @@ export function roomFor(voicefx, style, music) {
 }
 
 /**
- * Added sounds. Each is generated here, so there is no sound file to license,
- * ship or update.
+ * Added sounds. The image carries a recording of each (see assets.sh); these
+ * generated ones stand in where it does not, as on a developer's machine.
  */
 export const SOUND_EFFECTS = ["none", "chime", "whoosh", "rain", "waves"];
+/** Where the image keeps what assets.sh made. Without it the sounds are generated and there is no ready music. */
+const ASSETS = process.env.MONTAGE_ASSETS || "/opt/montage-assets";
+/** Used only when it is asked for and no music was sent: one piece for each mood. */
+export const READY_MUSIC = { calm: "music-calm.mp3", emotional: "music-emotional.mp3", powerful: "music-powerful.mp3" };
+export const RECORDED_SOUNDS = { chime: "chime.wav", whoosh: "whoosh.wav", rain: "rain.flac", waves: "waves.flac" };
 /** A length asked for, in seconds; "0" lets the files decide. A recording is never cut to fit one. */
 export const LENGTHS = ["0", "15", "30", "60"];
 /** `scenes` writes each line under its own picture or video; `speech` follows the recording. */
@@ -139,7 +144,7 @@ export const CAPTION_TIMINGS = ["speech", "scenes"];
 export const CHIME_EDGES = { intro: 1.8, outro: 2 };
 /** The two that run under the whole montage are levelled; this far down. */
 const AMBIENCE_LUFS = { rain: -32, waves: -30 };
-const CHIME_SECONDS = 1.6;
+const CHIME_SECONDS = 2.4;
 const WHOOSH_SECONDS = 0.8;
 
 const SOUND_SOURCES = {
@@ -150,10 +155,19 @@ const SOUND_SOURCES = {
   waves: (total) => `anoisesrc=color=brown:amplitude=0.6:r=48000:seed=5:d=${total},lowpass=f=900,volume='0.2+0.8*pow(sin(PI*t/8),2)':eval=frame`,
 };
 
-/** One added sound as a file: the whole length for an ambience, one stroke otherwise. */
-export function effectArgs(kind, total, output) {
-  const fades = kind in AMBIENCE_LUFS ? `,afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(total - 2, 0)}:d=2` : "";
-  return [...quiet, "-loglevel", "error", "-f", "lavfi", "-i", `${SOUND_SOURCES[kind](total)}${fades}`, ...asWav, output];
+/**
+ * One added sound as a file: the whole length for an ambience, one stroke
+ * otherwise. `recorded` is the file of that sound; without it one is generated.
+ */
+export function effectArgs(kind, total, output, recorded = null) {
+  const bed = kind in AMBIENCE_LUFS;
+  const fades = bed ? `afade=t=in:st=0:d=1.5,afade=t=out:st=${Math.max(total - 2, 0)}:d=2` : "";
+  const head = [...quiet, "-loglevel", "error"];
+  if (recorded) {
+    return [...head, ...(bed ? ["-stream_loop", "-1"] : []), "-i", recorded,
+      ...(bed ? ["-t", String(total), "-af", fades] : []), ...asWav, output];
+  }
+  return [...head, "-f", "lavfi", "-i", `${SOUND_SOURCES[kind](total)}${fades ? `,${fades}` : ""}`, ...asWav, output];
 }
 
 /** When each stroke begins: a bell at both ends, a sweep into every new scene. */
@@ -293,6 +307,7 @@ export function readMontageOptions(params) {
       still: Number(still),
       motion: params.get("motion") !== "0",
       denoise: params.get("denoise") === "1",
+      ready: params.get("ready") === "1",
       parts,
     },
   };
@@ -1088,6 +1103,11 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
   const drop = (...names) => Promise.all(names.map((name) => rm(at(name), { force: true })));
   const ffmpeg = (args) => run("ffmpeg", args, context);
   try {
+    // Somebody's own music always comes first.
+    if (options.ready && !files.music.length) {
+      const track = await readFile(join(ASSETS, READY_MUSIC[options.style])).catch(() => { throw fail("no_ready_music"); });
+      files = { ...files, music: [track] };
+    }
     // ── The photos and videos, checked before any work is spent ──────────
     const clips = [];
     for (const [i, bytes] of files.clips.entries()) {
@@ -1225,7 +1245,9 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
     const starts = options.fx === "none" ? [] : effectStarts(options.fx, total, scenes);
     let added = null;
     if (starts.length) {
-      await ffmpeg(effectArgs(options.fx, total, at("stroke.wav")));
+      const file = join(ASSETS, RECORDED_SOUNDS[options.fx]);
+      const recorded = await access(file).then(() => file, () => null);
+      await ffmpeg(effectArgs(options.fx, total, at("stroke.wav"), recorded));
       if (options.fx in AMBIENCE_LUFS) {
         const gain = gainFor(await loudness(at("stroke.wav"), context), AMBIENCE_LUFS[options.fx]);
         await ffmpeg([...quiet, "-loglevel", "error", "-i", at("stroke.wav"), "-af", `volume=${gain}dB`, ...asWav, at("added.wav")]);

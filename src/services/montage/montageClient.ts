@@ -54,6 +54,8 @@ export interface MontageSettings {
   captions: "speech" | "scenes";
   motion: boolean;
   denoise: boolean;
+  /** The studio's own music, for when none was chosen. */
+  ready: boolean;
 }
 
 /** Each list is in the order it is to be used. */
@@ -148,6 +150,7 @@ export function montageRequest(files: MontageFiles, settings: MontageSettings): 
     ...(settings.intro ? { intro: settings.intro } : {}),
     ...(settings.sound ? { sound: settings.sound } : {}),
     ...(settings.denoise ? { denoise: "1" } : {}),
+    ...(settings.ready && !files.music.length ? { ready: "1" } : {}),
     parts: sent.map(([role, blob]) => `${role}:${blob.size}`).join(","),
   });
   return { query: query.toString(), body: new Blob(sent.map(([, blob]) => blob)) };

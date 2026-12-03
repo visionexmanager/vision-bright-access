@@ -293,6 +293,7 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
         if (typeof chosen === "string" && chosen) query[name] = chosen;
       }
       if (options.denoise === true) query.denoise = "1";
+      if (options.ready === true) query.ready = "1";
       for (const role of ["verses", "title", "credit"] as const) {
         const text = options[role];
         if (job.target === "mp4" && typeof text === "string" && text) {

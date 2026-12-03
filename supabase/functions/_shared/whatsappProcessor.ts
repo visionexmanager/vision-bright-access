@@ -316,7 +316,7 @@ export const MONTAGE_BODY_LIMIT = 39 * 1024 * 1024;
 
 const MONTAGE_OPTION_NAMES = [
   "output", "style", "level", "shape", "intro", "denoise", "transition", "sound", "still", "motion",
-  "voicefx", "fx", "look", "length", "captions",
+  "voicefx", "fx", "look", "length", "captions", "ready",
 ] as const;
 
 /** Lengths must be within each role's ceiling and count, and within the whole. */

@@ -52,6 +52,7 @@ RUN apt-get update \
       ffmpeg \
       libheif-examples \
       zbar-tools \
+      unzip \
       poppler-utils \
       curl \
       ca-certificates \
@@ -97,6 +98,39 @@ RUN curl -fsSL -o /tmp/ara.traineddata \
  && echo "ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896  /tmp/ara.traineddata" | sha256sum -c - \
  && install -m 0644 /tmp/ara.traineddata "$(dirname "$(find /usr/share -name ara.traineddata | head -n1)")/ara.traineddata" \
  && rm /tmp/ara.traineddata
+
+# ── The studio's ready music and recorded sounds ─────────────────────────────
+#
+# CC0 files, fetched rather than committed and pinned the same way: the build
+# fails if any of them is not exactly the file that was listened to. Sources and
+# authors are listed in assets.sh, which turns them into what the studio plays.
+COPY assets.sh /tmp/assets.sh
+RUN set -eu \
+ && mkdir -p /tmp/sources/rain && cd /tmp/sources \
+ && B=https://opengameart.org/sites/default/files \
+ && curl -fsSL -o calm1.mp3 "$B/003_Vaporware_2.mp3" \
+ && curl -fsSL -o emo1.ogg "$B/emotional_piano_solo_0.ogg" \
+ && curl -fsSL -o power1.mp3 "$B/A%20Legend%20Will%20Rise.mp3" \
+ && for n in 1 2 3 4; do curl -fsSL -o "wave$n.flac" "$B/wave_0${n}_cc0-18363__jasinski__alkaibeach.flac"; done \
+ && curl -fsSL -o rain.zip "$B/Rain%20OGG.zip" \
+ && curl -fsSL -o chime.mp3 "$B/the_chime_0.mp3" \
+ && curl -fsSL -o whoosh.wav "$B/whoosh2_0.wav" \
+ && printf '%s  %s\n' \
+      1697fa1b7ed6f3fe1eca4daa4f9d1a2eb3db8fe40a0f3c283529ab47e57b5b38 calm1.mp3 \
+      78fd14ad3cb28e9f9f608f15efa1eeaceefde2f045db189b8d18d971d3f22c58 emo1.ogg \
+      6c38472a541777c3ac2826e8623f1424a1d2ccc3757e16cafb270b004e64a65b power1.mp3 \
+      fcfca178eca2eac536e8c2a4ed5cf8096e44c921acd587047b3d9f1d7845435c wave1.flac \
+      53b5c28c0edc36f049e77e65f2cf8a86135103328c44c1507c416e6469d18096 wave2.flac \
+      fc795f95f352b354867d69a587daecb8815334e28e3b56a7798c5f3005349054 wave3.flac \
+      3c490e736365fdd617ce8405470d8878fc6146d9a8dba448d622addb01cfff3b wave4.flac \
+      e68f3e1c77493cf43bec84cebff5043bff6be9ce16d59b24caa988cd460aa75b rain.zip \
+      909c8baff85ea59828e91849316291a2a83fef7bff2b222a5e753c5f9541bde9 chime.mp3 \
+      d3fbff5bb78b289af16b2dfa29083f07ef83b0cbaff4514c48dfda16d082b468 whoosh.wav \
+    | sha256sum -c - \
+ && unzip -q rain.zip -d rain \
+ && sh /tmp/assets.sh /tmp/sources /opt/montage-assets \
+ && rm -f rain/*.ogg ./*.mp3 ./*.ogg ./*.flac ./*.wav ./*.zip /tmp/assets.sh \
+ && cd / && rmdir /tmp/sources/rain /tmp/sources
 
 # ── Who it runs as ───────────────────────────────────────────────────────────
 #

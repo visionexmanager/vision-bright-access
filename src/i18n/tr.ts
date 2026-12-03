@@ -13728,6 +13728,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "İsteğe bağlı. En çok 3 kayıt, bu sırayla, her biri 16 MB.",
   "montage.music": "Müzik",
   "montage.musicHint": "İsteğe bağlı. En çok 3 parça, her biri 16 MB. Yalnızca kullanma hakkınız olan müziği kullanın.",
+  "montage.readyMusic": "Hazır müzik ekle",
+  "montage.readyMusicHint": "Her hava için bir parça, serbestçe kullanılabilir. Havayı aşağıdan seçin.",
   "montage.style": "Hava",
   "montage.level": "Müzik düzeyi",
   "montage.normal": "Normal",

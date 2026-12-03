@@ -7431,6 +7431,8 @@ export const translations: Record<string, string> = {
   "montage.voiceHint": "ঐচ্ছিক। সর্বোচ্চ ৩টি রেকর্ডিং, এই ক্রমে বাজবে, প্রতিটি 16 MB।",
   "montage.music": "সঙ্গীত",
   "montage.musicHint": "ঐচ্ছিক। সর্বোচ্চ ৩টি সুর, প্রতিটি 16 MB। শুধু অধিকার আছে এমন সঙ্গীত ব্যবহার করুন।",
+  "montage.readyMusic": "তৈরি সঙ্গীত যোগ করুন",
+  "montage.readyMusicHint": "প্রতিটি আবহের জন্য একটি সুর, ব্যবহার করতে মুক্ত। নিচে আবহ বেছে নিন।",
   "montage.style": "আবহ",
   "montage.level": "সঙ্গীতের মাত্রা",
   "montage.normal": "স্বাভাবিক",
