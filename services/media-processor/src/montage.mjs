@@ -654,13 +654,15 @@ const asWav = ["-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le"];
 const stereo = "aresample=48000,aformat=channel_layouts=stereo";
 
 /** One recording, cleaned and trimmed of the silence at both ends. */
-export function voiceArgs(input, output, { denoise, limit = MAX_VOICE_SECONDS }) {
+export function voiceArgs(input, output, { denoise, limit = MAX_VOICE_SECONDS, long = false, end = null }) {
   const trim = "silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.15";
   const chain = [
     stereo,
+    // A long one is cut at the end that was found for it, never reversed.
+    ...(long && end ? [`atrim=end=${end}`] : []),
     "highpass=f=70",
     ...(denoise ? ["afftdn=nr=14:nf=-35:tn=1"] : []),
-    trim, "areverse", trim, "areverse",
+    ...(long ? [trim] : [trim, "areverse", trim, "areverse"]),
     // Stepped down first, so that the boosts cannot clip the working file.
     "volume=-4dB",
     "equalizer=f=250:t=q:w=1:g=-2.5",
@@ -672,6 +674,21 @@ export function voiceArgs(input, output, { denoise, limit = MAX_VOICE_SECONDS })
   return [...quiet, "-loglevel", "error", "-i", input, "-map", "0:a:0",
     // Past the limit, so "too long" is visible after trimming.
     "-t", String(limit + 60), "-af", chain.join(","), ...asWav, output];
+}
+
+/**
+ * Where a long recording's closing silence begins, from `silencedetect`'s
+ * report, or null. A short one is trimmed by reversing it, which holds all of
+ * it in memory: more than a gigabyte for half an hour.
+ */
+export function trailingSilence(report, duration) {
+  const last = [...String(report).matchAll(/silence_start:\s*(-?[\d.]+)/g)].at(-1);
+  if (!last || !duration) return null;
+  const closed = /silence_end:\s*([\d.]+)/.exec(String(report).slice(last.index));
+  // A silence that ended before the recording did is a pause, not the end.
+  if (closed && Number(closed[1]) < duration - 0.25) return null;
+  const end = Math.round((Number(last[1]) + 0.15) * 1000) / 1000;
+  return end > 1 ? end : null;
 }
 
 /** The gain that brings a measured stem to a wanted loudness, bounded so silence is not amplified into noise. */
@@ -1172,8 +1189,16 @@ export async function renderMontage(
       const gains = [];
       for (const [i, bytes] of files.voices.entries()) {
         await writeFile(at(`voice${i}.in`), bytes);
-        await checkAudio(at(`voice${i}.in`), "voice", context);
-        await ffmpeg(voiceArgs(at(`voice${i}.in`), at(`voice${i}.wav`), { ...options, limit }));
+        const length = await checkAudio(at(`voice${i}.in`), "voice", context);
+        // Unknown counts as long: it cannot be shown to be short.
+        const long = limit > MAX_TOTAL_SECONDS && !(length > 0 && length <= MAX_TOTAL_SECONDS);
+        let end = null;
+        if (long) {
+          const { stderr } = await ffmpeg([...quiet, "-loglevel", "info", "-nostats", "-i", at(`voice${i}.in`),
+            "-map", "0:a:0", "-af", "highpass=f=70,silencedetect=noise=-48dB:d=0.15", "-f", "null", "-"]);
+          end = trailingSilence(stderr, length);
+        }
+        await ffmpeg(voiceArgs(at(`voice${i}.in`), at(`voice${i}.wav`), { ...options, limit, long, end }));
         await drop(`voice${i}.in`);
         if (await seconds(at(`voice${i}.wav`), context) < 1) throw fail("voice_silent");
         gains.push(gainFor(await loudness(at(`voice${i}.wav`), context), VOICE_LUFS));

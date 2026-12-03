@@ -175,6 +175,27 @@ describe("a montage longer than five minutes", () => {
   });
 });
 
+describe("trimming a long recording", () => {
+  it("never reverses it, and leaves a short one as it was", () => {
+    const chain = (options: Record<string, unknown>) =>
+      engine.voiceArgs("in", "out", { denoise: false, ...options }).join(" ");
+    expect(chain({}).match(/areverse/g)).toHaveLength(2);
+    expect(chain({ long: true, end: 1700.2 })).not.toContain("areverse");
+    expect(chain({ long: true, end: 1700.2 })).toContain("atrim=end=1700.2");
+    expect(chain({ long: true })).not.toContain("atrim");
+  });
+
+  it("finds the silence it ends on, and not a pause in the middle", () => {
+    const pause = ["silence_start: 10.5", "silence_end: 11.2 | silence_duration: 0.7"];
+    const report = (...more: string[]) => [...pause, ...more].join("\n");
+    expect(engine.trailingSilence(report(), 600)).toBeNull();
+    expect(engine.trailingSilence(report("silence_start: 590"), 600)).toBe(590.15);
+    expect(engine.trailingSilence(report("silence_start: 590", "silence_end: 600 | silence_duration: 10"), 600)).toBe(590.15);
+    expect(engine.trailingSilence("", 600)).toBeNull();
+    expect(engine.trailingSilence("silence_start: 590", 0)).toBeNull();
+  });
+});
+
 describe("a montage that outlasts its request", () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
