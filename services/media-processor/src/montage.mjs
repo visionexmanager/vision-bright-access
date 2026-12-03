@@ -11,6 +11,12 @@
 // goes into a subtitle file with ffmpeg's markup removed, never onto a command
 // line.
 //
+// The voice is polished before anything else (mud down, presence and air up,
+// esses tamed), and a room around it is a real convolution whose level is
+// measured, not guessed: the filter's own gain differs between ffmpeg versions.
+// Photos zoom and drift, scenes dissolve into each other, and a change between
+// two photos lands on a hit in the music when there is one close enough.
+//
 // Levels are set by measuring each stem and applying one fixed gain. A
 // single-pass `loudnorm` over the finished mix rides the level up whenever the
 // voice stops, which undoes the ducking in exactly the places it matters.
@@ -61,6 +67,13 @@ const MIN_STILL_SECONDS = 3;
 const MAX_SEGMENTS = 40;
 /** How much larger than the frame a moving photo is composed. */
 const MOTION_ROOM = 1.08;
+/** A zoom costs about twice a drift to draw, so only shorter results get one. */
+export const ZOOM_UP_TO_SECONDS = 90;
+export const DISSOLVE_SECONDS = 0.7;
+/** How far a change of photo may move to meet the music, and the shortest it may leave. */
+export const HIT_REACH_SECONDS = 0.6;
+const MIN_SNAPPED_SECONDS = 1.5;
+const HIT_RATE = 8000;
 /** WhatsApp takes 16 MB; the picture's budget leaves room for the container. */
 const TARGET_BYTES = 15 * 1024 * 1024;
 const AUDIO_KBPS = 128;
@@ -85,10 +98,11 @@ export const CLIP_SOUND = { off: null, low: -28, full: -17 };
 /** How long a photo stays when no recording decides it. */
 export const STILL_SECONDS = ["3", "5", "8"];
 
-const REVERBS = {
+/** `wet` is how far under the voice the room is heard, in LU. */
+export const ROOMS = {
   none: null,
-  light: "aecho=0.9:0.9:43|71:0.14|0.09",
-  hall: "aecho=0.85:0.88:61|113|179:0.22|0.15|0.09",
+  light: { seconds: 0.9, predelay: 18, wet: -17 },
+  hall: { seconds: 2.2, predelay: 35, wet: -13 },
 };
 
 /**
@@ -99,12 +113,18 @@ const REVERBS = {
 export const VOICE_EFFECTS = {
   auto: null,
   none: null,
-  room: REVERBS.light,
-  hall: REVERBS.hall,
+  room: ROOMS.light,
+  hall: ROOMS.hall,
   warm: "volume=-5dB,bass=g=5:f=170,treble=g=-2",
   clear: "volume=-6dB,highpass=f=90,equalizer=f=3000:t=q:w=1:g=5,acompressor=threshold=0.125:ratio=3:attack=10:release=200:makeup=2",
   radio: "volume=-4dB,highpass=f=380,lowpass=f=3000,acompressor=threshold=0.1:ratio=4:attack=5:release=120:makeup=2",
 };
+
+/** The room this voice is heard in, if any. */
+export function roomFor(voicefx, style, music) {
+  if (voicefx === "auto") return music ? ROOMS[style.reverb] : null;
+  return voicefx === "room" ? ROOMS.light : voicefx === "hall" ? ROOMS.hall : null;
+}
 
 /**
  * Added sounds. Each is generated here, so there is no sound file to license,
@@ -539,22 +559,34 @@ export const sceneCaptions = (lines, segments) =>
     end: round(Math.max(segments[i].start + segments[i].seconds - 0.2, segments[i].start + 0.8)),
   }));
 
+const ARABIC_SCRIPT = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+/** A heading face for the title and the credit; libass falls back by glyph. */
+const headingFont = (text) => (ARABIC_SCRIPT.test(text) ? "Noto Kufi Arabic" : "Noto Sans");
+
 /**
  * Everything written on the picture, as one ASS script: the poem one centred
  * line at a time, the title near the top at the start, the credit near the
- * bottom at the end.
+ * bottom at the end, each of the two with a gold rule beside it.
  */
 export function versesScript(timed, frame, { title = "", credit = "", total = 0 } = {}) {
   const short = Math.min(frame.w, frame.h);
   const margin = Math.round(frame.w * 0.08);
   const edge = Math.round(frame.h * 0.1);
-  // Amiri is in the image for Arabic; libass falls back by glyph for other scripts.
   // Encoding -1 lets the renderer take the line's direction from its own text.
-  const style = (name, scale, alignment, vertical) =>
-    `Style: ${name},Amiri,${Math.round(short * scale)},&H00FFFFFF,&H00FFFFFF,&H00101010,&H96000000,0,0,0,0,100,100,0,0,1,3,2,${alignment},${margin},${margin},${vertical},-1`;
-  const line = (name, start, end, text) =>
-    `Dialogue: 0,${stamp(start)},${stamp(end)},${name},,0,0,0,,{\\fad(350,250)}${text}`;
+  const style = (name, font, scale, bold, alignment, vertical, colour = "&H00FFFFFF", outline = 3, shadow = 2) =>
+    `Style: ${name},${font},${Math.round(short * scale)},${colour},&H00FFFFFF,&H50101010,&H96000000,${bold},0,0,0,100,100,0,0,1,${outline},${shadow},${alignment},${margin},${margin},${vertical},-1`;
+  const line = (name, start, end, text, enter = "{\\fad(350,250)\\blur1.5}") =>
+    `Dialogue: 0,${stamp(start)},${stamp(end)},${name},,0,0,0,,${enter}${text}`;
+  const grow = "{\\fad(500,300)\\blur1\\fscx88\\fscy88\\t(0,700,\\fscx100\\fscy100)}";
+  const wide = Math.round(short * 0.22);
+  const thick = Math.max(Math.round(short * 0.008), 4);
+  /** A short bar, centred, which opens from its middle. */
+  const rule = (start, end, y) => line("Accent", start, end,
+    `m 0 0 l ${wide} 0 ${wide} ${thick} 0 ${thick}`,
+    `{\\an5\\pos(${Math.round(frame.w / 2)},${y})\\fad(500,300)\\fscx0\\t(100,800,\\fscx100)\\p1}`);
+  const gap = Math.round(frame.h * 0.025);
   const shown = Math.min(5, total || 5);
+  const ending = Math.max(total - shown, 0);
   return [
     "[Script Info]",
     "ScriptType: v4.00+",
@@ -565,15 +597,18 @@ export function versesScript(timed, frame, { title = "", credit = "", total = 0 
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    style("Verse", 0.125, 5, 40),
-    style("Title", 0.13, 8, edge),
-    style("Credit", 0.085, 2, edge),
+    // Amiri is in the image for Arabic poetry.
+    style("Verse", "Amiri", 0.11, 0, 5, 40),
+    style("Title", headingFont(title), 0.12, -1, 8, edge),
+    style("Credit", headingFont(credit), 0.065, 0, 2, edge),
+    // Gold, written blue-green-red as ASS wants it.
+    style("Accent", "Noto Sans", 0.05, 0, 5, 0, "&H0042C5F5", 0, 0),
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-    ...(title ? [line("Title", 0.4, shown, title)] : []),
+    ...(title ? [line("Title", 0.4, shown, title, grow), rule(0.4, shown, edge - gap)] : []),
     ...timed.map((v) => line("Verse", v.start, v.end, v.text)),
-    ...(credit ? [line("Credit", Math.max(total - shown, 0), total, credit)] : []),
+    ...(credit ? [line("Credit", ending, total, credit, grow), rule(ending, total, frame.h - edge + gap)] : []),
     "",
   ].join("\n");
 }
@@ -590,7 +625,13 @@ export function voiceArgs(input, output, { denoise }) {
     "highpass=f=70",
     ...(denoise ? ["afftdn=nr=14:nf=-35:tn=1"] : []),
     trim, "areverse", trim, "areverse",
-    "acompressor=threshold=-21dB:ratio=2.5:attack=12:release=220",
+    // Stepped down first, so that the boosts cannot clip the working file.
+    "volume=-4dB",
+    "equalizer=f=250:t=q:w=1:g=-2.5",
+    "equalizer=f=3500:t=q:w=1:g=2.5",
+    "treble=g=2:f=9000",
+    "deesser=i=0.35",
+    "acompressor=threshold=-24dB:ratio=3:attack=10:release=200",
   ];
   return [...quiet, "-loglevel", "error", "-i", input, "-map", "0:a:0",
     // Past the limit, so "too long" is visible after trimming.
@@ -632,6 +673,78 @@ export function joinMusicArgs(inputs, gains, crossfade, output) {
     "-filter_complex", chains.join(";"), "-map", "[out]", ...asWav, output];
 }
 
+/** A room's impulse response: noise dying away, different in each ear. */
+export function impulseArgs(room, output) {
+  const decay = `exp(-6.9*t/${room.seconds})`;
+  const exprs = `(random(0)*2-1)*${decay}|st(0,ld(0)+eq(n,0)*4241);(random(0)*2-1)*${decay}`;
+  return [...quiet, "-loglevel", "error", "-f", "lavfi", "-i", `aevalsrc=exprs='${exprs}':s=48000:d=${room.seconds}`,
+    "-af", `highpass=f=220,lowpass=f=5500,adelay=${room.predelay}:all=1`, ...asWav, output];
+}
+
+/** The voice as the room alone returns it, tail included. */
+export function wetArgs(voice, impulse, room, output) {
+  return [...quiet, "-loglevel", "error", "-i", voice, "-i", impulse,
+    "-filter_complex", `[0:a]apad=pad_dur=${room.seconds}[padded];[padded][1:a]afir[out]`,
+    "-map", "[out]", ...asWav, output];
+}
+
+/** The dry voice with the room set under it. */
+export function roomArgs(voice, wet, gain, output) {
+  return [...quiet, "-loglevel", "error", "-i", voice, "-i", wet,
+    "-filter_complex", `[1:a]volume=${gain}dB[room];[0:a][room]amix=inputs=2:duration=longest:normalize=0[out]`,
+    "-map", "[out]", ...asWav, output];
+}
+
+/** Where the music strikes: the moments its loudness jumps, from mono samples. */
+export function findHits(samples, rate = HIT_RATE) {
+  const hop = Math.round(rate / 50);
+  const energy = [];
+  for (let at = 0; at + hop <= samples.length; at += hop) {
+    let sum = 0;
+    for (let i = at; i < at + hop; i++) sum += (samples[i] / 32768) ** 2;
+    energy.push(Math.log10(1e-4 + sum / hop));
+  }
+  const rise = energy.map((e, i) => (i ? Math.max(e - energy[i - 1], 0) : 0));
+  if (!rise.length) return [];
+  const mean = rise.reduce((a, b) => a + b, 0) / rise.length;
+  const spread = Math.sqrt(rise.reduce((a, b) => a + (b - mean) ** 2, 0) / rise.length);
+  // A held note or a pad never jumps this much, and then nothing is moved.
+  const threshold = Math.max(mean + 1.5 * spread, 0.15);
+  const hits = [];
+  rise.forEach((value, i) => {
+    if (value < threshold) return;
+    for (let j = i - 5; j <= i + 5; j++) if (rise[j] > value) return;
+    const at = (i * hop) / rate;
+    if (!hits.length || at - hits[hits.length - 1] >= 0.25) hits.push(round(at));
+  });
+  return hits;
+}
+
+/**
+ * The same timeline with each change between two photos moved onto the nearest
+ * hit. A video is never made longer or shorter, and the whole keeps its length.
+ */
+export function snapToHits(segments, clips, hits) {
+  const moved = segments.map((s) => ({ ...s }));
+  for (let i = 1; i < moved.length; i++) {
+    const before = moved[i - 1];
+    const after = moved[i];
+    if (clips[before.clip]?.kind !== "photo" || clips[after.clip]?.kind !== "photo") continue;
+    const end = after.start + after.seconds;
+    let best = null;
+    for (const hit of hits) {
+      if (Math.abs(hit - after.start) > HIT_REACH_SECONDS) continue;
+      if (hit - before.start < MIN_SNAPPED_SECONDS || end - hit < MIN_SNAPPED_SECONDS) continue;
+      if (best === null || Math.abs(hit - after.start) < Math.abs(best - after.start)) best = hit;
+    }
+    if (best === null) continue;
+    before.seconds = round(best - before.start);
+    after.start = round(best);
+    after.seconds = round(end - best);
+  }
+  return moved;
+}
+
 /** The videos' own sound, each piece placed where its picture is. */
 export function clipSoundArgs(pieces, total, output) {
   const chains = pieces.map((p, i) => {
@@ -660,9 +773,8 @@ export function mixArgs({
 
   if (voice) {
     const index = add(["-i", voice]);
-    // Unless one is chosen, the echo belongs to the mood of the music: a voice
-    // sent alone stays as it was recorded.
-    const treatment = voicefx === "auto" ? (music ? REVERBS[style.reverb] : null) : VOICE_EFFECTS[voicefx];
+    // A room was put around the voice before it came here.
+    const treatment = typeof VOICE_EFFECTS[voicefx] === "string" ? VOICE_EFFECTS[voicefx] : null;
     const delay = Math.round(intro * 1000);
     const chain = [
       `volume=${voiceGain}dB`,
@@ -760,25 +872,68 @@ export function stillArgs({ input, output, frame, motion, orientation, look = "n
     "-filter_complex", graph, "-map", "[out]", "-frames:v", "1", "-q:v", "2", output];
 }
 
-/** Four gentle drifts, taken in turn. */
-function drift(index, seconds) {
-  const along = `min(t/${seconds}\\,1)`;
+/**
+ * How a photo moves while it is shown: in, across, out, up, taken in turn. The
+ * window is the frame inside the larger canvas the still was composed on, so
+ * every position of it holds the whole photo. `seconds` of `null` is the last
+ * position, held. A zoom is a perspective warp because it moves by less than a
+ * pixel; cropping and scaling would shake.
+ */
+export function motionFilters({ index, seconds, frame, zoom }) {
+  const held = seconds === null;
+  const turn = index % 4;
+  if (zoom && turn % 2 === 0) {
+    const dx = (even(frame.w * MOTION_ROOM) - frame.w) / 2;
+    const dy = (even(frame.h * MOTION_ROOM) - frame.h) / 2;
+    const along = held ? "1" : `min(on/${Math.max(Math.round(seconds * FPS) - 1, 1)},1)`;
+    // Turn 0 closes in, turn 2 draws back.
+    const p = turn === 0 ? along : `(1-${along})`;
+    const left = `'${dx}*${p}'`;
+    const right = `'W-${dx}*${p}'`;
+    const top = `'${dy}*${p}'`;
+    const bottom = `'H-${dy}*${p}'`;
+    return [
+      `perspective=x0=${left}:y0=${top}:x1=${right}:y1=${top}:x2=${left}:y2=${bottom}:x3=${right}:y3=${bottom}:interpolation=linear:eval=frame`,
+      `scale=${frame.w}:${frame.h}`,
+    ];
+  }
+  const along = held ? "1" : `min(t/${seconds}\\,1)`;
   const [x, y] = [
     [`(in_w-out_w)*${along}`, "(in_h-out_h)/2"],
     ["(in_w-out_w)/2", `(in_h-out_h)*(1-${along})`],
     [`(in_w-out_w)*(1-${along})`, "(in_h-out_h)/2"],
     ["(in_w-out_w)/2", `(in_h-out_h)*${along}`],
-  ][index % 4];
-  return `x=${x}:y=${y}`;
+  ][turn];
+  return [`crop=${frame.w}:${frame.h}:x=${x}:y=${y}`];
+}
+
+/**
+ * The picture a scene ends on, for the next one to dissolve out of. Taken from
+ * the source and not from the finished piece, which has words written on it.
+ */
+export function tailArgs({ source, output, frame, index, motion, zoom, look = "none", shown }) {
+  const head = [...quiet, "-loglevel", "error"];
+  if (source.kind === "photo") {
+    const chain = motion ? motionFilters({ index, seconds: null, frame, zoom }) : [];
+    return [...head, "-i", source.file, ...(chain.length ? ["-vf", chain.join(",")] : []),
+      "-frames:v", "1", "-q:v", "2", output];
+  }
+  const from = Math.max(Math.min(shown, source.seconds ?? shown) - 0.5, 0);
+  const chain = [`fps=${FPS}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : [])];
+  // Every frame of the last half second is written over the one before.
+  return [...head, "-ss", String(round(from)), "-t", "0.5", "-i", source.file, "-map", "0:v:0", "-an",
+    "-vf", chain.join(","), "-update", "1", "-q:v", "2", output];
 }
 
 /**
  * One stretch of picture. `source` is `{ kind: "photo" | "video" | "backdrop", file }`;
  * `at` and `frames` place it, in frames, on the finished timeline. `script` is a
- * bare file name: the render runs inside its directory.
+ * bare file name: the render runs inside its directory. `tail` is the picture the
+ * scene before ended on.
  */
 export function segmentArgs({
   source, output, frame, at, frames, index, first, last, motion, transition, script, kbps, look = "none",
+  zoom = false, tail = null,
 }) {
   const seconds = round(frames / FPS);
   let input;
@@ -788,32 +943,50 @@ export function segmentArgs({
       `gradients=s=${frame.w}x${frame.h}:r=${FPS}:n=3:c0=0x0b1026:c1=0x2a1a47:c2=0x0e2c3b:speed=0.004:seed=7`];
   } else if (source.kind === "photo") {
     input = ["-loop", "1", "-framerate", String(FPS), "-i", source.file];
-    if (motion) chain.push(`crop=${frame.w}:${frame.h}:${drift(index, seconds)}`);
+    if (motion) chain.push(...motionFilters({ index, seconds, frame, zoom }));
   } else {
     input = ["-i", source.file];
     chain.push(`fps=${FPS}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : []),
       // A video shorter than its place holds its last frame.
       `tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds) + 1}`);
   }
+
+  const after = [];
   if (script) {
     const offset = round(at / FPS);
-    if (source.kind !== "backdrop") chain.push("eq=brightness=-0.14");
-    chain.push(`setpts=PTS+${offset}/TB`, `ass=${script}`, `setpts=PTS-${offset}/TB`);
+    if (source.kind !== "backdrop") after.push("eq=brightness=-0.14");
+    after.push(`setpts=PTS+${offset}/TB`, `ass=${script}`, `setpts=PTS-${offset}/TB`);
   }
-  const dips = transition === "fade" || transition === "white";
+  // "fade" dissolves one scene into the next; "white" passes through white.
+  const dissolve = transition === "fade" && !first && Boolean(tail);
+  const dips = transition === "white";
   const fadeIn = first ? 1.2 : dips ? 0.4 : 0;
   const fadeOut = last ? 2 : dips ? 0.4 : 0;
   // The montage opens from black and closes to it; only the changes between turn white.
-  const white = (end) => (transition === "white" && !end ? ":color=white" : "");
-  if (fadeIn) chain.push(`fade=t=in:st=0:d=${Math.min(fadeIn, seconds / 2)}${white(first)}`);
+  const white = (end) => (dips && !end ? ":color=white" : "");
+  if (fadeIn) after.push(`fade=t=in:st=0:d=${Math.min(fadeIn, seconds / 2)}${white(first)}`);
   if (fadeOut) {
     const length = Math.min(fadeOut, seconds / 2);
-    chain.push(`fade=t=out:st=${round(seconds - length)}:d=${length}${white(last)}`);
+    after.push(`fade=t=out:st=${round(seconds - length)}:d=${length}${white(last)}`);
   }
-  chain.push("setsar=1", "format=yuv420p");
+  after.push("setsar=1", "format=yuv420p");
 
-  return [...quiet, "-loglevel", "error", ...input, "-map", "0:v:0", "-an",
-    "-vf", chain.join(","), "-frames:v", String(frames), "-r", String(FPS),
+  let filters = ["-map", "0:v:0", "-an", "-vf", [...chain, ...after].join(",")];
+  if (dissolve) {
+    const over = round(Math.min(DISSOLVE_SECONDS, seconds / 2));
+    // The old picture lies over the new one and thins away. Once it has run
+    // out the overlay passes frames through, so only the change itself costs.
+    input = [...input, "-loop", "1", "-framerate", String(FPS), "-t", String(over), "-i", tail];
+    const graph = [
+      `[0:v]${[...chain, `fps=${FPS}`, "format=yuv420p", "setsar=1"].join(",")}[now]`,
+      `[1:v]format=yuva420p,setsar=1,fade=t=out:st=0:d=${over}:alpha=1[before]`,
+      `[now][before]overlay=eof_action=pass,${after.join(",")}[out]`,
+    ].join(";");
+    filters = ["-filter_complex", graph, "-map", "[out]", "-an"];
+  }
+
+  return [...quiet, "-loglevel", "error", ...input, ...filters,
+    "-frames:v", String(frames), "-r", String(FPS),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
     "-maxrate", `${kbps}k`, "-bufsize", `${kbps * 2}k`,
     "-video_track_timescale", "12288", output];
@@ -948,6 +1121,17 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       spoken = await seconds(at("voice.wav"), context);
       if (spoken > MAX_VOICE_SECONDS) throw fail("voice_too_long");
     }
+    // The room is mixed into a copy: the dry voice is what the pauses are read from.
+    let heardVoice = "voice.wav";
+    const room = spoken ? roomFor(options.voicefx, style, files.music.length > 0) : null;
+    if (room) {
+      await ffmpeg(impulseArgs(room, at("impulse.wav")));
+      await ffmpeg(wetArgs(at("voice.wav"), at("impulse.wav"), room, at("wet.wav")));
+      const level = gainFor(await loudness(at("wet.wav"), context), VOICE_LUFS + room.wet);
+      await ffmpeg(roomArgs(at("voice.wav"), at("wet.wav"), level, at("roomed.wav")));
+      await drop("impulse.wav", "wet.wav");
+      heardVoice = "roomed.wav";
+    }
 
     const trackSeconds = [];
     for (const [i, bytes] of files.music.entries()) {
@@ -976,6 +1160,40 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
     if (total > MAX_TOTAL_SECONDS + 0.5 && voiced === null) throw fail("too_long");
     if (total < 1) throw fail("too_short");
 
+    // ── The music ────────────────────────────────────────────────────────
+    if (files.music.length) {
+      const ready = [];
+      const gains = [];
+      for (const i of files.music.keys()) {
+        await ffmpeg([...quiet, "-loglevel", "error", "-i", at(`music${i}.in`), "-map", "0:a:0",
+          "-t", String(total), ...asWav, at(`music${i}.wav`)]);
+        await drop(`music${i}.in`);
+        gains.push(gainFor(await loudness(at(`music${i}.wav`), context), style.musicLufs + MUSIC_LEVELS[options.level]));
+        ready.push(at(`music${i}.wav`));
+      }
+      const shortest = Math.min(...trackSeconds.map((s) => Math.min(s || total, total)));
+      const crossfade = Math.round(Math.min(CROSSFADE_SECONDS, Math.max(shortest / 3, 0.05)) * 100) / 100;
+      await ffmpeg(joinMusicArgs(ready, gains, crossfade, at("music.wav")));
+      await drop(...files.music.map((_, i) => `music${i}.wav`));
+    }
+
+    // ── Changes of photo that meet the music ─────────────────────────────
+    if (music && options.output === "mp4" && segments.length > 1) {
+      await ffmpeg([...quiet, "-loglevel", "error", "-i", at("music.wav"), "-ac", "1", "-ar", String(HIT_RATE),
+        "-f", "s16le", at("hits.raw")]);
+      const raw = await readFile(at("hits.raw"));
+      await drop("hits.raw");
+      const samples = new Int16Array(raw.buffer, raw.byteOffset, Math.floor(raw.length / 2));
+      const once = findHits(samples);
+      // The music loops under a longer montage, and its hits come round with it.
+      const length = samples.length / HIT_RATE;
+      const hits = [];
+      for (let from = 0; once.length && length > 1 && from < total; from += length) {
+        hits.push(...once.map((hit) => from + hit));
+      }
+      segments = snapToHits(segments, clips, hits);
+    }
+
     // ── The videos' own sound ────────────────────────────────────────────
     const wantedSound = CLIP_SOUND[options.sound];
     const pieces = [];
@@ -995,23 +1213,6 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
     if (pieces.length) {
       await ffmpeg(clipSoundArgs(pieces, total, at("sounds.wav")));
       await drop(...pieces.map((p) => p.name));
-    }
-
-    // ── The music ────────────────────────────────────────────────────────
-    if (files.music.length) {
-      const ready = [];
-      const gains = [];
-      for (const i of files.music.keys()) {
-        await ffmpeg([...quiet, "-loglevel", "error", "-i", at(`music${i}.in`), "-map", "0:a:0",
-          "-t", String(total), ...asWav, at(`music${i}.wav`)]);
-        await drop(`music${i}.in`);
-        gains.push(gainFor(await loudness(at(`music${i}.wav`), context), style.musicLufs + MUSIC_LEVELS[options.level]));
-        ready.push(at(`music${i}.wav`));
-      }
-      const shortest = Math.min(...trackSeconds.map((s) => Math.min(s || total, total)));
-      const crossfade = Math.round(Math.min(CROSSFADE_SECONDS, Math.max(shortest / 3, 0.05)) * 100) / 100;
-      await ffmpeg(joinMusicArgs(ready, gains, crossfade, at("music.wav")));
-      await drop(...files.music.map((_, i) => `music${i}.wav`));
     }
 
     const sent = files.voices.length > 0 || files.music.length > 0 || pieces.length > 0;
@@ -1037,7 +1238,7 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
 
     if (sent || added) {
       await ffmpeg(mixArgs({
-        voice: files.voices.length ? at("voice.wav") : null,
+        voice: files.voices.length ? at(heardVoice) : null,
         music: files.music.length ? at("music.wav") : null,
         clips: pieces.length ? at("sounds.wav") : null,
         clipsLead: options.sound === "full",
@@ -1049,7 +1250,7 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       await ffmpeg([...quiet, "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
         "-t", String(total), ...asWav, at("mix.wav")]);
     }
-    await drop("music.wav", "sounds.wav", "added.wav");
+    await drop("music.wav", "sounds.wav", "added.wav", "roomed.wav");
     const gain = gainFor(await loudness(at("mix.wav"), context), MASTER_LUFS);
 
     const out = at(`out.${options.output}`);
@@ -1085,10 +1286,12 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       const kbps = videoKbps(total);
       const stills = new Map();
       const list = [];
+      const zoom = total <= ZOOM_UP_TO_SECONDS;
+      let before = null;
       for (const [i, place] of places.entries()) {
         const clip = clips[place.clip];
         let source = { kind: "backdrop" };
-        if (clip?.kind === "video") source = { kind: "video", file: at(clip.name) };
+        if (clip?.kind === "video") source = { kind: "video", file: at(clip.name), seconds: clip.seconds };
         if (clip?.kind === "photo") {
           if (!stills.has(place.clip)) {
             const name = `still${place.clip}.jpg`;
@@ -1104,11 +1307,26 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
         const from = Math.round(place.start * FPS);
         const frames = Math.max(Math.round((place.start + place.seconds) * FPS) - from, 1);
         const name = `part${i}.mp4`;
+        let tail = null;
+        if (options.transition === "fade" && before) {
+          // A video whose picture ends before its sound has no frame there to
+          // take, and some builds of ffmpeg call that a failure. The scene then
+          // simply follows without a dissolve.
+          tail = await ffmpeg(tailArgs({ ...before, output: at("tail.jpg"), frame, motion: options.motion, zoom, look: options.look }))
+            .then(() => readFile(at("tail.jpg")))
+            .then(() => at("tail.jpg"), (error) => {
+              if (error.code === "timeout") throw error;
+              return null;
+            });
+        }
         await ffmpeg(segmentArgs({
           source, output: at(name), frame, at: from, frames, index: i,
           first: i === 0, last: i === places.length - 1,
           motion: options.motion, transition: options.transition, script, kbps, look: options.look,
+          zoom, tail,
         }));
+        await drop("tail.jpg");
+        before = source.kind === "backdrop" ? null : { source, index: i, shown: frames / FPS };
         list.push(`file '${name}'`);
       }
       await drop(...clips.map((c) => c.name));
