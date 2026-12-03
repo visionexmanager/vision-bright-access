@@ -215,7 +215,11 @@ export type MontageNotice = "failed" | "too_large" | "too_long" | "nothing_to_he
 
 export interface MontagePorts {
   download(mediaId: string, kind: "audio" | "video" | "image"): Promise<Uint8Array | null>;
-  render(input: { parts: MontagePart[]; options: Record<string, string> }): Promise<MontageResult>;
+  render(input: { parts: MontagePart[]; options: Record<string, string>; long: boolean }): Promise<MontageResult>;
+  /** Ask after a render that outlasted its request. */
+  collect(jobId: string): Promise<MontageResult>;
+  /** Keep the job as running until the next look. `first` when it has just gone long. */
+  hold(jobId: string, first: boolean): Promise<void>;
   deliver(bytes: Uint8Array, mime: string, filename: string): Promise<DeliveryResult>;
   finish(status: JobStatus, errorCode: string | null): Promise<void>;
   notify(kind: MontageNotice): Promise<void>;
@@ -270,9 +274,17 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
   let made: MontageResult | null = null;
   const options = job.options ?? {};
 
+  const pending = word(options.processor_job, "");
   try {
-    const files = montageFiles(job);
-    if (!files.length) code = "bad_request";
+    // Already being made: it is only asked after. A service that has forgotten
+    // it (a restart) makes it again from the sender's files.
+    if (pending) {
+      const found = await ports.collect(pending);
+      if (found.code !== "unknown_job") made = found;
+    }
+
+    const files = made ? [] : montageFiles(job);
+    if (!made && !files.length) code = "bad_request";
 
     const parts: MontagePart[] = [];
     let total = 0;
@@ -284,7 +296,7 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
       else parts.push({ role: file.role, bytes });
     }
 
-    if (!code) {
+    if (!code && !made) {
       const query: Record<string, string> = {
         output: job.target,
         style: word(options.style, "calm"),
@@ -305,7 +317,16 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
         }
       }
 
-      made = await ports.render({ parts, options: query });
+      // The free week's montage keeps the five-minute limit it was given.
+      made = await ports.render({ parts, options: query, long: typeof options.trial !== "string" });
+    }
+
+    if (!code && made) {
+      // Not finished: no attempt is spent and nothing is said but, once, that it is long.
+      if (made.code === "job" && made.jobId) {
+        await ports.hold(made.jobId, made.jobId !== pending);
+        return "queued";
+      }
       if (made.ok && made.bytes?.length && made.mime) {
         const delivered = await ports.deliver(made.bytes, made.mime, `visionex-montage.${job.target}`);
         if (!delivered.outcome.startsWith("delivered_")) {

@@ -47,6 +47,14 @@ export const MAX_CLIPS = 12;
 /** A longer result is refused, never cut: half a poem is not a result. */
 export const MAX_TOTAL_SECONDS = 300;
 export const MAX_VOICE_SECONDS = MAX_TOTAL_SECONDS;
+/**
+ * With `job=1`: a montage that may outlast the request that asked for it. Half
+ * an hour is what still fits in one WhatsApp audio or video message (16 MB).
+ */
+export const LONG_MAX_SECONDS = 1800;
+export const LONG_TIMEOUT_MS = 20 * 60_000;
+/** A picture that moves needs far more than a held photo, so those stop sooner. */
+export const LONG_VIDEO_MAX_SECONDS = 600;
 export const MAX_VERSE_LINES = 80;
 export const MAX_VERSE_CHARS = 140;
 export const MAX_CAPTION_CHARS = 80;
@@ -61,10 +69,15 @@ const MASTER_LUFS = -16;
 const VOICE_GAP_SECONDS = 0.8;
 const CROSSFADE_SECONDS = 2;
 export const FPS = 24;
+/** Past the ordinary limit: fewer frames a second, so that half an hour is drawn in minutes and fits. */
+export const LONG_FPS = 12;
 /** Longer results are drawn smaller, so that they still render in time. */
 export const FULL_SIZE_UP_TO_SECONDS = 150;
 const MIN_STILL_SECONDS = 3;
 const MAX_SEGMENTS = 40;
+const LONG_MAX_SEGMENTS = 240;
+/** More than this is not read out, and would not fit a response header. */
+const DESCRIBED_SEGMENTS = 40;
 /** How much larger than the frame a moving photo is composed. */
 const MOTION_ROOM = 1.08;
 /** A zoom costs about twice a drift to draw, so only shorter results get one. */
@@ -207,6 +220,13 @@ const SMALL_SHAPES = {
   portrait: { w: 540, h: 960 },
   square: { w: 720, h: 720 },
   landscape: { w: 960, h: 540 },
+};
+
+/** Past the ordinary limit: small enough to be clear at the little a long file can spend. */
+const LONG_SHAPES = {
+  portrait: { w: 360, h: 640 },
+  square: { w: 480, h: 480 },
+  landscape: { w: 640, h: 360 },
 };
 
 /** Containers a voice or a piece of music may arrive in. Playlists are not among them. */
@@ -520,7 +540,7 @@ export function shareLength(clips, length) {
   return shares;
 }
 
-export function planTimeline({ clips, voiced, still, length = 0 }) {
+export function planTimeline({ clips, voiced, still, length = 0, limit = MAX_TOTAL_SECONDS }) {
   const videos = clips.reduce((sum, c) => sum + (c.kind === "video" ? c.seconds : 0), 0);
   const photos = clips.filter((c) => c.kind === "photo").length;
   let repeated = false;
@@ -536,11 +556,12 @@ export function planTimeline({ clips, voiced, still, length = 0 }) {
   const asked = voiced === null && length > 0 ? shareLength(clips, length) : null;
   if (asked) total = length;
   // A full-length recitation keeps its music before and after it.
-  if (total > Math.max(MAX_TOTAL_SECONDS, voiced ?? 0) + 0.5) throw fail("too_long");
+  if (total > Math.max(limit, voiced ?? 0) + 0.5) throw fail("too_long");
 
   const segments = [];
   let start = 0;
-  for (let i = 0; total - start > 0.05 && segments.length < MAX_SEGMENTS; i++) {
+  const most = total > MAX_TOTAL_SECONDS ? LONG_MAX_SEGMENTS : MAX_SEGMENTS;
+  for (let i = 0; total - start > 0.05 && segments.length < most; i++) {
     if (i >= clips.length) repeated = true;
     const clip = i % clips.length;
     const natural = asked ? asked[clip] : clips[clip].kind === "video" ? clips[clip].seconds : photoSeconds;
@@ -558,7 +579,7 @@ export function planTimeline({ clips, voiced, still, length = 0 }) {
 
 /** `p1@0+12,v2@12+8`: which of the sender's files is on screen, from when, for how long. */
 export const describeTimeline = (segments, clips) =>
-  segments.map((s) => `${clips[s.clip].kind === "video" ? "v" : "p"}${s.clip + 1}@${Math.round(s.start)}+${Math.round(s.seconds)}`).join(",");
+  segments.slice(0, DESCRIBED_SEGMENTS).map((s) => `${clips[s.clip].kind === "video" ? "v" : "p"}${s.clip + 1}@${Math.round(s.start)}+${Math.round(s.seconds)}`).join(",");
 
 const stamp = (seconds) => {
   const cs = Math.max(0, Math.round(seconds * 100));
@@ -633,13 +654,15 @@ const asWav = ["-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le"];
 const stereo = "aresample=48000,aformat=channel_layouts=stereo";
 
 /** One recording, cleaned and trimmed of the silence at both ends. */
-export function voiceArgs(input, output, { denoise }) {
+export function voiceArgs(input, output, { denoise, limit = MAX_VOICE_SECONDS, long = false, end = null }) {
   const trim = "silenceremove=start_periods=1:start_threshold=-48dB:start_silence=0.15";
   const chain = [
     stereo,
+    // A long one is cut at the end that was found for it, never reversed.
+    ...(long && end ? [`atrim=end=${end}`] : []),
     "highpass=f=70",
     ...(denoise ? ["afftdn=nr=14:nf=-35:tn=1"] : []),
-    trim, "areverse", trim, "areverse",
+    ...(long ? [trim] : [trim, "areverse", trim, "areverse"]),
     // Stepped down first, so that the boosts cannot clip the working file.
     "volume=-4dB",
     "equalizer=f=250:t=q:w=1:g=-2.5",
@@ -650,7 +673,22 @@ export function voiceArgs(input, output, { denoise }) {
   ];
   return [...quiet, "-loglevel", "error", "-i", input, "-map", "0:a:0",
     // Past the limit, so "too long" is visible after trimming.
-    "-t", String(MAX_VOICE_SECONDS + 60), "-af", chain.join(","), ...asWav, output];
+    "-t", String(limit + 60), "-af", chain.join(","), ...asWav, output];
+}
+
+/**
+ * Where a long recording's closing silence begins, from `silencedetect`'s
+ * report, or null. A short one is trimmed by reversing it, which holds all of
+ * it in memory: more than a gigabyte for half an hour.
+ */
+export function trailingSilence(report, duration) {
+  const last = [...String(report).matchAll(/silence_start:\s*(-?[\d.]+)/g)].at(-1);
+  if (!last || !duration) return null;
+  const closed = /silence_end:\s*([\d.]+)/.exec(String(report).slice(last.index));
+  // A silence that ended before the recording did is a pause, not the end.
+  if (closed && Number(closed[1]) < duration - 0.25) return null;
+  const end = Math.round((Number(last[1]) + 0.15) * 1000) / 1000;
+  return end > 1 ? end : null;
 }
 
 /** The gain that brings a measured stem to a wanted loudness, bounded so silence is not amplified into noise. */
@@ -842,18 +880,31 @@ export function mixArgs({
 
 const master = (gain) => `volume=${gain}dB,alimiter=limit=0.84:level=false:attack=5:release=80,aresample=48000`;
 
-export function mp3Args(mix, output, gain) {
+export function mp3Args(mix, output, gain, total = 0) {
   return [...quiet, "-loglevel", "error", "-i", mix, "-af", master(gain),
-    "-c:a", "libmp3lame", "-b:a", "192k", output];
+    "-c:a", "libmp3lame", "-b:a", `${mp3Kbps(total)}k`, output];
 }
 
 export const frameFor = (shape, total) =>
-  (total > FULL_SIZE_UP_TO_SECONDS ? SMALL_SHAPES : SHAPES)[shape];
+  (total > MAX_TOTAL_SECONDS ? LONG_SHAPES : total > FULL_SIZE_UP_TO_SECONDS ? SMALL_SHAPES : SHAPES)[shape];
+
+/** The sound's bitrate in a video: full for an ordinary montage, less the longer a long one is. */
+export function audioKbps(total) {
+  if (total <= MAX_TOTAL_SECONDS) return AUDIO_KBPS;
+  return total <= 900 ? 64 : 48;
+}
+
+/** An MP3 on its own: stepped down only as far as it must to stay under 16 MB. */
+export function mp3Kbps(total) {
+  if (total <= 600) return 192;
+  return [128, 96, 80].find((rate) => (rate * 1000 * total) / 8 <= TARGET_BYTES) ?? 64;
+}
 
 /** The picture's bitrate ceiling, so the whole file stays inside what WhatsApp takes. */
 export function videoKbps(total) {
-  const budget = (TARGET_BYTES * 8) / Math.max(total, 1) / 1000 - AUDIO_KBPS;
-  return Math.round(Math.min(Math.max(budget * 0.92, 200), 2200));
+  const budget = (TARGET_BYTES * 8) / Math.max(total, 1) / 1000 - audioKbps(total);
+  const floor = total <= MAX_TOTAL_SECONDS ? 200 : 16;
+  return Math.round(Math.min(Math.max(budget * 0.92, floor), 2200));
 }
 
 const even = (n) => Math.round(n / 2) * 2;
@@ -894,13 +945,13 @@ export function stillArgs({ input, output, frame, motion, orientation, look = "n
  * position, held. A zoom is a perspective warp because it moves by less than a
  * pixel; cropping and scaling would shake.
  */
-export function motionFilters({ index, seconds, frame, zoom }) {
+export function motionFilters({ index, seconds, frame, zoom, fps = FPS }) {
   const held = seconds === null;
   const turn = index % 4;
   if (zoom && turn % 2 === 0) {
     const dx = (even(frame.w * MOTION_ROOM) - frame.w) / 2;
     const dy = (even(frame.h * MOTION_ROOM) - frame.h) / 2;
-    const along = held ? "1" : `min(on/${Math.max(Math.round(seconds * FPS) - 1, 1)},1)`;
+    const along = held ? "1" : `min(on/${Math.max(Math.round(seconds * fps) - 1, 1)},1)`;
     // Turn 0 closes in, turn 2 draws back.
     const p = turn === 0 ? along : `(1-${along})`;
     const left = `'${dx}*${p}'`;
@@ -926,15 +977,15 @@ export function motionFilters({ index, seconds, frame, zoom }) {
  * The picture a scene ends on, for the next one to dissolve out of. Taken from
  * the source and not from the finished piece, which has words written on it.
  */
-export function tailArgs({ source, output, frame, index, motion, zoom, look = "none", shown }) {
+export function tailArgs({ source, output, frame, index, motion, zoom, look = "none", shown, fps = FPS }) {
   const head = [...quiet, "-loglevel", "error"];
   if (source.kind === "photo") {
-    const chain = motion ? motionFilters({ index, seconds: null, frame, zoom }) : [];
+    const chain = motion ? motionFilters({ index, seconds: null, frame, zoom, fps }) : [];
     return [...head, "-i", source.file, ...(chain.length ? ["-vf", chain.join(",")] : []),
       "-frames:v", "1", "-q:v", "2", output];
   }
   const from = Math.max(Math.min(shown, source.seconds ?? shown) - 0.5, 0);
-  const chain = [`fps=${FPS}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : [])];
+  const chain = [`fps=${fps}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : [])];
   // Every frame of the last half second is written over the one before.
   return [...head, "-ss", String(round(from)), "-t", "0.5", "-i", source.file, "-map", "0:v:0", "-an",
     "-vf", chain.join(","), "-update", "1", "-q:v", "2", output];
@@ -948,27 +999,27 @@ export function tailArgs({ source, output, frame, index, motion, zoom, look = "n
  */
 export function segmentArgs({
   source, output, frame, at, frames, index, first, last, motion, transition, script, kbps, look = "none",
-  zoom = false, tail = null,
+  zoom = false, tail = null, fps = FPS,
 }) {
-  const seconds = round(frames / FPS);
+  const seconds = round(frames / fps);
   let input;
   const chain = [];
   if (source.kind === "backdrop") {
     input = ["-f", "lavfi", "-i",
-      `gradients=s=${frame.w}x${frame.h}:r=${FPS}:n=3:c0=0x0b1026:c1=0x2a1a47:c2=0x0e2c3b:speed=0.004:seed=7`];
+      `gradients=s=${frame.w}x${frame.h}:r=${fps}:n=3:c0=0x0b1026:c1=0x2a1a47:c2=0x0e2c3b:speed=${fps < FPS ? 0.00001 : 0.004}:seed=7`];
   } else if (source.kind === "photo") {
-    input = ["-loop", "1", "-framerate", String(FPS), "-i", source.file];
-    if (motion) chain.push(...motionFilters({ index, seconds, frame, zoom }));
+    input = ["-loop", "1", "-framerate", String(fps), "-i", source.file];
+    if (motion) chain.push(...motionFilters({ index, seconds, frame, zoom, fps }));
   } else {
     input = ["-i", source.file];
-    chain.push(`fps=${FPS}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : []),
+    chain.push(`fps=${fps}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : []),
       // A video shorter than its place holds its last frame.
       `tpad=stop_mode=clone:stop_duration=${Math.ceil(seconds) + 1}`);
   }
 
   const after = [];
   if (script) {
-    const offset = round(at / FPS);
+    const offset = round(at / fps);
     if (source.kind !== "backdrop") after.push("eq=brightness=-0.14");
     after.push(`setpts=PTS+${offset}/TB`, `ass=${script}`, `setpts=PTS-${offset}/TB`);
   }
@@ -991,9 +1042,9 @@ export function segmentArgs({
     const over = round(Math.min(DISSOLVE_SECONDS, seconds / 2));
     // The old picture lies over the new one and thins away. Once it has run
     // out the overlay passes frames through, so only the change itself costs.
-    input = [...input, "-loop", "1", "-framerate", String(FPS), "-t", String(over), "-i", tail];
+    input = [...input, "-loop", "1", "-framerate", String(fps), "-t", String(over), "-i", tail];
     const graph = [
-      `[0:v]${[...chain, `fps=${FPS}`, "format=yuv420p", "setsar=1"].join(",")}[now]`,
+      `[0:v]${[...chain, `fps=${fps}`, "format=yuv420p", "setsar=1"].join(",")}[now]`,
       `[1:v]format=yuva420p,setsar=1,fade=t=out:st=0:d=${over}:alpha=1[before]`,
       `[now][before]overlay=eof_action=pass,${after.join(",")}[out]`,
     ].join(";");
@@ -1001,9 +1052,13 @@ export function segmentArgs({
   }
 
   return [...quiet, "-loglevel", "error", ...input, ...filters,
-    "-frames:v", String(frames), "-r", String(FPS),
+    "-frames:v", String(frames), "-r", String(fps),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
-    "-maxrate", `${kbps}k`, "-bufsize", `${kbps * 2}k`,
+    // A long picture is mostly held still: few whole frames, and tuned for it.
+    ...(fps < FPS ? ["-g", String(fps * 60), ...(source.kind === "video" ? [] : ["-tune", "stillimage"])] : []),
+    "-maxrate", `${kbps}k`,
+    // A long one has little to spend each second: a whole frame may draw on half a minute of it.
+    "-bufsize", `${kbps * (fps < FPS ? 30 : 2)}k`,
     "-video_track_timescale", "12288", output];
 }
 
@@ -1011,7 +1066,7 @@ export function segmentArgs({
 export function assembleArgs({ list, mix, output, total, gain }) {
   return [...quiet, "-loglevel", "error", "-f", "concat", "-i", list, "-i", mix,
     "-map", "0:v:0", "-map", "1:a:0", "-t", String(total),
-    "-c:v", "copy", "-af", master(gain), "-c:a", "aac", "-b:a", `${AUDIO_KBPS}k`,
+    "-c:v", "copy", "-af", master(gain), "-c:a", "aac", "-b:a", `${audioKbps(total)}k`,
     "-movflags", "+faststart", output];
 }
 
@@ -1094,7 +1149,9 @@ async function loudness(file, context) {
 }
 
 /** Render one request. The temporary directory is removed on every path. */
-export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOUT_MS } = {}) {
+export async function renderMontage(
+  options, files, { timeoutMs = MONTAGE_TIMEOUT_MS, maxSeconds = MAX_TOTAL_SECONDS } = {},
+) {
   const style = STYLES[options.style];
   const dir = await mkdtemp(join(tmpdir(), "montage-"));
   const context = { cwd: dir, deadline: Date.now() + timeoutMs };
@@ -1122,6 +1179,9 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       });
     }
 
+    const limit = options.output === "mp4" && clips.some((c) => c.kind === "video")
+      ? Math.min(maxSeconds, LONG_VIDEO_MAX_SECONDS) : maxSeconds;
+
     // ── The recordings, joined ───────────────────────────────────────────
     let spoken = 0;
     if (files.voices.length) {
@@ -1129,8 +1189,16 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       const gains = [];
       for (const [i, bytes] of files.voices.entries()) {
         await writeFile(at(`voice${i}.in`), bytes);
-        await checkAudio(at(`voice${i}.in`), "voice", context);
-        await ffmpeg(voiceArgs(at(`voice${i}.in`), at(`voice${i}.wav`), options));
+        const length = await checkAudio(at(`voice${i}.in`), "voice", context);
+        // Unknown counts as long: it cannot be shown to be short.
+        const long = limit > MAX_TOTAL_SECONDS && !(length > 0 && length <= MAX_TOTAL_SECONDS);
+        let end = null;
+        if (long) {
+          const { stderr } = await ffmpeg([...quiet, "-loglevel", "info", "-nostats", "-i", at(`voice${i}.in`),
+            "-map", "0:a:0", "-af", "highpass=f=70,silencedetect=noise=-48dB:d=0.15", "-f", "null", "-"]);
+          end = trailingSilence(stderr, length);
+        }
+        await ffmpeg(voiceArgs(at(`voice${i}.in`), at(`voice${i}.wav`), { ...options, limit, long, end }));
         await drop(`voice${i}.in`);
         if (await seconds(at(`voice${i}.wav`), context) < 1) throw fail("voice_silent");
         gains.push(gainFor(await loudness(at(`voice${i}.wav`), context), VOICE_LUFS));
@@ -1139,7 +1207,7 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
       await ffmpeg(joinVoicesArgs(ready, gains, at("voice.wav")));
       await drop(...files.voices.map((_, i) => `voice${i}.wav`));
       spoken = await seconds(at("voice.wav"), context);
-      if (spoken > MAX_VOICE_SECONDS) throw fail("voice_too_long");
+      if (spoken > limit) throw fail("voice_too_long");
     }
     // The room is mixed into a copy: the dry voice is what the pauses are read from.
     let heardVoice = "voice.wav";
@@ -1170,14 +1238,14 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
     let segments = [];
     let repeated = false;
     if (clips.length) {
-      ({ total, segments, repeated } = planTimeline({ clips, voiced, still: options.still, length: options.length }));
+      ({ total, segments, repeated } = planTimeline({ clips, voiced, still: options.still, length: options.length, limit }));
     } else {
       // No pictures: the recording, or the music itself, from end to end.
       total = voiced ?? (options.length ||
         trackSeconds.reduce((a, b) => a + b, 0) - CROSSFADE_SECONDS * (trackSeconds.length - 1));
       total = Math.round(total * 100) / 100;
     }
-    if (total > MAX_TOTAL_SECONDS + 0.5 && voiced === null) throw fail("too_long");
+    if (total > limit + 0.5 && voiced === null) throw fail("too_long");
     if (total < 1) throw fail("too_short");
 
     // ── The music ────────────────────────────────────────────────────────
@@ -1278,7 +1346,7 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
     const out = at(`out.${options.output}`);
     let lines = 0;
     if (options.output === "mp3") {
-      await ffmpeg(mp3Args(at("mix.wav"), out, gain));
+      await ffmpeg(mp3Args(at("mix.wav"), out, gain, total));
     } else {
       const frame = frameFor(options.shape, total);
       const verses = cleanVerses(files.verses);
@@ -1306,6 +1374,10 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
 
       const places = segments.length ? segments : [{ clip: -1, start: 0, seconds: total }];
       const kbps = videoKbps(total);
+      const long = total > MAX_TOTAL_SECONDS;
+      const fps = long ? LONG_FPS : FPS;
+      // A drift over minutes cannot be seen, and costs bits the picture needs.
+      const motion = options.motion && !long;
       const stills = new Map();
       const list = [];
       const zoom = total <= ZOOM_UP_TO_SECONDS;
@@ -1319,22 +1391,22 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
             const name = `still${place.clip}.jpg`;
             await ffmpeg(stillArgs({
               input: at(clip.name), output: at(name), frame,
-              motion: options.motion, orientation: clip.orientation, look: options.look,
+              motion, orientation: clip.orientation, look: options.look,
             }));
             stills.set(place.clip, name);
           }
           source = { kind: "photo", file: at(stills.get(place.clip)) };
         }
         // Counted from the start of the whole, so rounding never accumulates.
-        const from = Math.round(place.start * FPS);
-        const frames = Math.max(Math.round((place.start + place.seconds) * FPS) - from, 1);
+        const from = Math.round(place.start * fps);
+        const frames = Math.max(Math.round((place.start + place.seconds) * fps) - from, 1);
         const name = `part${i}.mp4`;
         let tail = null;
         if (options.transition === "fade" && before) {
           // A video whose picture ends before its sound has no frame there to
           // take, and some builds of ffmpeg call that a failure. The scene then
           // simply follows without a dissolve.
-          tail = await ffmpeg(tailArgs({ ...before, output: at("tail.jpg"), frame, motion: options.motion, zoom, look: options.look }))
+          tail = await ffmpeg(tailArgs({ ...before, output: at("tail.jpg"), frame, motion, zoom, look: options.look, fps }))
             .then(() => readFile(at("tail.jpg")))
             .then(() => at("tail.jpg"), (error) => {
               if (error.code === "timeout") throw error;
@@ -1344,11 +1416,11 @@ export async function renderMontage(options, files, { timeoutMs = MONTAGE_TIMEOU
         await ffmpeg(segmentArgs({
           source, output: at(name), frame, at: from, frames, index: i,
           first: i === 0, last: i === places.length - 1,
-          motion: options.motion, transition: options.transition, script, kbps, look: options.look,
-          zoom, tail,
+          motion, transition: options.transition, script, kbps, look: options.look,
+          zoom, tail, fps,
         }));
         await drop("tail.jpg");
-        before = source.kind === "backdrop" ? null : { source, index: i, shown: frames / FPS };
+        before = source.kind === "backdrop" ? null : { source, index: i, shown: frames / fps };
         list.push(`file '${name}'`);
       }
       await drop(...clips.map((c) => c.name));

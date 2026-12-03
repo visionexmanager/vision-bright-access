@@ -137,10 +137,100 @@ describe("what is on screen, and when", () => {
   it("draws a long result smaller, and keeps every length inside what WhatsApp takes", () => {
     expect(engine.frameFor("portrait", 60)).toEqual({ w: 720, h: 1280 });
     expect(engine.frameFor("portrait", 300)).toEqual({ w: 540, h: 960 });
-    for (const seconds of [10, 60, 150, 300, 316]) {
-      const bytes = ((engine.videoKbps(seconds) + 128) * 1000 * seconds) / 8;
+    for (const seconds of [10, 60, 150, 300, 316, 600, 900, 1200, 1800, 1816]) {
+      const bytes = ((engine.videoKbps(seconds) + engine.audioKbps(seconds)) * 1000 * seconds) / 8;
       if (engine.videoKbps(seconds) < 2200) expect(bytes, `${seconds}s`).toBeLessThan(15.5 * 1024 * 1024);
+      expect((engine.mp3Kbps(seconds) * 1000 * seconds) / 8, `mp3 ${seconds}s`).toBeLessThan(15 * 1024 * 1024);
     }
+  });
+});
+
+describe("a montage longer than five minutes", () => {
+  const photo = { kind: "photo" as const, seconds: 0 };
+
+  it("stops at what one WhatsApp message holds, and sooner when a picture moves", () => {
+    expect(engine.LONG_MAX_SECONDS).toBe(1800);
+    expect(engine.LONG_VIDEO_MAX_SECONDS).toBe(600);
+    // The ordinary request still stops at five minutes.
+    expect(engine.MAX_TOTAL_SECONDS).toBe(300);
+    expect(() => engine.planTimeline({ clips: [{ kind: "video", seconds: 400 }], voiced: null, still: 5 })).toThrow("too_long");
+    expect(() => engine.planTimeline({ clips: [photo], voiced: null, still: 5, length: 1900, limit: 1800 })).toThrow("too_long");
+    expect(engine.planTimeline({ clips: [photo], voiced: 1700, still: 5, limit: 1800 }).total).toBe(1700);
+  });
+
+  it("is drawn smaller, while a short one stays as it was", () => {
+    expect(engine.frameFor("portrait", 1200)).toEqual({ w: 360, h: 640 });
+    expect(engine.frameFor("landscape", 301)).toEqual({ w: 640, h: 360 });
+    expect(engine.audioKbps(300)).toBe(128);
+    expect(engine.audioKbps(1800)).toBe(48);
+    expect(engine.mp3Kbps(300)).toBe(192);
+    expect(engine.mp3Kbps(1800)).toBe(64);
+  });
+
+  it("never describes more scenes than a response header and a message can carry", () => {
+    const clips = [{ kind: "video" as const, seconds: 2 }];
+    const { segments } = engine.planTimeline({ clips, voiced: 400, still: 5, limit: 1800 });
+    expect(segments.length).toBeGreaterThan(40);
+    expect(engine.describeTimeline(segments, clips).split(",")).toHaveLength(40);
+  });
+});
+
+describe("trimming a long recording", () => {
+  it("never reverses it, and leaves a short one as it was", () => {
+    const chain = (options: Record<string, unknown>) =>
+      engine.voiceArgs("in", "out", { denoise: false, ...options }).join(" ");
+    expect(chain({}).match(/areverse/g)).toHaveLength(2);
+    expect(chain({ long: true, end: 1700.2 })).not.toContain("areverse");
+    expect(chain({ long: true, end: 1700.2 })).toContain("atrim=end=1700.2");
+    expect(chain({ long: true })).not.toContain("atrim");
+  });
+
+  it("finds the silence it ends on, and not a pause in the middle", () => {
+    const pause = ["silence_start: 10.5", "silence_end: 11.2 | silence_duration: 0.7"];
+    const report = (...more: string[]) => [...pause, ...more].join("\n");
+    expect(engine.trailingSilence(report(), 600)).toBeNull();
+    expect(engine.trailingSilence(report("silence_start: 590"), 600)).toBe(590.15);
+    expect(engine.trailingSilence(report("silence_start: 590", "silence_end: 600 | silence_duration: 10"), 600)).toBe(590.15);
+    expect(engine.trailingSilence("", 600)).toBeNull();
+    expect(engine.trailingSilence("silence_start: 590", 0)).toBeNull();
+  });
+});
+
+describe("a montage that outlasts its request", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it("answers at once when it is quick, and carries on when it is not", async () => {
+    const jobs = await import("../../services/media-processor/src/montagejobs.mjs");
+    await expect(jobs.within(Promise.resolve("made"), 1000)).resolves.toEqual({ made: "made" });
+    await expect(jobs.within(Promise.reject(new Error("no")), 1000)).resolves.toHaveProperty("error");
+    await expect(jobs.within(new Promise(() => {}), 10)).resolves.toBeNull();
+  });
+
+  it("keeps the finished file under an id nobody can guess, and forgets it", async () => {
+    const jobs = await import("../../services/media-processor/src/montagejobs.mjs");
+    const store = jobs.createMontageJobs();
+    let finish: (value: unknown) => void = () => {};
+    const id = store.keep(new Promise((resolve) => { finish = resolve; }));
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(store.status(id)).toEqual({ state: "running" });
+    await expect(store.result(id)).resolves.toBeNull();
+    finish({ bytes: Buffer.from("montage"), headers: { "content-type": "audio/mpeg" } });
+    await settle();
+    expect(store.status(id)).toEqual({ state: "done" });
+    const done = await store.result(id);
+    expect(done?.bytes.toString()).toBe("montage");
+    expect(done?.headers).toEqual({ "content-type": "audio/mpeg" });
+    store.drop(id);
+    expect(store.status(id)).toBeNull();
+    expect(store.status("../etc")).toBeNull();
+  });
+
+  it("says by name why a render failed", async () => {
+    const jobs = await import("../../services/media-processor/src/montagejobs.mjs");
+    const store = jobs.createMontageJobs();
+    const id = store.keep(Promise.reject(Object.assign(new Error("timeout"), { code: "timeout" })));
+    await settle();
+    expect(store.status(id)).toEqual({ state: "failed", reason: "timeout" });
   });
 });
 
@@ -1080,18 +1170,22 @@ function ports(overrides: Partial<import("../../supabase/functions/_shared/whats
   const seen = {
     downloads: [] as string[], notices: [] as string[], reports: [] as string[], offers: 0,
     query: {} as Record<string, string>, roles: [] as string[],
+    long: [] as boolean[], held: [] as string[], finished: [] as string[], asked: [] as string[],
   };
   return {
     seen,
     ports: {
       download: async (id: string, kind: string) => { seen.downloads.push(`${id}:${kind}`); return new Uint8Array([1]); },
-      render: async (input: { parts: Array<{ role: string }>; options: Record<string, string> }) => {
+      render: async (input: { parts: Array<{ role: string }>; options: Record<string, string>; long?: boolean }) => {
+        seen.long.push(input.long === true);
         seen.query = input.options;
         seen.roles = input.parts.map((p) => p.role);
         return { ok: true, bytes: new Uint8Array([1]), mime: "video/mp4", timeline: "p1@0+5" };
       },
+      collect: async (id: string) => { seen.asked.push(id); return { ok: false, code: "job", jobId: id }; },
+      hold: async (id: string, first: boolean) => { seen.held.push(`${id}:${first}`); },
       deliver: async () => ({ outcome: "delivered_document", ms: 1 }) as never,
-      finish: async () => {},
+      finish: async (status: string) => { seen.finished.push(status); },
       notify: async (kind: string) => { seen.notices.push(kind); },
       report: async (timeline: string) => { seen.reports.push(timeline); },
       offerAdjustments: async () => { seen.offers += 1; },
@@ -1142,6 +1236,43 @@ describe("a queued montage", () => {
       expect(await worker.runMontageJob(job, run.ports)).toBe("failed");
       expect(run.seen.notices).toEqual([notice]);
     });
+
+  it("holds a long montage, asking after it without downloading or rendering again", async () => {
+    const id = "a".repeat(32);
+    const started = ports({ render: async () => ({ ok: false, code: "job", jobId: id }) });
+    expect(await worker.runMontageJob(job, started.ports)).toBe("queued");
+    expect(started.seen.held).toEqual([`${id}:true`]);
+    expect(started.seen.finished).toEqual([]);
+    expect(started.seen.notices).toEqual([]);
+
+    const later = ports();
+    expect(await worker.runMontageJob({ ...job, options: { ...job.options, processor_job: id } }, later.ports)).toBe("queued");
+    expect(later.seen.asked).toEqual([id]);
+    expect(later.seen.held).toEqual([`${id}:false`]);
+    expect(later.seen.downloads).toEqual([]);
+    expect(later.seen.long).toEqual([]);
+  });
+
+  it("delivers a long montage once it is ready, and makes a forgotten one again", async () => {
+    const pending = { ...job, options: { ...job.options, processor_job: "b".repeat(32) } };
+    const ready = ports({
+      collect: async () => ({ ok: true, bytes: new Uint8Array([1]), mime: "video/mp4", timeline: "p1@0+1200" }),
+    });
+    expect(await worker.runMontageJob(pending, ready.ports)).toBe("done");
+    expect(ready.seen.downloads).toEqual([]);
+    expect(ready.seen.reports).toEqual(["p1@0+1200"]);
+
+    const forgotten = ports({ collect: async () => ({ ok: false, code: "unknown_job" }) });
+    expect(await worker.runMontageJob(pending, forgotten.ports)).toBe("done");
+    expect(forgotten.seen.downloads).toHaveLength(4);
+    expect(forgotten.seen.long).toEqual([true]);
+  });
+
+  it("keeps the free week's montage at the ordinary limit", async () => {
+    const run = ports();
+    await worker.runMontageJob({ ...job, options: { ...job.options, trial: "montage_video" } }, run.ports);
+    expect(run.seen.long).toEqual([false]);
+  });
 
   it("queues a busy server again without a word", async () => {
     const run = ports({ render: async () => ({ ok: false, code: "busy" }) });
@@ -1252,7 +1383,11 @@ describe("the website's upload", () => {
     const turn = handler.indexOf('turn.get("ask") === "turn"');
     expect(turn).toBeGreaterThan(handler.indexOf("auth.getUser()"));
     expect(handler).toContain("return json({ busy: await montageBusy() }, 200, cors);");
-    expect(source.match(/montageLocally\(upload\)/g)).toHaveLength(1);
+    expect(source.match(/montageLocally\(\{ \.\.\.upload, long \}\)/g)).toHaveLength(1);
+    // A page loaded before the change cannot follow an id, so it is not given one.
+    expect(source).toContain('renderMontageCounted(url, url.searchParams.get("long") === "1")');
+    // The one thing answered without a gate is a montage already being made.
+    expect(source.match(/collectMontageJob\(/g)).toHaveLength(1);
   });
 
   it("names every error it can show in the dictionaries", async () => {

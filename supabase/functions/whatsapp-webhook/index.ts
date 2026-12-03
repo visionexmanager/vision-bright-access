@@ -541,7 +541,7 @@ import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
 import { extractPdfText } from "../_shared/whatsappPdfText.ts";
 import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
 import {
-  convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable, videoSheetLocally,
+  collectMontageJob, convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable, videoSheetLocally,
 } from "../_shared/whatsappProcessor.ts";
 import { describeClips, picturePorts } from "../_shared/whatsappMontageDescribe.ts";
 import { runMontageTrialTurn } from "../_shared/whatsappMontageTrial.ts";
@@ -7504,6 +7504,9 @@ Deno.serve(async (req) => {
 // Below the handler on purpose: it is run by a delivery and by the queue's
 // bell, which has no delivery.
 
+/** How soon a long montage is asked after again. Under the bell's minute. */
+const MONTAGE_LOOK_AGAIN_MS = 50_000;
+
 /** What a run of the queue is given. */
 interface QueueRun {
   db: ReturnType<typeof service>;
@@ -7610,6 +7613,24 @@ async function runQueuedMediaJob(run: QueueRun): Promise<void> {
             return media.ok ? media.bytes : null;
           },
           render: (input) => montageLocally(input),
+          collect: (jobId) => collectMontageJob({ jobId }),
+          // Left `running` with a short lease: the claim then takes no other
+          // montage, and comes back to this one when the lease runs out.
+          hold: async (jobId, first) => {
+            await db.from("whatsapp_media_jobs")
+              .update({
+                options: { ...(job.options ?? {}), processor_job: jobId },
+                attempts: Math.max(job.attempts - 1, 0),
+                lease_until: new Date(Date.now() + MONTAGE_LOOK_AGAIN_MS).toISOString(),
+              })
+              .eq("id", job.id)
+              .eq("status", "running");
+            // The rest of the line is not made to wait for a long render.
+            settled = true;
+            if (first && token && phoneNumberId) {
+              await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body: montageSay("longRender", jobLanguage) });
+            }
+          },
           deliver: async (bytes, mimeType, filename): Promise<DeliveryResult> => {
             if (!token || !phoneNumberId) return { outcome: "failed", reason: "whatsapp_transport_error", ms: 0 };
             const delivered = await deliverAsset({
