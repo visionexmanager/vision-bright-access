@@ -153,6 +153,70 @@ const INLINE_RE = new RegExp(
   "iu",
 );
 
+// ── The voice and the music, named in words ─────────────────────────────────
+
+export interface ReadingChoices {
+  voice?: "kareem" | "clartts";
+  music?: "none" | "calm" | "emotional";
+}
+
+const NO_MUSIC = /(?:بدون|بلا|من غير)\s*(?:ال)?موسيق|\b(?:without|no)\s+music\b/iu;
+const CALM = /هاد[يئ]|خفيف|رايق|\b(?:calm|soft|gentle|quiet|light)\b/iu;
+const EMOTIONAL = /مؤثر[ةه]?(?!ات)|حزين|عاطفي|رومانس|\b(?:emotional|sad|romantic)\b/iu;
+
+/** The voice and music a message names. Only meant for a message already known to be about a reading. */
+export function readingChoices(input: string | null | undefined): ReadingChoices {
+  const text = (input ?? "").normalize("NFC");
+  const voice = /الراوي|\bnarrator\b/iu.test(text) ? "clartts" : /كريم|\bkareem\b/iu.test(text) ? "kareem" : undefined;
+  const music = NO_MUSIC.test(text)
+    ? "none"
+    : EMOTIONAL.test(text) ? "emotional" : CALM.test(text) ? "calm" : undefined;
+  return { ...(voice ? { voice } : {}), ...(music ? { music } : {}) };
+}
+
+const MOOD = "(?:\\s+(?:تصويري[ةه]|هاد[يئ](?:[ةه])?|خفيف[ةه]?|رايق[ةه]|مؤثر[ةه]|حزين[ةه]|عاطفي[ةه]|رومانسي[ةه]))*";
+const ONTO = "(?:\\s*(?:عليها|عليه|لها|معها|فيها|وراها|تحتها|لإلها))?";
+const LEAD = "^(?:(?:طيب|ممكن|فيك|بدي|أريد|اريد|لو سمحت|هلق)\\s+)*";
+
+/** Which of the two is being changed, and to what when the words say. */
+export type AudioChange = ReadingChoices & { changes: "voice" | "music" };
+
+/** «ضيف عليها موسيقى», «حط موسيقى هادية», «بدي ياها مع موسيقى», «بدون موسيقى». */
+const CHANGE_AR: readonly RegExp[] = [
+  new RegExp(`${LEAD}(?:ضيف|ضيفي|أضف|اضف|حط|حطي|زيد|ركب|ركّب)(?:لها|ها|لي)?${ONTO}\\s*(?:ال)?موسيق[ىي]${MOOD}${ONTO}$`, "u"),
+  new RegExp(`${LEAD}(?:ياها|إياها|اياها|نفسها)?\\s*(?:مع|ب)\\s*(?:ال)?موسيق[ىي]${MOOD}$`, "u"),
+  new RegExp(`${LEAD}(?:بدون|بلا|من غير|شيل)\\s*(?:ال)?موسيق[ىي]$`, "u"),
+];
+
+/** «غيّر الصوت», «بصوت الراوي», «جرّب صوت كريم». */
+const VOICE_CHANGE_AR: readonly RegExp[] = [
+  new RegExp(`${LEAD}(?:غيّ?ر|بدّ?ل)\\s+الصوت$`, "u"),
+  new RegExp(`${LEAD}(?:(?:جرّ?ب|خليها|اعملها)\\s+)?ب?صوت\\s+(?:الراوي|كريم)$`, "u"),
+];
+
+const CHANGE_EN: readonly RegExp[] = [
+  /^(?:please\s+)?(?:add|put)\s+(?:some\s+)?(?:(?:calm|soft|gentle|light|emotional|sad)\s+)?music(?:\s+(?:to|on|under|behind)\s+(?:it|that|this|the\s+(?:story|reading)))?$/i,
+  /^(?:please\s+)?(?:with|without|no)\s+(?:(?:calm|soft|emotional)\s+)?music$/i,
+];
+
+const VOICE_CHANGE_EN: readonly RegExp[] = [
+  /^(?:please\s+)?(?:change\s+the\s+voice|(?:use|try)\s+the\s+(?:narrator|kareem)(?:\s+voice)?)$/i,
+];
+
+/**
+ * A change to the reading of what was just written: other music, or the other
+ * voice. Null for anything else, including every sentence that merely mentions
+ * music. The caller decides whether there is anything to change.
+ */
+export function parseAudioChange(input: string | null | undefined): AudioChange | null {
+  const message = (input ?? "").normalize("NFC").trim().replace(/[.!؟?…]+$/u, "").trim();
+  if (!message || message.length > 60) return null;
+  const matches = (patterns: readonly RegExp[]) => patterns.some((pattern) => pattern.test(message));
+  if (matches(CHANGE_AR) || matches(CHANGE_EN)) return { changes: "music", ...readingChoices(message) };
+  if (matches(VOICE_CHANGE_AR) || matches(VOICE_CHANGE_EN)) return { changes: "voice", ...readingChoices(message) };
+  return null;
+}
+
 /** Whether this is a request to turn a recording-less text into speech. */
 export function isSpeechConversion(text: string | null | undefined): boolean {
   return parseReadAloud(text) !== null;
@@ -172,7 +236,7 @@ function convertPointsBack(message: string): boolean {
   // «حوله» is "convert it" for a masculine noun; «حولي» is the imperative to a
   // woman and carries no object.
   if (pronoun === "ه") return true;
-  return new RegExp(`${NOT_AR_BEFORE}${REFERENT_NOUN_AR}`, "u").test(between);
+  return new RegExp(`${NOT_AR_BEFORE}(?:${REFERENT_NOUN_AR}|منها${NOT_AR_AFTER})`, "u").test(between);
 }
 
 /**

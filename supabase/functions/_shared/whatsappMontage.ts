@@ -575,6 +575,42 @@ function choose(draft: MontageDraft, choice: string, language: Language): Montag
   return { draft: next, render: next };
 }
 
+// ── A change asked for in words ─────────────────────────────────────────────
+//
+// «بدون صوت المطر» matched no button and went on to the switch for spoken
+// replies, which answered with its own help. A short sentence that starts with
+// adding or removing, and names something this montage has, is a change.
+
+const REMOVE = /^(?:بدون|بلا|من غير|شيل|احذف|إحذف|امسح|الغي|ألغي|وقف|without|remove|no)\s/iu;
+const ADD = /^(?:ضيف|أضف|اضف|حط|زيد|add|put)\s/iu;
+const QUIETER = /^(?:وطي|وطّي|خفف|خفّف|قلل|قلّل|خفض|lower)\s.*(?:موسيق|music)/iu;
+const LOUDER = /^(?:علي|علّي|ارفع|قوي|قوّي|raise)\s.*(?:موسيق|music)/iu;
+const NAMED_FX: ReadonlyArray<readonly [RegExp, NonNullable<MontageDraft["fx"]>]> = [
+  [/مطر|\brain\b/iu, "rain"],
+  [/موج|أمواج|امواج|بحر|\b(?:waves?|sea)\b/iu, "waves"],
+  [/جرس|رنين|\bchime\b/iu, "chime"],
+  [/صفير|\bwhoosh\b/iu, "whoosh"],
+];
+const CHANGEABLE: readonly MontageStage[] = ["done", "confirm", "effects", "soundEffect", "voiceEffect"];
+
+/** The draft with the change made, "louder"/"softer" for the music's level, or null. */
+function wordedChange(draft: MontageDraft, text: string): MontageDraft | "adj:louder" | "adj:softer" | null {
+  if (!CHANGEABLE.includes(draft.stage) || text.split(/\s+/).length > 5) return null;
+  if (QUIETER.test(text)) return "adj:softer";
+  if (LOUDER.test(text)) return "adj:louder";
+  const removing = REMOVE.test(text);
+  if (!removing && !ADD.test(text)) return null;
+  const fx = NAMED_FX.find(([pattern]) => pattern.test(text))?.[1];
+  if (fx) {
+    if (!removing) return { ...draft, fx };
+    return draft.fx === fx ? { ...draft, fx: "none" } : null;
+  }
+  if (/صدى|قاعة|\b(?:echo|reverb)\b/iu.test(text)) return removing ? { ...draft, voicefx: "none" } : null;
+  const ownMusic = orderedItems(draft).some((item) => item.role === "music");
+  if (/موسيق|\bmusic\b/iu.test(text) && !ownMusic) return { ...draft, ready: !removing };
+  return null;
+}
+
 /** What this message does to the draft, or null when it is not the montage's to answer. */
 export function advanceMontage(draft: MontageDraft, input: MontageInput, language: Language): MontageStep | null {
   if (input.kind === "tap") {
@@ -598,6 +634,15 @@ export function advanceMontage(draft: MontageDraft, input: MontageInput, languag
   if (!text || parseCommand(text)) return null;
   const typed = typedChoice(draft.stage, text, language);
   if (typed) return choose(draft, typed, language);
+  const change = wordedChange(draft, text);
+  if (change === "adj:louder" || change === "adj:softer") {
+    return draft.stage === "done" ? choose(draft, change, language) : null;
+  }
+  if (change) {
+    // Already made once: made again. Before that, back to the question in hand.
+    if (draft.stage === "done") return { draft: change, render: change };
+    return to(change, draft.stage === "confirm" ? "confirm" : "effects", language);
+  }
   if (draft.stage === "order") {
     const order = readOrder(text, sentClips(draft.items ?? []).length);
     if (order === null) return null;

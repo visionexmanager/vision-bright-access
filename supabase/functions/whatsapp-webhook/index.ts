@@ -354,6 +354,7 @@ import { sendVoiceChoice } from "../_shared/whatsappInteractive.ts";
 import {
   deliverReply,
   replyMedium,
+  speakableText,
   SPOKEN_ANSWER_DIRECTIVE,
   speakReply,
   synthesiseSpeech,
@@ -491,11 +492,15 @@ import {
   advanceAudiobook,
   AUDIOBOOK_OPERATION,
   audiobookJob,
+  isAudiobookMusic,
   isAudiobookTap,
+  isAudiobookVoice,
   MAX_AUDIOBOOK_CHARS,
   prepareReading,
   readAudiobookDraft,
+  readingLanguage,
   startAudiobook,
+  startReadingOf,
   type AudiobookInput,
   type AudiobookStep,
 } from "../_shared/whatsappAudiobook.ts";
@@ -540,7 +545,9 @@ import {
 import {
   exceedsReadAloud,
   isAwaitingTextToRead,
+  parseAudioChange,
   parseReadAloud,
+  readingChoices,
   pickAnswerToRead,
   readAloudNotices,
   readAloudPrompts,
@@ -5005,7 +5012,90 @@ Deno.serve(async (req) => {
       // is exactly who asks to hear it. Typed text and voice notes both reach
       // here; a picture or a file does not.
       if (!humanOwnsThis && (!incoming.media || spokenInput) && !incoming.selection) {
+        // Audio asked for in words is read by Visionex's own voices, in the
+        // studio, with the choice of voice and music. The cloud voice below is
+        // what is left: a language no local voice reads, a studio that is off
+        // or not configured, or a day's allowance already used.
+        const studioOpen = async (): Promise<boolean> => {
+          if (!featureOn("listen.audiobook") || !processorAvailable()) return false;
+          if (isOwner(incoming.from, configuredOwner)) return true;
+          const { count } = await db
+            .from("whatsapp_media_jobs")
+            .select("id", { count: "exact", head: true })
+            .eq("conversation_id", conversationId)
+            .eq("operation", "montage")
+            .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString());
+          return (count ?? 0) < MONTAGE_DAILY_LIMIT;
+        };
+        const readInStudio = async (written: string, request: string): Promise<boolean> => {
+          const words = speakableText(written).trim();
+          const readingIn = words ? readingLanguage(words, answerLanguage) : null;
+          if (!readingIn || words.length > MAX_AUDIOBOOK_CHARS || !(await studioOpen())) return false;
+          await playAudiobookStep(startReadingOf(answerLanguage, { text: words }, readingIn, readingChoices(request)));
+          return true;
+        };
+        const recentAnswers = async () => {
+          const { data } = await db
+            .from("whatsapp_messages")
+            .select("direction, kind, body, created_at")
+            .eq("conversation_id", conversationId)
+            .eq("direction", "outbound")
+            .eq("kind", "reply")
+            .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString())
+            .order("created_at", { ascending: false })
+            .limit(8);
+          return data ?? [];
+        };
+
         const readRequest = parseReadAloud(questionText);
+
+        // «ضيف عليها موسيقى», «بصوت الراوي»: the same words, made again. The
+        // radio used to answer the first by looking for a station.
+        const change = readRequest ? null : parseAudioChange(questionText);
+        if (change && (await studioOpen())) {
+          const { data: made } = await db
+            .from("whatsapp_media_jobs")
+            .select("source_media_id, options, created_at")
+            .eq("conversation_id", conversationId)
+            .eq("operation", "montage")
+            .eq("options->>audiobook", "true")
+            .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString())
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          const rows = await recentAnswers();
+          const answer = pickAnswerToRead(rows, readAloudNotices());
+          const answeredAt = rows.find((row) => row.body === answer)?.created_at ?? "";
+          // The newer of the two is what "it" means: a story written since the
+          // last reading is not the last reading.
+          const earlier = made && (!answer || made.created_at > answeredAt)
+            ? (made.options as { voice?: string; music?: string; text?: string; mime?: string; filename?: string })
+            : null;
+          const text = earlier ? earlier.text : speakableText(answer ?? "").trim();
+          const source = earlier && !text && made
+            ? { mediaId: made.source_media_id, mime: earlier.mime, filename: earlier.filename }
+            : undefined;
+          if (text || source) {
+            const readingIn = text ? readingLanguage(text, answerLanguage) : answerLanguage;
+            if (readingIn && (text?.length ?? 0) <= MAX_AUDIOBOOK_CHARS) {
+              // What is not being changed stays as it was; what is, and was
+              // not named, is asked.
+              const keepVoice = change.voice ??
+                (change.changes === "music" && isAudiobookVoice(earlier?.voice) ? earlier.voice : undefined);
+              const keepMusic = change.music ??
+                (change.changes === "voice" && isAudiobookMusic(earlier?.music) ? earlier.music : undefined);
+              await playAudiobookStep(startReadingOf(
+                answerLanguage,
+                source ? { source } : { text },
+                readingIn,
+                { ...(keepVoice ? { voice: keepVoice } : {}), ...(keepMusic ? { music: keepMusic } : {}) },
+              ));
+              log("read_aloud", { outcome: "changed", source: earlier ? "reading" : "previous" });
+              continue;
+            }
+          }
+        }
+
         const looksLikeText = !readRequest && textAfterPrompt(questionText) !== null;
 
         // The message after «send me the text» is the text. One cheap read of the
@@ -5024,6 +5114,11 @@ Deno.serve(async (req) => {
         }
 
         if (readRequest?.kind === "ask") {
+          if (await studioOpen()) {
+            await playAudiobookStep(startAudiobook(answerLanguage));
+            log("read_aloud", { outcome: "studio_asked" });
+            continue;
+          }
           await reply(say("readAloudAsk", answerLanguage), "reply");
           await saveSession();
           log("read_aloud", { outcome: "asked_for_text" });
@@ -5040,22 +5135,20 @@ Deno.serve(async (req) => {
             text = textAfterPrompt(questionText);
             source = "sent";
           } else {
-            const { data: recent } = await db
-              .from("whatsapp_messages")
-              .select("direction, kind, body")
-              .eq("conversation_id", conversationId)
-              .eq("direction", "outbound")
-              .eq("kind", "reply")
-              .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString())
-              .order("created_at", { ascending: false })
-              .limit(8);
-            text = pickAnswerToRead(recent ?? [], readAloudNotices());
+            text = pickAnswerToRead(await recentAnswers(), readAloudNotices());
           }
 
           if (!text) {
             await reply(say("readAloudNothing", answerLanguage), "reply");
             await saveSession();
             log("read_aloud", { outcome: "nothing_to_read" });
+            continue;
+          }
+
+          // Only a request that points back can name a voice or music; a text to
+          // be read is content, whatever words are in it.
+          if (await readInStudio(text, source === "previous" ? questionText : "")) {
+            log("read_aloud", { outcome: "studio", source, chars: text.length });
             continue;
           }
 
