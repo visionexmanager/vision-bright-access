@@ -28,12 +28,15 @@ export function createMontageJobs({ ttlMs = MONTAGE_JOB_TTL_MS } = {}) {
     if (job.dir) rm(job.dir, { recursive: true, force: true }).catch(() => {});
   };
 
-  /** `work` resolves to `{ bytes, headers }` or rejects with a coded error. */
-  const keep = (work) => {
+  /**
+   * `work` resolves to `{ bytes, headers }` or rejects with a coded error. Work
+   * that is known to take longer than the usual wait says how long it is kept.
+   */
+  const keep = (work, keptMs = ttlMs) => {
     const id = randomBytes(16).toString("hex");
     const job = { state: "running", reason: null, dir: null, headers: null };
     jobs.set(id, job);
-    setTimeout(() => drop(id), ttlMs).unref?.();
+    setTimeout(() => drop(id), keptMs).unref?.();
     work
       .then(async ({ bytes, headers }) => {
         const dir = await mkdtemp(join(tmpdir(), "montagejob-"));

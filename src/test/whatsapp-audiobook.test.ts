@@ -154,7 +154,8 @@ describe("making the words ready", () => {
     expect([...AUDIOBOOK_MUSIC]).toEqual(processor.MUSIC_CHOICES);
     const lock = JSON.parse(readFileSync("services/local-tts/voices.json", "utf8"));
     expect([...READING_LANGUAGES].sort()).toEqual(Object.keys(lock.voices).sort());
-    expect(Object.keys(lock.extra)).toEqual(ARABIC_VOICES.filter((v) => v !== "kareem"));
+    // The natural voice is another service's (natural-voice.test.ts).
+    expect(Object.keys(lock.extra)).toEqual(ARABIC_VOICES.filter((v) => v !== "kareem" && v !== "natural"));
   });
 });
 

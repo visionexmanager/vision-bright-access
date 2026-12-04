@@ -496,6 +496,7 @@ import {
   isAudiobookTap,
   isAudiobookVoice,
   MAX_AUDIOBOOK_CHARS,
+  MAX_NATURAL_CHARS,
   prepareReading,
   readAudiobookDraft,
   readingLanguage,
@@ -561,7 +562,7 @@ import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
 import { extractPdfText } from "../_shared/whatsappPdfText.ts";
 import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
 import {
-  audiobookLocally, collectMontageJob, convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable, videoSheetLocally,
+  audiobookLocally, collectMontageJob, convertMediaLocally, montageLocally, naturalVoiceReady, overpassViaProcessor, processorAvailable, videoSheetLocally,
 } from "../_shared/whatsappProcessor.ts";
 import { describeClips, picturePorts } from "../_shared/whatsappMontageDescribe.ts";
 import { runMontageTrialTurn } from "../_shared/whatsappMontageTrial.ts";
@@ -3833,7 +3834,7 @@ Deno.serve(async (req) => {
         await saveSession();
 
         if (step.queue) {
-          await replyWith(false, audiobookSay("queued", answerLanguage), "reply");
+          await replyWith(false, audiobookSay(step.queue.voice === "natural" ? "naturalQueued" : "queued", answerLanguage), "reply");
           log("media_job", { outcome: "queued", target: "audiobook", kind: step.queue.source ? "document" : "text" });
           EdgeRuntime.waitUntil(drainOneMediaJob());
         } else if (step.message) {
@@ -4933,7 +4934,7 @@ Deno.serve(async (req) => {
             await saveSession();
             // falls through, still carrying what they asked
           } else if (node.handler === "audiobook") {
-            await playAudiobookStep(startAudiobook(answerLanguage));
+            await playAudiobookStep(startAudiobook(answerLanguage, await naturalVoiceReady()));
             continue;
           } else if (node.handler === "montage") {
             // Files of drafts nobody can reach any more.
@@ -5031,7 +5032,8 @@ Deno.serve(async (req) => {
           const words = speakableText(written).trim();
           const readingIn = words ? readingLanguage(words, answerLanguage) : null;
           if (!readingIn || words.length > MAX_AUDIOBOOK_CHARS || !(await studioOpen())) return false;
-          await playAudiobookStep(startReadingOf(answerLanguage, { text: words }, readingIn, readingChoices(request)));
+          const natural = readingIn === "ar" && await naturalVoiceReady();
+          await playAudiobookStep(startReadingOf(answerLanguage, { text: words }, readingIn, readingChoices(request), natural));
           return true;
         };
         const recentAnswers = async () => {
@@ -5089,6 +5091,7 @@ Deno.serve(async (req) => {
                 source ? { source } : { text },
                 readingIn,
                 { ...(keepVoice ? { voice: keepVoice } : {}), ...(keepMusic ? { music: keepMusic } : {}) },
+                readingIn === "ar" && await naturalVoiceReady(),
               ));
               log("read_aloud", { outcome: "changed", source: earlier ? "reading" : "previous" });
               continue;
@@ -5115,7 +5118,7 @@ Deno.serve(async (req) => {
 
         if (readRequest?.kind === "ask") {
           if (await studioOpen()) {
-            await playAudiobookStep(startAudiobook(answerLanguage));
+            await playAudiobookStep(startAudiobook(answerLanguage, await naturalVoiceReady()));
             log("read_aloud", { outcome: "studio_asked" });
             continue;
           }
@@ -7823,6 +7826,8 @@ async function runQueuedMediaJob(run: QueueRun): Promise<void> {
               language: jobLanguage,
               voice: options.voice,
               music: options.music,
+              // WhatsApp sends the file when it is ready, so it can wait.
+              natural: true,
             });
           },
           render: ({ text, query }) => audiobookLocally({ text, query }),
@@ -7844,6 +7849,7 @@ async function runQueuedMediaJob(run: QueueRun): Promise<void> {
             if (!token || !phoneNumberId) return;
             const key = kind === "wrong_file" || kind === "unreadable" ? "wrongFile"
               : kind === "too_long" ? "tooLong"
+              : kind === "natural_too_long" ? "naturalTooLong"
               : kind === "wrong_language" ? "wrongLanguage"
               : kind === "too_large" ? null
               : kind;
@@ -7852,7 +7858,8 @@ async function runQueuedMediaJob(run: QueueRun): Promise<void> {
               token,
               to: jobTo,
               body: key
-                ? audiobookSay(key, jobLanguage).replace("{limit}", String(MAX_AUDIOBOOK_CHARS))
+                ? audiobookSay(key, jobLanguage)
+                  .replace("{limit}", String(key === "naturalTooLong" ? MAX_NATURAL_CHARS : MAX_AUDIOBOOK_CHARS))
                 : say("assetTooLarge", jobLanguage),
             });
           },

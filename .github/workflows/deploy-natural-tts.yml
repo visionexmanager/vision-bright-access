@@ -1,0 +1,214 @@
+name: Deploy natural TTS
+
+# The natural Arabic voice (SILMA TTS) onto the server: see services/natural-tts.
+#
+# ── What it puts there ──────────────────────────────────────────────────────
+#
+# One Docker image of about 6 GB that stays: CPU PyTorch and the SILMA packages
+# from download.pytorch.org and PyPI, the SILMA voice (about 2.6 GB, Apache-2.0)
+# and the Vocos vocoder (54 MB, MIT) from Hugging Face, the CATT diacritiser, and
+# SILMA's commercial reference voice from its GitHub repository. The build also
+# fetches a speech recogniser (about 1.6 GB) to transcribe that reference once;
+# it is not kept.
+#
+# ── What it does NOT do ─────────────────────────────────────────────────────
+#
+# It does not touch nginx and exposes nothing: the container publishes to
+# 127.0.0.1 and to Docker's own bridge address, both private. It is limited to
+# three cores at low priority and 6 GB, read-only, without capabilities, and never
+# runs as root. The shared secret is the processor's PROCESSOR_TOKEN.
+#
+# Idempotent: the image is rebuilt and the container replaced each time.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "status = report only. deploy = build, run and prove it speaks. selftest = prove it again (takes minutes)."
+        required: true
+        default: status
+        type: choice
+        options: [status, deploy, selftest]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: natural-tts
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Natural TTS (${{ inputs.action }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
+          TOKEN: ${{ secrets.PROCESSOR_TOKEN }}
+        run: |
+          set -uo pipefail
+          for v in HOST USER KEY TOKEN; do [ -z "${!v}" ] && { echo "::error::Missing secret for $v"; exit 1; }; done
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            BatchMode yes
+            ServerAliveInterval 30
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh target 'echo connected' >/dev/null
+
+      - name: Report what is there now
+        run: |
+          set -uo pipefail
+          ssh target 'bash -s' <<'REMOTE'
+          echo "container : $(sudo docker ps -a --filter name=visionex-natural-tts --format '{{.Status}}' 2>/dev/null | head -1)"
+          echo "free RAM  : $(free -m | awk '/^Mem:/{print $7" MB available"}')"
+          echo "free disk : $(df -h / | awk 'NR==2{print $4}')"
+          echo "load      : $(cut -d' ' -f1-3 /proc/loadavg)"
+          REMOTE
+
+      - name: Copy the service source
+        if: inputs.action == 'deploy'
+        run: |
+          set -uo pipefail
+          ssh target 'mkdir -p ~/visionex-natural-tts'
+          scp -r services/natural-tts/. target:~/visionex-natural-tts/
+          echo "Source copied."
+
+      - name: Send the token
+        if: inputs.action == 'deploy'
+        env:
+          TOKEN: ${{ secrets.PROCESSOR_TOKEN }}
+        run: |
+          set -uo pipefail
+          printf 'TTS_TOKEN=%s\n' "$TOKEN" | ssh target 'umask 077 && cat > ~/.visionex-natural-tts.env'
+          echo "Token delivered."
+
+      - name: Build and run
+        if: inputs.action == 'deploy'
+        run: |
+          set -uo pipefail
+          ssh target 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          disk_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
+          free_mb=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
+          if [ "$disk_gb" -lt 25 ]; then rm -f ~/.visionex-natural-tts.env; echo "STOPPED: under 25 GB free."; exit 1; fi
+          if [ "$free_mb" -lt 5000 ]; then rm -f ~/.visionex-natural-tts.env; echo "STOPPED: under 5000 MB of memory available."; exit 1; fi
+          cd ~/visionex-natural-tts
+          echo "Building (the first time takes about half an hour)…"
+          if ! sudo docker build -t visionex-natural-tts:latest . > ~/vx-natural-build.log 2>&1; then
+            # Package and model names only: nothing of anybody's is in a build.
+            tail -40 ~/vx-natural-build.log
+            rm -f ~/vx-natural-build.log ~/.visionex-natural-tts.env
+            exit 1
+          fi
+          grep -E "reference words|fetched " ~/vx-natural-build.log || true
+          rm -f ~/vx-natural-build.log
+          echo "Built: $(sudo docker image inspect visionex-natural-tts:latest -f '{{.Size}}' | awk '{printf "%.1f GB", $1/1e9}')"
+          sudo docker rm -f visionex-natural-tts >/dev/null 2>&1 || true
+          GW=$(sudo docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+          [ -n "$GW" ] || { echo "No bridge gateway address."; exit 1; }
+          sudo docker run -d \
+            --name visionex-natural-tts \
+            --restart unless-stopped \
+            --publish 127.0.0.1:8091:8091 \
+            --publish "$GW:8091:8091" \
+            --env-file ~/.visionex-natural-tts.env \
+            --memory 6g --memory-swap 6g \
+            --cpus 3 --cpu-shares 256 \
+            --pids-limit 256 \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=256m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            visionex-natural-tts:latest >/dev/null
+          rm -f ~/.visionex-natural-tts.env
+          echo "Started."
+          REMOTE
+
+      - name: Self-test
+        if: inputs.action != 'status'
+        env:
+          TOKEN: ${{ secrets.PROCESSOR_TOKEN }}
+        run: |
+          set -uo pipefail
+          # Its own connection, because stdin can carry only one thing. The file is
+          # written under umask 077, read once and deleted; the token is never in argv.
+          printf 'TOKEN=%s\n' "$TOKEN" | ssh target 'umask 077 && cat > ~/.vx-natural-test.env'
+          ssh target 'bash -s' <<'REMOTE'
+          . ~/.vx-natural-test.env
+          rm -f ~/.vx-natural-test.env
+          URL=http://127.0.0.1:8091
+          for i in $(seq 1 30); do curl -fsS --max-time 3 $URL/healthz >/dev/null 2>&1 && break; sleep 2; done
+          echo "health      : $(curl -s --max-time 5 $URL/healthz)"
+
+          post() { curl -s -o "$3" -w '%{http_code}' --max-time 30 -X POST "$URL/jobs" -H 'Content-Type: application/json' ${1:+-H "Authorization: Bearer $1"} --data "$2"; }
+          # Invented here, and the two sentences of the sample the owner heard.
+          TXT='{"pieces":[{"text":"في قرية صغيرة على كتف الجبل، كانت ليلى تنتظر المطر كل مساء.","pause":0.35},{"text":"وبعد قليل، سمعت القطرات الأولى على السقف، فضحكت من قلبها.","pause":0.35}]}'
+
+          echo "no token    : $(post '' "$TXT" /dev/null) (expect 401)"
+          echo "wrong token : $(post wrong "$TXT" /dev/null) (expect 401)"
+          echo "bad pieces  : $(post "$TOKEN" '{"pieces":[]}' /dev/null) (expect 400)"
+          echo "bad json    : $(post "$TOKEN" 'nope' /dev/null) (expect 400)"
+
+          START=$(date +%s)
+          CODE=$(post "$TOKEN" "$TXT" /tmp/vx-natural-job.json)
+          ID=$(sed -n 's/.*"job": *"\([0-9a-f]*\)".*/\1/p' /tmp/vx-natural-job.json)
+          rm -f /tmp/vx-natural-job.json
+          echo "reading     : HTTP $CODE (expect 202)"
+          [ "$CODE" = 202 ] && [ -n "$ID" ] || { echo "FATAL: no job was started (429 means one is already running)."; exit 1; }
+          echo "second job  : $(post "$TOKEN" "$TXT" /dev/null) (expect 429)"
+
+          ask() { curl -s --max-time 10 -H "Authorization: Bearer $TOKEN" "$URL/jobs/$ID"; }
+          STATE=""
+          for i in $(seq 1 120); do
+            sleep 15
+            STATE=$(ask)
+            case "$STATE" in *'"state": "done"'*|*'"state": "failed"'*) break ;; esac
+          done
+          END=$(date +%s)
+          echo "outcome     : $STATE"
+          case "$STATE" in
+            *'"state": "done"'*) ;;
+            *) echo "FATAL: the reading did not finish."; sudo docker logs --tail 20 visionex-natural-tts 2>&1 | sed 's/^/  log: /'; exit 1 ;;
+          esac
+          rm -rf ~/vx-natural-out && mkdir -p ~/vx-natural-out
+          curl -s --max-time 60 -H "Authorization: Bearer $TOKEN" "$URL/jobs/$ID/audio" -o ~/vx-natural-out/natural-selftest.wav
+          BYTES=$(stat -c %s ~/vx-natural-out/natural-selftest.wav 2>/dev/null || echo 0)
+          RATE=$(od -An -tu4 -j24 -N4 ~/vx-natural-out/natural-selftest.wav | tr -d ' ')
+          [ "$(head -c 4 ~/vx-natural-out/natural-selftest.wav)" = RIFF ] && [ "$BYTES" -gt 100000 ] || { echo "FATAL: no audio."; exit 1; }
+          echo "audio       : $(awk -v b="$BYTES" -v r="$RATE" 'BEGIN{printf "%.1f", (b-44)/(2*r)}') seconds, made in $((END-START)) seconds"
+          echo "container   : $(sudo docker inspect visionex-natural-tts --format 'mem={{.HostConfig.Memory}} cpus={{.HostConfig.NanoCpus}} readonly={{.HostConfig.ReadonlyRootfs}} user={{.Config.User}}')"
+          echo "free RAM    : $(free -m | awk '/^Mem:/{print $7" MB available"}')"
+          REMOTE
+
+      - name: Fetch the recording
+        if: inputs.action != 'status'
+        run: |
+          set -uo pipefail
+          mkdir -p recordings
+          scp -q 'target:vx-natural-out/*.wav' recordings/ || echo "No recording was made."
+          ssh target 'rm -rf ~/vx-natural-out'
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.action != 'status'
+        with:
+          name: natural-voice-selftest
+          path: recordings/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -21,14 +21,20 @@ export const AUDIOBOOK_OPERATION = "audiobook";
 export const AUDIOBOOK_TTL_MS = 30 * 60_000;
 /** Matching the processing service. About half an hour of Arabic. */
 export const MAX_AUDIOBOOK_CHARS = 18_000;
+/** The natural voice's own limit, matching the service: about three minutes. */
+export const MAX_NATURAL_CHARS = 1_800;
 
 /** The languages the local voice service speaks. A test keeps them in step. */
 export const READING_LANGUAGES = [
   "ar", "bn", "de", "en", "es", "fa", "fr", "hi", "id", "it", "ko", "nl", "pl", "pt", "ru", "tr", "ur", "vi",
 ] as const;
 
-/** Arabic has two voices; every other language has one, so nobody is asked. */
-export const ARABIC_VOICES = ["kareem", "clartts"] as const;
+/**
+ * Arabic has two quick voices and a natural one that is slow; every other
+ * language has one, so nobody is asked. The natural one is offered only while
+ * the server says it has it.
+ */
+export const ARABIC_VOICES = ["kareem", "clartts", "natural"] as const;
 export const AUDIOBOOK_MUSIC = ["none", "calm", "emotional"] as const;
 
 export type AudiobookVoice = (typeof ARABIC_VOICES)[number];
@@ -86,7 +92,8 @@ export function readingLanguage(text: string, own: string): string | null {
 }
 
 export type ReadingRefusal =
-  | "wrong_file" | "empty" | "scanned" | "protected" | "unreadable" | "too_long" | "wrong_language";
+  | "wrong_file" | "empty" | "scanned" | "protected" | "unreadable" | "too_long" | "wrong_language"
+  | "natural_too_long";
 
 export type Reading =
   | { ok: true; text: string; query: { language: string; voice: string; music: AudiobookMusic } }
@@ -115,6 +122,8 @@ export async function prepareReading(input: {
   language: string;
   voice?: unknown;
   music?: unknown;
+  /** Whether this door can wait half an hour for the natural voice. */
+  natural?: boolean;
 }): Promise<Reading> {
   let text = (input.text ?? "").trim();
   if (!text) {
@@ -134,13 +143,15 @@ export async function prepareReading(input: {
   if (text.length > MAX_AUDIOBOOK_CHARS) return { ok: false, code: "too_long" };
   const language = readingLanguage(text, input.language);
   if (!language) return { ok: false, code: "wrong_language" };
+  const natural = language === "ar" && input.voice === "natural" && input.natural === true;
+  if (natural && text.length > MAX_NATURAL_CHARS) return { ok: false, code: "natural_too_long" };
   return {
     ok: true,
     text,
     query: {
       language,
       // The language's own voice is asked for by saying nothing.
-      voice: language === "ar" && input.voice === "clartts" ? "clartts" : "",
+      voice: natural ? "natural" : language === "ar" && input.voice === "clartts" ? "clartts" : "",
       music: isAudiobookMusic(input.music) ? input.music : "none",
     },
   };
@@ -163,6 +174,8 @@ export interface AudiobookDraft {
   source?: AudiobookSource;
   /** An earlier answer to be read: nothing more has to be sent. */
   text?: string;
+  /** The natural voice is among the choices. */
+  natural?: boolean;
 }
 
 export type AudiobookInput =
@@ -185,25 +198,43 @@ export const isAudiobookTap = (id: string | null | undefined): boolean => !!id &
 type Choice = readonly [id: string, title: AudiobookKey];
 
 const CHOICES: Record<AudiobookDraft["stage"], readonly Choice[]> = {
-  voice: [["voice:kareem", "voiceKareem"], ["voice:clartts", "voiceNarrator"], ["cancel", "cancel"]],
+  voice: [
+    ["voice:kareem", "voiceKareem"], ["voice:clartts", "voiceNarrator"], ["voice:natural", "voiceNatural"],
+    ["cancel", "cancel"],
+  ],
   music: [["music:none", "musicNone"], ["music:calm", "musicCalm"], ["music:emotional", "musicEmotional"], ["cancel", "cancel"]],
   file: [["cancel", "cancel"]],
 };
 const PROMPT: Record<AudiobookDraft["stage"], AudiobookKey> = { voice: "askVoice", music: "askMusic", file: "sendFile" };
 
-export function audiobookPrompt(stage: AudiobookDraft["stage"], language: Language, lead?: string): Tappable {
+const choicesOf = (stage: AudiobookDraft["stage"], natural?: boolean): readonly Choice[] =>
+  CHOICES[stage].filter(([id]) => id !== "voice:natural" || natural === true);
+
+/** A sentence with the limit it speaks of filled in. */
+const said = (key: AudiobookKey, language: string): string =>
+  audiobookSay(key, language).replace("{limit}", String(MAX_NATURAL_CHARS));
+
+export function audiobookPrompt(
+  stage: AudiobookDraft["stage"],
+  language: Language,
+  lead?: string,
+  natural?: boolean,
+): Tappable {
   // The title's first line heads every question; the rest of it is said once, at the start.
   const [header] = audiobookSay("title", language).split("\n");
   const body = [lead, audiobookSay(PROMPT[stage], language)].filter(Boolean).join("\n\n");
-  const rows = CHOICES[stage].map(([id, key]) => ({ id: PREFIX + id, title: audiobookSay(key, language) }));
+  const rows = choicesOf(stage, natural).map(([id, key]) => ({ id: PREFIX + id, title: audiobookSay(key, language) }));
   return { interactive: compose(header, body, rows, language), text: asText(header, body, rows, language) };
 }
 
-export function startAudiobook(language: Language): AudiobookStep {
-  // Only a sender who writes Arabic has two voices to choose between.
+export function startAudiobook(language: Language, natural = false): AudiobookStep {
+  // Only a sender who writes Arabic has voices to choose between.
   const stage = language === "ar" ? "voice" : "music";
   const about = audiobookSay("title", language).split("\n").slice(1).join("\n");
-  return { draft: { stage, language }, message: audiobookPrompt(stage, language, about) };
+  return {
+    draft: { stage, language, ...(natural ? { natural } : {}) },
+    message: audiobookPrompt(stage, language, about, natural),
+  };
 }
 
 /**
@@ -215,11 +246,23 @@ export function startReadingOf(
   what: { text?: string; source?: AudiobookSource },
   readingIn: string,
   wanted: { voice?: AudiobookVoice; music?: AudiobookMusic },
+  naturalReady = false,
 ): AudiobookStep {
-  const draft: AudiobookDraft = { stage: "music", language, ...what, ...wanted };
-  // Only Arabic has a second voice to choose.
-  if (readingIn === "ar" && !wanted.voice) {
-    return { draft: { ...draft, stage: "voice" }, message: audiobookPrompt("voice", language) };
+  // Not offered for something already known to be longer than it can read.
+  const natural = naturalReady && readingIn === "ar" && (what.text?.length ?? 0) <= MAX_NATURAL_CHARS;
+  // A voice that cannot be had is asked about again, not quietly swapped.
+  const voice = wanted.voice === "natural" && !natural ? undefined : wanted.voice;
+  const draft: AudiobookDraft = {
+    stage: "music",
+    language,
+    ...what,
+    ...(voice ? { voice } : {}),
+    ...(wanted.music ? { music: wanted.music } : {}),
+    ...(natural ? { natural } : {}),
+  };
+  // Only Arabic has a voice to choose.
+  if (readingIn === "ar" && !voice) {
+    return { draft: { ...draft, stage: "voice" }, message: audiobookPrompt("voice", language, undefined, natural) };
   }
   if (!wanted.music) return { draft, message: audiobookPrompt("music", language) };
   return ready(draft, what.source, what.text);
@@ -227,7 +270,7 @@ export function startReadingOf(
 
 const to = (draft: AudiobookDraft, stage: AudiobookDraft["stage"], language: Language, lead?: AudiobookKey): AudiobookStep => ({
   draft: { ...draft, stage },
-  message: audiobookPrompt(stage, language, lead ? audiobookSay(lead, language) : undefined),
+  message: audiobookPrompt(stage, language, lead ? said(lead, language) : undefined, draft.natural),
 });
 
 const ready = (draft: AudiobookDraft, source?: AudiobookSource, text?: string): AudiobookStep => ({
@@ -242,7 +285,7 @@ const ready = (draft: AudiobookDraft, source?: AudiobookSource, text?: string): 
 
 function choose(draft: AudiobookDraft, choice: string, language: Language): AudiobookStep {
   // An older message's button: answered by showing where the draft really is.
-  if (!CHOICES[draft.stage].some(([id]) => id === choice)) return to(draft, draft.stage, language);
+  if (!choicesOf(draft.stage, draft.natural).some(([id]) => id === choice)) return to(draft, draft.stage, language);
   if (choice === "cancel") return { draft: null, note: audiobookSay("cancelled", language) };
   const [group, value] = choice.split(":");
   if (group === "voice") {
@@ -281,9 +324,9 @@ export function advanceAudiobook(draft: AudiobookDraft, input: AudiobookInput, l
   const text = (input.text ?? "").trim();
   // "#", "back", "menu" and "help" belong to the menu, in every step.
   if (!text || parseCommand(text)) return null;
-  const said = folded(text);
-  const typed = CHOICES[draft.stage].find(([, key]) =>
-    folded(audiobookSay(key, language)) === said || folded(audiobookSay(key, "en")) === said);
+  const typedWords = folded(text);
+  const typed = choicesOf(draft.stage, draft.natural).find(([, key]) =>
+    folded(audiobookSay(key, language)) === typedWords || folded(audiobookSay(key, "en")) === typedWords);
   if (typed) return choose(draft, typed[0], language);
   // «هادية», «الراوي»: the choice in the sender's own words.
   if (text.length <= 40) {
@@ -299,7 +342,14 @@ export function advanceAudiobook(draft: AudiobookDraft, input: AudiobookInput, l
     if (change?.changes === "music") {
       return change.music ? to({ ...draft, music: change.music }, "file", language) : to(draft, "music", language);
     }
-    if (change) return change.voice ? to({ ...draft, voice: change.voice }, "file", language) : to(draft, "voice", language);
+    if (change) {
+      const offered = change.voice && (change.voice !== "natural" || draft.natural);
+      return offered ? to({ ...draft, voice: change.voice }, "file", language) : to(draft, "voice", language);
+    }
+    // Said now, while the sender can still send something shorter.
+    if (draft.voice === "natural" && text.length > MAX_NATURAL_CHARS) {
+      return to(draft, "file", language, "naturalTooLong");
+    }
   }
   // At the last step any ordinary text is the thing to be read.
   return draft.stage === "file" ? ready(draft, undefined, text) : null;

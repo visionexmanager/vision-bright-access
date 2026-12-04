@@ -643,6 +643,24 @@ export async function probeProcessor(params: { config?: ProcessorConfig | null; 
   }
 }
 
+/** Whether the processor has the natural voice up now. False whenever that cannot be known. */
+export async function naturalVoiceReady(params: { config?: ProcessorConfig | null; fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<boolean> {
+  const config = params.config === undefined ? processorConfig() : params.config;
+  if (!config) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 3_000);
+  try {
+    const res = await (params.fetchImpl ?? fetch)(`${config.url}/capabilities`, { headers: { authorization: `Bearer ${config.token}` }, signal: controller.signal });
+    if (!res.ok) return false;
+    const body = await res.json() as { audiobook?: { natural?: unknown } | false };
+    return Boolean(body?.audiobook && body.audiobook.natural);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // ── Overpass, from the VPS ───────────────────────────────────────────────────
 
 /** The elements Overpass returned, as the service passes them through. */
