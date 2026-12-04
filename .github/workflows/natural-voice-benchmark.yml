@@ -48,8 +48,25 @@ jobs:
           chmod 600 ~/.ssh/config
           ssh target 'echo connected' >/dev/null
 
+      # The reference recording is transcribed here, on the runner, so that the
+      # server never has to download a speech recogniser for one sentence.
+      - name: Transcribe the reference voice
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/ref.wav "$(sed -n 's/^REF_URL=//p' scripts/voice-benchmark/natural.sh)"
+          pip install -q "faster-whisper==1.1.1" requests
+          python - <<'PY' >> "$GITHUB_ENV"
+          import base64
+          from faster_whisper import WhisperModel
+          model = WhisperModel("medium", device="cpu", compute_type="int8")
+          segments, _ = model.transcribe("/tmp/ref.wav", language="ar", beam_size=5)
+          text = " ".join(s.text.strip() for s in segments)
+          assert text, "nothing was heard in the reference recording"
+          print("REF_TEXT_B64=" + base64.b64encode(text.encode("utf-8")).decode("ascii"))
+          PY
+
       - name: Measure
-        run: ssh target 'bash -s' < scripts/voice-benchmark/natural.sh
+        run: ssh target "REF_TEXT_B64='$REF_TEXT_B64' bash -s" < scripts/voice-benchmark/natural.sh
 
       - name: Fetch the recordings
         if: always()
