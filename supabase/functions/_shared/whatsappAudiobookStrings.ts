@@ -11,13 +11,14 @@ export const AUDIOBOOK_STRING_KEYS = [
   "title", "askVoice", "voiceKareem", "voiceNarrator", "askMusic", "musicNone", "musicCalm", "musicEmotional",
   "cancel", "sendFile", "cancelled", "queued", "longRender", "wrongFile", "scanned", "protected", "empty",
   "tooLong", "wrongLanguage", "failed", "limit", "expired",
+  "voiceNatural", "naturalQueued", "naturalTooLong",
 ] as const;
 
 export type AudiobookKey = (typeof AUDIOBOOK_STRING_KEYS)[number];
 
 /** Titles that sit on a button or a list row. */
 export const AUDIOBOOK_BUTTON_KEYS: readonly AudiobookKey[] = [
-  "voiceKareem", "voiceNarrator", "musicNone", "musicCalm", "musicEmotional", "cancel",
+  "voiceKareem", "voiceNarrator", "voiceNatural", "musicNone", "musicCalm", "musicEmotional", "cancel",
 ];
 
 export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[]>> = {
@@ -44,6 +45,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "I could not make the audio file. Please try again later.",
     "You have reached today's limit of {limit} audio and montage renders.",
     "That session has ended. Start again from the menu.",
+    "Natural (slow)",
+    "The natural voice is slow: this can take half an hour or more. I will send the file when it is ready. The voice is made by a computer.",
+    "The natural voice reads up to about {limit} characters, around three minutes. Send a shorter text, or choose another voice.",
   ],
   ar: [
     "🎧 رواية صوتية\nأحوّل ملفك أو نصّك إلى ملف صوتي MP3، حتى نصف ساعة تقريبًا.",
@@ -68,6 +72,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "تعذّر صنع الملف الصوتي. حاول مرة أخرى لاحقًا.",
     "وصلت إلى حد اليوم: {limit} من الملفات الصوتية والمونتاج.",
     "انتهت هذه الجلسة. ابدأ من جديد من القائمة.",
+    "طبيعي (بطيء)",
+    "الصوت الطبيعي بطيء: قد يستغرق نصف ساعة أو أكثر. سأرسل الملف حين يجهز. الصوت مولَّد بالحاسوب.",
+    "الصوت الطبيعي يقرأ حتى حوالي {limit} حرف، أي نحو ثلاث دقائق. أرسل نصًا أقصر، أو اختر صوتًا آخر.",
   ],
   ur: [
     "🎧 آڈیو بک\nمیں آپ کی فائل یا متن کو MP3 میں بدلتا ہوں، تقریباً آدھے گھنٹے تک۔",
@@ -92,6 +99,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "آڈیو فائل نہیں بن سکی۔ بعد میں دوبارہ کوشش کریں۔",
     "آج کی حد پوری ہو گئی: {limit} آڈیو اور مونتاژ۔",
     "یہ سیشن ختم ہو گیا۔ مینو سے دوبارہ شروع کریں۔",
+    "قدرتی (سست)",
+    "قدرتی آواز سست ہے: اس میں آدھا گھنٹہ یا زیادہ لگ سکتا ہے۔ فائل تیار ہوتے ہی بھیج دوں گا۔ یہ آواز کمپیوٹر سے بنائی گئی ہے۔",
+    "قدرتی آواز تقریباً {limit} حروف تک پڑھتی ہے، یعنی لگ بھگ تین منٹ۔ مختصر متن بھیجیں یا دوسری آواز منتخب کریں۔",
   ],
   hi: [
     "🎧 ऑडियो बुक\nमैं आपकी फ़ाइल या पाठ को MP3 में बदलता हूँ, लगभग आधे घंटे तक।",
@@ -116,6 +126,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "ऑडियो फ़ाइल नहीं बन सकी। बाद में फिर कोशिश करें।",
     "आज की सीमा पूरी हो गई: {limit} ऑडियो और मोंटाज।",
     "यह सत्र समाप्त हो गया। मेनू से फिर शुरू करें।",
+    "स्वाभाविक (धीमा)",
+    "स्वाभाविक आवाज़ धीमी है: इसमें आधा घंटा या ज़्यादा लग सकता है। फ़ाइल तैयार होते ही भेज दूँगा। यह आवाज़ कंप्यूटर से बनी है।",
+    "स्वाभाविक आवाज़ लगभग {limit} अक्षर तक पढ़ती है, यानी करीब तीन मिनट। छोटा पाठ भेजें या दूसरी आवाज़ चुनें।",
   ],
   id: [
     "🎧 Buku audio\nSaya mengubah berkas atau teks Anda menjadi MP3, hingga sekitar setengah jam.",
@@ -140,6 +153,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Berkas audio gagal dibuat. Coba lagi nanti.",
     "Anda mencapai batas hari ini: {limit} audio dan montase.",
     "Sesi itu sudah berakhir. Mulai lagi dari menu.",
+    "Alami (lambat)",
+    "Suara alami ini lambat: bisa setengah jam atau lebih. Berkasnya saya kirim setelah siap. Suara ini buatan komputer.",
+    "Suara alami membaca hingga sekitar {limit} karakter, kira-kira tiga menit. Kirim teks yang lebih pendek, atau pilih suara lain.",
   ],
   ja: [
     "🎧 オーディオブック\nファイルや文章を MP3 の音声にします。長さは約30分までです。",
@@ -164,6 +180,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "音声ファイルを作成できませんでした。後でもう一度お試しください。",
     "本日の上限（音声とモンタージュで{limit}件）に達しました。",
     "そのセッションは終了しました。メニューからやり直してください。",
+    "自然な声（低速）",
+    "自然な声は作成に時間がかかり、30分以上かかることがあります。できたらファイルを送ります。この声はコンピューターが作ったものです。",
+    "自然な声で読めるのは約{limit}文字、3分ほどまでです。短い文章を送るか、別の声を選んでください。",
   ],
   it: [
     "🎧 Audiolibro\nTrasformo il tuo file o il tuo testo in un MP3, fino a circa mezz'ora.",
@@ -188,6 +207,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Non sono riuscito a creare il file audio. Riprova più tardi.",
     "Hai raggiunto il limite di oggi: {limit} audio e montaggi.",
     "Quella sessione è terminata. Ricomincia dal menu.",
+    "Naturale (lenta)",
+    "La voce naturale è lenta: può volerci mezz'ora o più. Ti invierò il file appena pronto. La voce è generata dal computer.",
+    "La voce naturale legge fino a circa {limit} caratteri, più o meno tre minuti. Invia un testo più breve o scegli un'altra voce.",
   ],
   ko: [
     "🎧 오디오북\n파일이나 글을 MP3 음성으로 만들어 드립니다. 약 30분까지 가능합니다.",
@@ -212,6 +234,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "음성 파일을 만들지 못했습니다. 나중에 다시 시도해 주세요.",
     "오늘의 한도({limit}개의 음성 및 몽타주)에 도달했습니다.",
     "그 세션은 끝났습니다. 메뉴에서 다시 시작하세요.",
+    "자연스러움 (느림)",
+    "자연스러운 음성은 느려서 30분 이상 걸릴 수 있습니다. 준비되면 파일을 보내 드리겠습니다. 이 음성은 컴퓨터가 만든 것입니다.",
+    "자연스러운 음성은 약 {limit}자, 3분 정도까지 읽습니다. 더 짧은 글을 보내거나 다른 음성을 선택해 주세요.",
   ],
   nl: [
     "🎧 Luisterboek\nIk maak van je bestand of tekst een MP3, tot ongeveer een half uur.",
@@ -236,6 +261,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Het geluidsbestand maken is niet gelukt. Probeer het later opnieuw.",
     "Je hebt de limiet van vandaag bereikt: {limit} audio's en montages.",
     "Die sessie is voorbij. Begin opnieuw via het menu.",
+    "Natuurlijk (traag)",
+    "De natuurlijke stem is traag: dit kan een halfuur of langer duren. Ik stuur het bestand zodra het klaar is. De stem is door een computer gemaakt.",
+    "De natuurlijke stem leest tot ongeveer {limit} tekens, zo'n drie minuten. Stuur een kortere tekst of kies een andere stem.",
   ],
   pl: [
     "🎧 Audiobook\nZamieniam Twój plik lub tekst w MP3, do około pół godziny.",
@@ -260,6 +288,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Nie udało się utworzyć pliku dźwiękowego. Spróbuj później.",
     "Osiągnięto dzisiejszy limit: {limit} nagrań i montaży.",
     "Ta sesja się skończyła. Zacznij od nowa z menu.",
+    "Naturalny (wolno)",
+    "Naturalny głos działa wolno: może to potrwać pół godziny lub dłużej. Wyślę plik, gdy będzie gotowy. Głos jest tworzony przez komputer.",
+    "Naturalny głos czyta do około {limit} znaków, czyli mniej więcej trzy minuty. Wyślij krótszy tekst albo wybierz inny głos.",
   ],
   vi: [
     "🎧 Sách nói\nTôi chuyển tệp hoặc văn bản của bạn thành MP3, tối đa khoảng nửa giờ.",
@@ -284,6 +315,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Không tạo được tệp âm thanh. Vui lòng thử lại sau.",
     "Bạn đã đạt giới hạn hôm nay: {limit} bản âm thanh và dựng phim.",
     "Phiên đó đã kết thúc. Hãy bắt đầu lại từ menu.",
+    "Tự nhiên (chậm)",
+    "Giọng tự nhiên chạy chậm: có thể mất nửa giờ hoặc lâu hơn. Khi xong tôi sẽ gửi tệp. Giọng này do máy tính tạo ra.",
+    "Giọng tự nhiên đọc tối đa khoảng {limit} ký tự, chừng ba phút. Hãy gửi đoạn ngắn hơn hoặc chọn giọng khác.",
   ],
   bn: [
     "🎧 অডিওবুক\nআমি আপনার ফাইল বা লেখাকে MP3 বানিয়ে দিই, প্রায় আধ ঘণ্টা পর্যন্ত।",
@@ -308,6 +342,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "অডিও ফাইল তৈরি করা গেল না। পরে আবার চেষ্টা করুন।",
     "আজকের সীমা পূর্ণ: {limit}টি অডিও ও মন্তাজ।",
     "ওই সেশন শেষ হয়ে গেছে। মেনু থেকে আবার শুরু করুন।",
+    "স্বাভাবিক (ধীর)",
+    "স্বাভাবিক কণ্ঠটি ধীর: আধ ঘণ্টা বা তার বেশি লাগতে পারে। ফাইল তৈরি হলে পাঠিয়ে দেব। কণ্ঠটি কম্পিউটারে তৈরি।",
+    "স্বাভাবিক কণ্ঠ প্রায় {limit} অক্ষর পর্যন্ত পড়ে, অর্থাৎ মিনিট তিনেক। ছোট লেখা পাঠান, বা অন্য কণ্ঠ বেছে নিন।",
   ],
   fa: [
     "🎧 کتاب صوتی\nفایل یا متن شما را به MP3 تبدیل می‌کنم، تا حدود نیم ساعت.",
@@ -332,6 +369,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "ساختن فایل صوتی ممکن نشد. بعداً دوباره تلاش کنید.",
     "به سقف امروز رسیدید: {limit} صوت و مونتاژ.",
     "آن نشست تمام شده است. دوباره از منو شروع کنید.",
+    "طبیعی (کند)",
+    "صدای طبیعی کند است: ممکن است نیم ساعت یا بیشتر طول بکشد. فایل که آماده شد می‌فرستم. این صدا را رایانه ساخته است.",
+    "صدای طبیعی تا حدود {limit} نویسه می‌خواند، یعنی نزدیک سه دقیقه. متن کوتاه‌تری بفرستید یا صدای دیگری انتخاب کنید.",
   ],
   es: [
     "🎧 Audiolibro\nConvierto tu archivo o tu texto en un MP3, hasta media hora aproximadamente.",
@@ -356,6 +396,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "No pude crear el archivo de audio. Inténtalo más tarde.",
     "Has llegado al límite de hoy: {limit} audios y montajes.",
     "Esa sesión terminó. Empieza de nuevo desde el menú.",
+    "Natural (lenta)",
+    "La voz natural es lenta: puede tardar media hora o más. Te enviaré el archivo cuando esté listo. La voz está generada por ordenador.",
+    "La voz natural lee hasta unos {limit} caracteres, unos tres minutos. Envía un texto más corto o elige otra voz.",
   ],
   de: [
     "🎧 Hörbuch\nIch mache aus deiner Datei oder deinem Text eine MP3, bis etwa eine halbe Stunde.",
@@ -380,6 +423,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Die Audiodatei konnte nicht erstellt werden. Bitte versuche es später.",
     "Das heutige Limit ist erreicht: {limit} Audios und Montagen.",
     "Diese Sitzung ist beendet. Beginne erneut im Menü.",
+    "Natürlich (langsam)",
+    "Die natürliche Stimme ist langsam: Das kann eine halbe Stunde oder länger dauern. Ich schicke die Datei, sobald sie fertig ist. Die Stimme ist computergeneriert.",
+    "Die natürliche Stimme liest bis etwa {limit} Zeichen, rund drei Minuten. Sende einen kürzeren Text oder wähle eine andere Stimme.",
   ],
   pt: [
     "🎧 Audiolivro\nTransformo o seu arquivo ou texto num MP3, até cerca de meia hora.",
@@ -404,6 +450,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Não consegui criar o arquivo de áudio. Tente mais tarde.",
     "Você atingiu o limite de hoje: {limit} áudios e montagens.",
     "Essa sessão terminou. Comece de novo pelo menu.",
+    "Natural (lenta)",
+    "A voz natural é lenta: pode levar meia hora ou mais. Envio o arquivo quando estiver pronto. A voz é gerada por computador.",
+    "A voz natural lê até cerca de {limit} caracteres, uns três minutos. Envie um texto mais curto ou escolha outra voz.",
   ],
   zh: [
     "🎧 有声书\n我把您的文件或文字变成 MP3，最长约半小时。",
@@ -428,6 +477,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "音频文件生成失败，请稍后再试。",
     "已达到今天的上限：{limit} 次音频和剪辑。",
     "该会话已结束，请从菜单重新开始。",
+    "自然声音（较慢）",
+    "自然声音生成较慢，可能需要半小时或更久。完成后我会发送文件。该声音由计算机生成。",
+    "自然声音最多朗读约 {limit} 个字符，大约三分钟。请发送更短的文字，或选择其他声音。",
   ],
   tr: [
     "🎧 Sesli kitap\nDosyanızı veya metninizi yaklaşık yarım saate kadar MP3 yaparım.",
@@ -452,6 +504,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Ses dosyası oluşturulamadı. Daha sonra yeniden deneyin.",
     "Bugünün sınırına ulaştınız: {limit} ses ve montaj.",
     "O oturum sona erdi. Menüden yeniden başlayın.",
+    "Doğal (yavaş)",
+    "Doğal ses yavaştır: yarım saat veya daha uzun sürebilir. Dosya hazır olunca göndereceğim. Ses bilgisayar tarafından üretilir.",
+    "Doğal ses yaklaşık {limit} karaktere, yani üç dakika kadar okur. Daha kısa bir metin gönderin veya başka bir ses seçin.",
   ],
   fr: [
     "🎧 Livre audio\nJe transforme votre fichier ou votre texte en MP3, jusqu'à environ une demi-heure.",
@@ -476,6 +531,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Impossible de créer le fichier audio. Réessayez plus tard.",
     "Vous avez atteint la limite du jour : {limit} audios et montages.",
     "Cette session est terminée. Recommencez depuis le menu.",
+    "Naturelle (lente)",
+    "La voix naturelle est lente : cela peut prendre une demi-heure ou plus. J'enverrai le fichier quand il sera prêt. La voix est générée par ordinateur.",
+    "La voix naturelle lit jusqu'à environ {limit} caractères, soit trois minutes. Envoyez un texte plus court ou choisissez une autre voix.",
   ],
   ru: [
     "🎧 Аудиокнига\nЯ превращаю ваш файл или текст в MP3, примерно до получаса.",
@@ -500,6 +558,9 @@ export const AUDIOBOOK_TEXT: Readonly<Record<SupportedLanguage, readonly string[
     "Не удалось создать аудиофайл. Попробуйте позже.",
     "Достигнут сегодняшний лимит: {limit} аудио и монтажей.",
     "Эта сессия закончилась. Начните заново из меню.",
+    "Живой (медленно)",
+    "Естественный голос работает медленно: это может занять полчаса и больше. Пришлю файл, когда он будет готов. Голос создан компьютером.",
+    "Естественный голос читает примерно до {limit} знаков, это около трёх минут. Пришлите текст покороче или выберите другой голос.",
   ],
 };
 

@@ -156,18 +156,23 @@ const INLINE_RE = new RegExp(
 // ── The voice and the music, named in words ─────────────────────────────────
 
 export interface ReadingChoices {
-  voice?: "kareem" | "clartts";
+  voice?: "kareem" | "clartts" | "natural";
   music?: "none" | "calm" | "emotional";
 }
 
 const NO_MUSIC = /(?:بدون|بلا|من غير)\s*(?:ال)?موسيق|\b(?:without|no)\s+music\b/iu;
 const CALM = /هاد[يئ]|خفيف|رايق|\b(?:calm|soft|gentle|quiet|light)\b/iu;
+// The word «صوت» is required: «العلاج الطبيعي» is a subject, not a voice. Alone,
+// as the answer to «which voice», the word is enough.
+const NATURAL = /صوت\s+(?:ال)?(?:طبيعي|نسائي|بنت|صبية|امرأة|مرأة|أنثى|انثى)(?!\p{L})|^\s*(?:ال)?(?:طبيعي|نسائي)\s*$|\b(?:natural|female)\s+voice\b|^\s*(?:natural|female)\s*$/iu;
 const EMOTIONAL = /مؤثر[ةه]?(?!ات)|حزين|عاطفي|رومانس|\b(?:emotional|sad|romantic)\b/iu;
 
 /** The voice and music a message names. Only meant for a message already known to be about a reading. */
 export function readingChoices(input: string | null | undefined): ReadingChoices {
   const text = (input ?? "").normalize("NFC");
-  const voice = /الراوي|\bnarrator\b/iu.test(text) ? "clartts" : /كريم|\bkareem\b/iu.test(text) ? "kareem" : undefined;
+  const voice = NATURAL.test(text)
+    ? "natural"
+    : /الراوي|\bnarrator\b/iu.test(text) ? "clartts" : /كريم|\bkareem\b/iu.test(text) ? "kareem" : undefined;
   const music = NO_MUSIC.test(text)
     ? "none"
     : EMOTIONAL.test(text) ? "emotional" : CALM.test(text) ? "calm" : undefined;
@@ -191,7 +196,10 @@ const CHANGE_AR: readonly RegExp[] = [
 /** «غيّر الصوت», «بصوت الراوي», «جرّب صوت كريم». */
 const VOICE_CHANGE_AR: readonly RegExp[] = [
   new RegExp(`${LEAD}(?:غيّ?ر|بدّ?ل)\\s+الصوت$`, "u"),
-  new RegExp(`${LEAD}(?:(?:جرّ?ب|خليها|اعملها)\\s+)?ب?صوت\\s+(?:الراوي|كريم)$`, "u"),
+  new RegExp(
+    `${LEAD}(?:(?:جرّ?ب|خليها|اعملها)\\s+)?(?:ب?صوت|بالصوت|الصوت)\\s+(?:الراوي|كريم|(?:ال)?(?:طبيعي|نسائي|بنت|صبية|امرأة|أنثى))$`,
+    "u",
+  ),
 ];
 
 const CHANGE_EN: readonly RegExp[] = [
@@ -200,7 +208,7 @@ const CHANGE_EN: readonly RegExp[] = [
 ];
 
 const VOICE_CHANGE_EN: readonly RegExp[] = [
-  /^(?:please\s+)?(?:change\s+the\s+voice|(?:use|try)\s+the\s+(?:narrator|kareem)(?:\s+voice)?)$/i,
+  /^(?:please\s+)?(?:change\s+the\s+voice|(?:use|try)\s+(?:the|a)\s+(?:narrator|kareem|natural|female)(?:\s+voice)?)$/i,
 ];
 
 /**

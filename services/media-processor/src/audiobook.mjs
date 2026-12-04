@@ -16,6 +16,15 @@ const SENTENCE_PAUSE_S = 0.25;
 const PARAGRAPH_PAUSE_S = 0.7;
 const BUSY_TRIES = 20;
 
+// The natural voice (services/natural-tts): about eleven seconds of work for one
+// second of speech, so its limits are its own.
+export const NATURAL_MAX_CHARS = 1_800;
+/** The model reads about a sentence at a time; longer pieces cost it memory. */
+export const NATURAL_PIECE_CHARS = 100;
+const NATURAL_LOOK_MS = 15_000;
+/** Questions in a row that may go unanswered before the voice is given up on. */
+const NATURAL_LOST_LOOKS = 8;
+
 const fail = (code) => Object.assign(new Error(code), { code });
 
 /** Control characters, markup left by a converter and runs of space. */
@@ -123,6 +132,88 @@ async function speakPiece(text, { language, voice, url, token, fetchImpl, deadli
     if (!wav) throw fail("tts_unavailable");
     return wav;
   }
+}
+
+/**
+ * Pieces for the natural voice. It spends as long on the reference recording for
+ * a three-word piece as for a full one, so short neighbours are read together.
+ */
+export function splitForNaturalSpeech(text, limit = NATURAL_PIECE_CHARS) {
+  const packed = [];
+  for (const piece of splitForSpeech(text, limit)) {
+    const last = packed.at(-1);
+    const joint = last && /[.!?…؟۔،؛:,;]$/.test(last.text) ? " " : "، ";
+    if (last && last.text.length + joint.length + piece.text.length <= limit) {
+      last.text += joint + piece.text;
+      last.pause = piece.pause;
+    } else {
+      packed.push({ ...piece });
+    }
+  }
+  return packed;
+}
+
+/**
+ * The text in the natural voice, as one WAV. The service makes it in its own
+ * time: a job is started, asked after, and collected.
+ */
+export async function speakNaturally(text, {
+  url, token, maxSeconds, deadline,
+  fetchImpl = fetch, wait = (ms) => new Promise((done) => setTimeout(done, ms)),
+}) {
+  if (!url) throw fail("not_configured");
+  const pieces = splitForNaturalSpeech(text);
+  if (!pieces.length) throw fail("empty");
+  const headers = { authorization: `Bearer ${token}` };
+  const ask = (path, init = {}) => fetchImpl(`${url}${path}`, {
+    ...init, headers: { ...headers, ...init.headers }, signal: AbortSignal.timeout(60_000),
+  });
+
+  let job;
+  try {
+    const response = await ask("/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pieces }),
+    });
+    // One reading at a time, and somebody else's is being made.
+    if (response.status === 429) throw fail("busy");
+    if (!response.ok) throw fail("tts_unavailable");
+    ({ job } = await response.json());
+  } catch (error) {
+    throw error.code ? error : fail("tts_unavailable");
+  }
+  if (!/^[0-9a-f]{32}$/.test(job ?? "")) throw fail("tts_unavailable");
+
+  for (let lost = 0; ;) {
+    if (Date.now() >= deadline) throw fail("timeout");
+    await wait(NATURAL_LOOK_MS);
+    let state;
+    try {
+      const response = await ask(`/jobs/${job}`);
+      // A service that restarted has forgotten the job.
+      if (response.status === 404) throw fail("tts_unavailable");
+      if (!response.ok) throw new Error("unanswered");
+      state = await response.json();
+      lost = 0;
+    } catch (error) {
+      if (error.code || ++lost >= NATURAL_LOST_LOOKS) throw fail("tts_unavailable");
+      continue;
+    }
+    if (state.state === "failed") throw fail(state.reason === "timeout" ? "timeout" : "tts_unavailable");
+    if (state.state === "done") break;
+  }
+
+  let wav;
+  try {
+    const response = await ask(`/jobs/${job}/audio`);
+    wav = response.ok ? readWav(Buffer.from(await response.arrayBuffer())) : null;
+  } catch {
+    wav = null;
+  }
+  if (!wav) throw fail("tts_unavailable");
+  if (wav.data.length / 2 / wav.rate > maxSeconds) throw fail("too_long");
+  return Buffer.concat([wavHeader(wav.rate, wav.data.length), wav.data], 44 + wav.data.length);
 }
 
 /**

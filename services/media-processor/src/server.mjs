@@ -48,7 +48,7 @@ import {
   splitMontageBody,
 } from "./montage.mjs";
 import { createMontageJobs, MONTAGE_ANSWER_MS, within } from "./montagejobs.mjs";
-import { MAX_AUDIOBOOK_BYTES, MAX_AUDIOBOOK_CHARS, MUSIC_CHOICES, speakText } from "./audiobook.mjs";
+import { MAX_AUDIOBOOK_BYTES, MAX_AUDIOBOOK_CHARS, MUSIC_CHOICES, NATURAL_MAX_CHARS, speakNaturally, speakText } from "./audiobook.mjs";
 import { startQueueBell } from "./queuebell.mjs";
 import {
   MAX_PDF_BYTES,
@@ -217,6 +217,8 @@ const TRANSLATOR_URL = (process.env.TRANSLATOR_URL ?? "").replace(/\/+$/, "");
 const CHAT_URL = (process.env.CHAT_URL ?? "").replace(/\/+$/, "");
 /** The local voice service (`deploy-local-tts.yml`); empty means /audiobook is `not_configured`. */
 const TTS_URL = (process.env.TTS_URL ?? "").replace(/\/+$/, "");
+/** The slow natural Arabic voice (`deploy-natural-tts.yml`); empty means it is not offered. */
+const NATURAL_TTS_URL = (process.env.NATURAL_TTS_URL ?? "").replace(/\/+$/, "");
 const HOST = process.env.HOST ?? "0.0.0.0";
 
 /**
@@ -1355,6 +1357,84 @@ async function makeAudiobook(text, { language, voice, music }, correlation) {
   return await makeMontage(narrationOptions(music, wav.length), { voices: [wav], music: [], clips: [], verses: "", title: "", credit: "" }, true, correlation);
 }
 
+// The natural voice has a line of its own. A reading takes about half an hour,
+// nearly all of it in the other container, so it takes the studio only for the
+// minute in which music is laid under it and the file is finished.
+let naturalRunning = false;
+/** Waiting for memory (up to two hours), then speaking; and how long the result is then kept. */
+const NATURAL_TIMEOUT_MS = 4 * 60 * 60_000;
+const NATURAL_KEPT_MS = 5 * 60 * 60_000;
+const STUDIO_LOOK_MS = 5_000;
+
+async function makeNaturalAudiobook(text, { music }, correlation) {
+  const started = Date.now();
+  let wav;
+  try {
+    wav = await speakNaturally(text, {
+      url: NATURAL_TTS_URL, token: TOKEN,
+      maxSeconds: LONG_MAX_SECONDS - 10, deadline: started + NATURAL_TIMEOUT_MS,
+    });
+  } catch (error) {
+    log("audiobook", { correlation, outcome: error.code ?? "render_failed", voice: "natural", chars: text.length, ms: Date.now() - started });
+    throw error;
+  }
+  log("audiobook", { correlation, outcome: "spoken", voice: "natural", music, chars: text.length, ms: Date.now() - started });
+  while (montageRunning) await new Promise((done) => setTimeout(done, STUDIO_LOOK_MS));
+  montageRunning = true;
+  try {
+    return await makeMontage(narrationOptions(music, wav.length), { voices: [wav], music: [], clips: [], verses: "", title: "", credit: "" }, true, correlation);
+  } finally {
+    montageRunning = false;
+  }
+}
+
+async function handleNaturalAudiobook(req, res, correlation, { language, music }) {
+  const reject = (status, reason) => {
+    log("rejected", { correlation, reason });
+    return send(res, status, { ok: false, reason });
+  };
+  if (!NATURAL_TTS_URL) return reject(501, "not_configured");
+  if (language !== "ar") return reject(400, "bad_voice");
+  if (naturalRunning) {
+    res.setHeader("retry-after", "300");
+    return send(res, 503, { ok: false, reason: "busy" });
+  }
+
+  naturalRunning = true;
+  let work = null;
+  try {
+    let body;
+    try {
+      body = await readBody(req, MAX_AUDIOBOOK_BYTES);
+    } catch (error) {
+      return reject(413, error.code === "too_large" ? "text_too_long" : error.code ?? "unreadable");
+    }
+    const text = body.toString("utf8").trim();
+    if (!text) return reject(400, "empty");
+    if (text.length > NATURAL_MAX_CHARS) return reject(413, "text_too_long");
+
+    work = makeNaturalAudiobook(text, { music }, correlation).finally(() => { naturalRunning = false; });
+    const outcome = await within(work, MONTAGE_ANSWER_MS);
+    if (!outcome) return send(res, 202, { ok: true, job: montageJobs.keep(work, NATURAL_KEPT_MS) });
+    if (outcome.error) return montageFailure(res, outcome.error.code ?? "render_failed");
+    res.writeHead(200, outcome.made.headers);
+    res.end(outcome.made.bytes);
+  } finally {
+    if (!work) naturalRunning = false;
+  }
+}
+
+/** Whether the natural voice would answer now, for a caller deciding to offer it. */
+async function naturalVoice() {
+  if (!NATURAL_TTS_URL) return false;
+  try {
+    const response = await fetch(`${NATURAL_TTS_URL}/healthz`, { signal: AbortSignal.timeout(1_500) });
+    return response.ok ? { max_chars: NATURAL_MAX_CHARS } : false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * `/audiobook?language=ar&voice=clartts&music=calm`, body: the text as UTF-8.
  * It takes minutes, so it shares the studio and its jobs: one render at a time,
@@ -1372,6 +1452,7 @@ async function handleAudiobook(req, res, correlation) {
   if (!TTS_URL) return reject(501, "not_configured");
   if (!/^[a-z]{2}$/.test(language) || !/^[a-z0-9_]{0,24}$/.test(voice)) return reject(400, "bad_voice");
   if (!MUSIC_CHOICES.includes(music)) return reject(400, "bad_music");
+  if (voice === "natural") return await handleNaturalAudiobook(req, res, correlation, { language, music });
   if (montageRunning) {
     res.setHeader("retry-after", "30");
     return send(res, 503, { ok: false, reason: "busy" });
@@ -2171,7 +2252,7 @@ const server = createServer(async (req, res) => {
           max_body_bytes: MAX_MONTAGE_BODY_BYTES, max_voice_seconds: MAX_VOICE_SECONDS, outputs: ["mp3", "mp4"],
           max_voices: MAX_VOICES, max_tracks: MAX_TRACKS, max_clips: MAX_CLIPS,
         },
-        audiobook: TTS_URL ? { max_chars: MAX_AUDIOBOOK_CHARS, music: MUSIC_CHOICES } : false,
+        audiobook: TTS_URL ? { max_chars: MAX_AUDIOBOOK_CHARS, music: MUSIC_CHOICES, natural: await naturalVoice() } : false,
         // Present only when a model container is configured; a caller checks before relying on it.
         describe: DESCRIBER_URL ? { languages: Object.keys(DESCRIBE_LANGUAGES) } : false,
         translate: TRANSLATOR_URL ? { languages: TRANSLATE_LANGUAGES } : false,

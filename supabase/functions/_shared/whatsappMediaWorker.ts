@@ -374,6 +374,7 @@ export interface AudiobookPorts {
 const READING_NOTICES: Record<string, ReadingRefusal | "too_large"> = {
   wrong_file: "wrong_file", empty: "empty", scanned: "scanned", protected: "protected",
   too_long: "too_long", text_too_long: "too_long", voice_too_long: "too_long",
+  natural_too_long: "natural_too_long",
   wrong_language: "wrong_language", too_large: "too_large", output_too_large: "too_large",
 };
 
