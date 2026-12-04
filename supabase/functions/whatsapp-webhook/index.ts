@@ -486,7 +486,20 @@ import {
   type JobStatus,
 } from "../_shared/whatsappMediaJobs.ts";
 import { isQueueKey, QUEUE_KEY_HEADER, ringQueue } from "../_shared/whatsappQueueBell.ts";
-import { runMediaJob, runMontageJob, runTranslateJob } from "../_shared/whatsappMediaWorker.ts";
+import { runAudiobookJob, runMediaJob, runMontageJob, runTranslateJob } from "../_shared/whatsappMediaWorker.ts";
+import {
+  advanceAudiobook,
+  AUDIOBOOK_OPERATION,
+  audiobookJob,
+  isAudiobookTap,
+  MAX_AUDIOBOOK_CHARS,
+  prepareReading,
+  readAudiobookDraft,
+  startAudiobook,
+  type AudiobookInput,
+  type AudiobookStep,
+} from "../_shared/whatsappAudiobook.ts";
+import { audiobookSay } from "../_shared/whatsappAudiobookStrings.ts";
 import {
   advanceMontage,
   isMontageTap,
@@ -541,7 +554,7 @@ import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
 import { extractPdfText } from "../_shared/whatsappPdfText.ts";
 import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
 import {
-  collectMontageJob, convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable, videoSheetLocally,
+  audiobookLocally, collectMontageJob, convertMediaLocally, montageLocally, overpassViaProcessor, processorAvailable, videoSheetLocally,
 } from "../_shared/whatsappProcessor.ts";
 import { describeClips, picturePorts } from "../_shared/whatsappMontageDescribe.ts";
 import { runMontageTrialTurn } from "../_shared/whatsappMontageTrial.ts";
@@ -3772,6 +3785,57 @@ Deno.serve(async (req) => {
         }
       };
 
+      const playAudiobookStep = async (step: AudiobookStep): Promise<void> => {
+        if (step.queue) {
+          if (!isOwner(incoming.from, configuredOwner)) {
+            // Montages and audiobooks are one studio and one daily count.
+            const { count } = await db
+              .from("whatsapp_media_jobs")
+              .select("id", { count: "exact", head: true })
+              .eq("conversation_id", conversationId)
+              .eq("operation", "montage")
+              .gte("created_at", new Date(Date.now() - 24 * 3_600_000).toISOString());
+            if ((count ?? 0) >= MONTAGE_DAILY_LIMIT) {
+              log("media_job", { outcome: "limit", target: "audiobook" });
+              await replyWith(false, audiobookSay("limit", answerLanguage).replace("{limit}", String(MONTAGE_DAILY_LIMIT)), "unsupported");
+              return;
+            }
+          }
+          const { error: queueError } = await db.from("whatsapp_media_jobs").insert({
+            conversation_id: conversationId,
+            wa_message_id: incoming.messageId,
+            ...audiobookJob(step.queue),
+            language: answerLanguage,
+            spoken_input: false,
+          });
+          if (queueError && queueError.code !== "23505") {
+            console.error("[whatsapp] could not queue an audiobook:", describeError(queueError));
+            await reply(featureErrorNotice(answerLanguage), "unsupported");
+            return;
+          }
+        }
+
+        // Saved before anything is sent, so the next message meets the new step.
+        session = step.draft
+          ? withPending(releaseFloor(session), {
+            operation: AUDIOBOOK_OPERATION,
+            startedAt: new Date().toISOString(),
+            context: step.draft as unknown as Json,
+          })
+          : releaseFloor(session);
+        await saveSession();
+
+        if (step.queue) {
+          await replyWith(false, audiobookSay("queued", answerLanguage), "reply");
+          log("media_job", { outcome: "queued", target: "audiobook", kind: step.queue.source ? "document" : "text" });
+          EdgeRuntime.waitUntil(drainOneMediaJob());
+        } else if (step.message) {
+          await sendTappable(delivery, step.message);
+        } else if (step.note) {
+          await replyWith(false, step.note, "reply");
+        }
+      };
+
       const playMontageStep = async (step: MontageStep): Promise<void> => {
         const hold = (context: Json) =>
           withPending(releaseFloor(session), {
@@ -3865,6 +3929,31 @@ Deno.serve(async (req) => {
         if (step) {
           stage = "montage";
           await playMontageStep(step);
+          continue;
+        }
+      }
+
+      // ── The audiobook ─────────────────────────────────────────────────
+      //
+      // Two questions and a file. Above the attachment branches for the
+      // montage's reason: while this is open, a document is what to read.
+      if (!humanOwnsThis && featureOn("listen.audiobook")) {
+        const draft = readAudiobookDraft(session.pending, Date.now());
+        const input: AudiobookInput | null = incoming.media
+          ? { kind: "media", media: incoming.media }
+          : isAudiobookTap(incoming.selection)
+          ? { kind: "tap", id: incoming.selection as string }
+          : incoming.selection || incoming.location
+          ? null
+          : { kind: "text", text: questionText };
+        if (!draft && input?.kind === "tap") {
+          await replyWith(false, audiobookSay("expired", answerLanguage), "unsupported");
+          continue;
+        }
+        const step = draft && input ? advanceAudiobook(draft, input, answerLanguage) : null;
+        if (step) {
+          stage = "audiobook";
+          await playAudiobookStep(step);
           continue;
         }
       }
@@ -4836,6 +4925,9 @@ Deno.serve(async (req) => {
             session = releaseFloor(session);
             await saveSession();
             // falls through, still carrying what they asked
+          } else if (node.handler === "audiobook") {
+            await playAudiobookStep(startAudiobook(answerLanguage));
+            continue;
           } else if (node.handler === "montage") {
             // Files of drafts nobody can reach any more.
             await db.from("whatsapp_montage_items").delete()
@@ -7589,6 +7681,94 @@ async function runQueuedMediaJob(run: QueueRun): Promise<void> {
       }
     };
 
+    // Left `running` with a short lease: the claim then takes no other
+    // montage, and comes back to this one when the lease runs out.
+    const holdRender = async (renderId: string) => {
+      await db.from("whatsapp_media_jobs")
+        .update({
+          options: { ...(job.options ?? {}), processor_job: renderId },
+          attempts: Math.max(job.attempts - 1, 0),
+          lease_until: new Date(Date.now() + MONTAGE_LOOK_AGAIN_MS).toISOString(),
+        })
+        .eq("id", job.id)
+        .eq("status", "running");
+      // The rest of the line is not made to wait for a long render.
+      settled = true;
+    };
+
+    // Queued as a montage, since one studio makes both; told apart by its options.
+    if (job.operation === "montage" && job.options?.audiobook === true) {
+      const options = job.options as Record<string, unknown>;
+      const optional = (value: unknown) => (typeof value === "string" ? value : "");
+      const made = await runAudiobookJob(
+        {
+          id: job.id,
+          target: "mp3",
+          source_media_id: job.source_media_id,
+          options,
+          attempts: job.attempts,
+          waitedMs,
+        },
+        {
+          read: async () => {
+            let bytes: Uint8Array | undefined;
+            if (!optional(options.text)) {
+              const media = token
+                ? await downloadMedia({ mediaId: job.source_media_id, kind: "document", token, trace: correlationId })
+                : null;
+              // Kept apart from a bad file: an expired or failed download is retried.
+              if (!media?.ok) throw new Error("download_failed");
+              bytes = media.bytes;
+            }
+            return await prepareReading({
+              text: optional(options.text),
+              bytes,
+              mimeType: optional(options.mime),
+              filename: optional(options.filename),
+              readPdf: (input) => extractPdfText(input),
+              readOffice: (input, mime) => readOfficeLocally({ bytes: input, mimeType: mime }),
+              language: jobLanguage,
+              voice: options.voice,
+              music: options.music,
+            });
+          },
+          render: ({ text, query }) => audiobookLocally({ text, query }),
+          collect: (renderId) => collectMontageJob({ jobId: renderId }),
+          hold: (renderId) => holdRender(renderId),
+          deliver: async (bytes, mimeType, filename): Promise<DeliveryResult> => {
+            if (!token || !phoneNumberId) return { outcome: "failed", reason: "whatsapp_transport_error", ms: 0 };
+            const delivered = await deliverAsset({
+              phoneNumberId,
+              token,
+              to: jobTo,
+              asset: { bytes, mimeType, fileName: filename, caption: deliveryCaption(mimeType, jobLanguage) },
+            });
+            log("asset_delivery", { flow: "audiobook", ...deliveryLogFields(delivered, "bytes", mimeType) });
+            return delivered;
+          },
+          finish: finishJob,
+          notify: async (kind) => {
+            if (!token || !phoneNumberId) return;
+            const key = kind === "wrong_file" || kind === "unreadable" ? "wrongFile"
+              : kind === "too_long" ? "tooLong"
+              : kind === "wrong_language" ? "wrongLanguage"
+              : kind === "too_large" ? null
+              : kind;
+            await sendWhatsAppText({
+              phoneNumberId,
+              token,
+              to: jobTo,
+              body: key
+                ? audiobookSay(key, jobLanguage).replace("{limit}", String(MAX_AUDIOBOOK_CHARS))
+                : say("assetTooLarge", jobLanguage),
+            });
+          },
+        },
+      );
+      log("media_job", { outcome: made, target: "audiobook", attempt: job.attempts });
+      return;
+    }
+
     if (job.operation === "montage") {
       const montage = await runMontageJob(
         {
@@ -7614,19 +7794,8 @@ async function runQueuedMediaJob(run: QueueRun): Promise<void> {
           },
           render: (input) => montageLocally(input),
           collect: (jobId) => collectMontageJob({ jobId }),
-          // Left `running` with a short lease: the claim then takes no other
-          // montage, and comes back to this one when the lease runs out.
           hold: async (jobId, first) => {
-            await db.from("whatsapp_media_jobs")
-              .update({
-                options: { ...(job.options ?? {}), processor_job: jobId },
-                attempts: Math.max(job.attempts - 1, 0),
-                lease_until: new Date(Date.now() + MONTAGE_LOOK_AGAIN_MS).toISOString(),
-              })
-              .eq("id", job.id)
-              .eq("status", "running");
-            // The rest of the line is not made to wait for a long render.
-            settled = true;
+            await holdRender(jobId);
             if (first && token && phoneNumberId) {
               await sendWhatsAppText({ phoneNumberId, token, to: jobTo, body: montageSay("longRender", jobLanguage) });
             }

@@ -5,10 +5,9 @@ name: Deploy local TTS
 # ── What this does NOT do ───────────────────────────────────────────────────
 #
 # It does not touch nginx and exposes nothing: the container publishes to
-# 127.0.0.1 only, so from outside the server it does not exist. Nothing in the
-# product calls it yet; a later change wires the media processor to it. This step
-# only proves that it builds, runs and speaks, with the website's configuration
-# untouched.
+# 127.0.0.1 and to Docker's own bridge address, both private, so from outside the
+# server it does not exist. The second is how the media processor reaches it
+# (TTS_URL), the same way it reaches the translator; the token is still required.
 #
 # The container is limited to two cores and 3 GB, read-only, without capabilities,
 # and never runs as root. The shared secret is the processor's PROCESSOR_TOKEN,
@@ -107,10 +106,13 @@ jobs:
           sudo docker build -t visionex-local-tts:latest . >/dev/null
           echo "Built."
           sudo docker rm -f visionex-local-tts >/dev/null 2>&1 || true
+          GW=$(sudo docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+          [ -n "$GW" ] || { echo "No bridge gateway address."; exit 1; }
           sudo docker run -d \
             --name visionex-local-tts \
             --restart unless-stopped \
             --publish 127.0.0.1:8090:8090 \
+            --publish "$GW:8090:8090" \
             --env-file ~/.visionex-tts.env \
             --memory 3g \
             --cpus 2 \
@@ -168,6 +170,15 @@ jobs:
             exit 1
           fi
           rm -f /tmp/vx-tts-test.wav
+
+          # The second Arabic voice, and a long document's stray foreign letter.
+          C=$(code "$TOKEN" '{"language":"ar","voice":"clartts","text":"مرحبا بكم في Visionex.","skip_unsupported":true}' /tmp/vx-tts-extra.wav)
+          B=$(stat -c %s /tmp/vx-tts-extra.wav 2>/dev/null || echo 0)
+          echo "voice clartts   : HTTP $C, $B bytes (expect 200)"
+          [ "$C" = 200 ] && [ "$B" -gt 20000 ] || { echo "FATAL: the second Arabic voice was not spoken."; exit 1; }
+          echo "unknown voice   : $(code "$TOKEN" '{"language":"ar","voice":"nobody","text":"مرحبا"}' /dev/null) (expect 422)"
+          echo "stray letters   : $(code "$TOKEN" '{"language":"ar","text":"مرحبا Привет بكم","skip_unsupported":true}' /dev/null) (expect 200)"
+          rm -f /tmp/vx-tts-extra.wav
 
           # One greeting in every language the service claims, each of which must
           # come back as audio. A language that cannot be spoken fails the job.

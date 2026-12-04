@@ -486,11 +486,22 @@ export async function montageLocally(params: {
     at += bytes.byteLength;
   }
 
-  const doFetch = params.fetchImpl ?? fetch;
+  return await askStudio(`${config.url}/montage?${query}`, config, body, params.fetchImpl, params.timeoutMs);
+}
+
+/** One request to the studio: a finished file, a job to come back for, or why not. */
+async function askStudio(
+  address: string,
+  config: ProcessorConfig,
+  body: Uint8Array,
+  fetchImpl?: typeof fetch,
+  timeoutMs?: number,
+): Promise<MontageResult> {
+  const doFetch = fetchImpl ?? fetch;
   const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(), params.timeoutMs ?? MONTAGE_REQUEST_TIMEOUT_MS);
+  const deadline = setTimeout(() => controller.abort(), timeoutMs ?? MONTAGE_REQUEST_TIMEOUT_MS);
   try {
-    const response = await doFetch(`${config.url}/montage?${query}`, {
+    const response = await doFetch(address, {
       method: "POST",
       signal: controller.signal,
       headers: { authorization: `Bearer ${config.token}`, "content-type": "application/octet-stream" },
@@ -522,6 +533,27 @@ export async function montageLocally(params: {
   } finally {
     clearTimeout(deadline);
   }
+}
+
+/**
+ * Have a text read aloud. It takes minutes, so the answer is nearly always a job
+ * to ask about with `collectMontageJob`: the reading and the montage share one
+ * studio on the server.
+ */
+export async function audiobookLocally(params: {
+  text: string;
+  query: { language: string; voice: string; music: string };
+  config?: ProcessorConfig | null;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<MontageResult> {
+  const config = params.config === undefined ? processorConfig() : params.config;
+  if (!config) return { ok: false, code: "not_configured" };
+  const query = new URLSearchParams({ language: params.query.language, music: params.query.music });
+  if (params.query.voice) query.set("voice", params.query.voice);
+  return await askStudio(
+    `${config.url}/audiobook?${query}`, config, new TextEncoder().encode(params.text), params.fetchImpl, params.timeoutMs,
+  );
 }
 
 /**

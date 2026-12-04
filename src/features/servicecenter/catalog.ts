@@ -2061,6 +2061,30 @@ const CREATIVE_STUDIO: ServiceEntry[] = [
     skills: { en: ["Audio production"], ar: ["الإنتاج الصوتي"] },
   }),
   entry({
+    slug: "audiobook-studio",
+    hub: "creative-studio",
+    kind: "tool",
+    to: "/services/audiobook-studio",
+    title: { en: "Audiobook Studio", ar: "استوديو الرواية الصوتية" },
+    tagline: {
+      en: "Turn a document or a text into an audio file you can listen to.",
+      ar: "حوّل ملفًا أو نصًا إلى ملف صوتي تسمعه.",
+    },
+    difficulty: "starter",
+    durationMinutes: 0,
+    vx: 20,
+    intents: ["create-something"],
+    keywords: {
+      en: ["audiobook", "text to speech", "read aloud", "mp3", "narration", "pdf", "word", "story"],
+      ar: ["رواية صوتية", "كتاب صوتي", "قراءة", "صوت", "تحويل النص", "رواية", "قصة", "ملف صوتي"],
+    },
+    outcomes: {
+      en: ["Listen to a document instead of reading it", "Make a story or a lesson into one MP3"],
+      ar: ["استمع إلى الملف بدل قراءته", "اصنع من قصة أو درس ملف MP3 واحدًا"],
+    },
+    skills: { en: ["Audio production"], ar: ["الإنتاج الصوتي"] },
+  }),
+  entry({
     slug: "live-tv",
     hub: "creative-studio",
     kind: "studio",

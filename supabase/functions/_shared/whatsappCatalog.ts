@@ -81,6 +81,7 @@ export type HandlerId =
   | "services"        // the Service Center: browse the hubs, or say what you need
   | "games"           // the Arcade: browse the categories, or name a game
   | "montage"         // the montage studio: a recitation and music, step by step
+  | "audiobook"       // a file or a text read aloud as one MP3
   | "coming_soon";    // declared, announced, not built yet
 
 export interface CatalogNode {
@@ -963,6 +964,23 @@ const BASE_CATALOG: readonly CatalogNode[] = [
       en: ["montage", "make a montage", "montage studio"],
     },
     handler: "montage",
+    accepts: ["text"],
+  },
+  {
+    // A file or a text read aloud on Visionex's own server. No provider, no key.
+    id: "listen.audiobook",
+    parent: "listen",
+    order: 7,
+    kind: "action",
+    enabled: true,
+    // "Audiobook" on its own is the library's word, for books already recorded.
+    title: { ar: "اصنع رواية صوتية", en: "Make an audiobook" },
+    description: { ar: "حوّل ملفًا أو نصًا إلى MP3 تسمعه", en: "Turn a file or a text into an MP3" },
+    aliases: {
+      ar: ["رواية صوتية", "الرواية الصوتية", "حول الملف لصوت"],
+      en: ["read my file aloud", "text to mp3"],
+    },
+    handler: "audiobook",
     accepts: ["text"],
   },
   {

@@ -25,6 +25,10 @@
  * than another one. That upload is raw bytes, not JSON — several files in
  * base64 would not fit this runtime's memory comfortably.
  *
+ * And to the audiobook (`?kind=audiobook`): one document or a typed text, read
+ * aloud by the same studio, behind the same gate. Its progress is asked after as
+ * a montage's, because to the server it is one.
+ *
  * ── What it deliberately does not do ────────────────────────────────────────
  *
  * No queue, no job row, no storage. This is a request the browser is waiting
@@ -52,7 +56,11 @@ import {
   type MontageResult,
   processorConfig,
   readMontageUpload,
+  audiobookLocally,
 } from "../_shared/whatsappProcessor.ts";
+import { prepareReading } from "../_shared/whatsappAudiobook.ts";
+import { extractPdfText } from "../_shared/whatsappPdfText.ts";
+import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
 
 const json = (data: unknown, status: number, cors: Record<string, string>) =>
   new Response(JSON.stringify(data), {
@@ -101,6 +109,40 @@ function buildDocumentQuery(body: Record<string, unknown>): string | null {
   if (typeof target !== "string" || !/^[a-z0-9]{2,5}$/.test(target)) return null;
   if (typeof from !== "string" || !/^[a-z0-9]{2,5}$/.test(from)) return null;
   return new URLSearchParams({ from, to: target }).toString();
+}
+
+/** The largest document the page may send to be read aloud. */
+const MAX_READING_UPLOAD_BYTES = 16 * 1024 * 1024;
+
+/**
+ * One document or typed text, read aloud. The body is the file's own bytes, or
+ * the text as UTF-8 when `source=text`. The file's name is never sent: it can
+ * say what is in it, and a query is logged.
+ */
+async function renderReading(req: Request, url: URL, cors: Record<string, string>): Promise<Response> {
+  const refuse = (code: string, status = 422) => json({ error: "conversion_failed", code }, status, cors);
+  if (Number(req.headers.get("content-length") ?? "0") > MAX_READING_UPLOAD_BYTES) return refuse("too_large", 413);
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.byteLength > MAX_READING_UPLOAD_BYTES) return refuse("too_large", 413);
+
+  const asText = url.searchParams.get("source") === "text";
+  const ext = url.searchParams.get("ext") ?? "";
+  const reading = await prepareReading({
+    text: asText ? new TextDecoder().decode(bytes) : "",
+    bytes: asText ? undefined : bytes,
+    mimeType: url.searchParams.get("mime") ?? "",
+    filename: /^[a-z0-9]{1,8}$/.test(ext) ? `document.${ext}` : "",
+    readPdf: (input) => extractPdfText(input),
+    readOffice: (input, mime) => readOfficeLocally({ bytes: input, mimeType: mime }),
+    language: url.searchParams.get("language") ?? "en",
+    voice: url.searchParams.get("voice"),
+    music: url.searchParams.get("music"),
+  });
+  if (!reading.ok) return refuse(reading.code);
+
+  const made = await audiobookLocally({ text: reading.text, query: reading.query });
+  if (made.code === "job" && made.jobId) return json({ job: made.jobId }, 202, cors);
+  return montageResponse(made, cors);
 }
 
 /** The upload read and rendered. The caller has already been let in. */
@@ -241,8 +283,9 @@ Deno.serve(async (req: Request) => {
   // job is not a conversion.
   const url = new URL(req.url);
   const isMontage = url.searchParams.get("kind") === "montage";
+  const isReading = url.searchParams.get("kind") === "audiobook";
   let body: Record<string, unknown> = {};
-  if (!isMontage) {
+  if (!isMontage && !isReading) {
     try {
       body = await req.json() as Record<string, unknown>;
     } catch {
@@ -303,6 +346,17 @@ Deno.serve(async (req: Request) => {
   }
 
   if (!processorConfig()) return json({ error: "Conversion is unavailable" }, 503, cors);
+
+  // ── An audiobook ──────────────────────────────────────────────────────────
+
+  if (isReading) {
+    const made = await renderReading(req, url, cors);
+    // Nothing was synthesised for a busy studio or a document that was refused.
+    if (made.status !== 200 && made.status !== 202) {
+      await serviceClient.rpc("refund_ai_rate_limit", { _user_id: user.id, _function_name: "file-convert" });
+    }
+    return made;
+  }
 
   // ── A montage ─────────────────────────────────────────────────────────────
 
