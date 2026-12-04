@@ -188,77 +188,99 @@ const pause = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve) 
   signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
 });
 
-export async function renderMontage(
-  files: MontageFiles,
-  settings: MontageSettings,
+/** A finished file, or why there is none. */
+export type StudioOutcome =
+  | { ok: true; response: Response }
+  | { ok: false; status: number; code?: string };
+
+/**
+ * Post to the studio and see it through: wait for a turn when it is busy, and
+ * come back for a render that outlasted the request. The montage and the
+ * audiobook are the same studio, so they wait the same way. May throw.
+ */
+export async function followStudio(
+  query: string,
+  body: Blob,
   {
     onWaiting, onLong, signal, every = MONTAGE_TURN_EVERY_MS, patience = MONTAGE_TURN_PATIENCE_MS,
   }: MontageWait = {},
-): Promise<MontageOutcome> {
-  try {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) return { ok: false, error: "errSignIn" };
-    const base = (supabase as unknown as { functionsUrl?: string }).functionsUrl
-      ?? `${(import.meta as { env?: Record<string, string> }).env?.VITE_SUPABASE_URL ?? ""}/functions/v1`;
-    const { query, body } = montageRequest(files, settings);
-    // A long wait can outlive the token it started with.
-    const authorization = async () =>
-      `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? session.access_token}`;
-    const started = Date.now();
-    let waiting = false;
-    let response: Response;
+): Promise<StudioOutcome> {
+  const failed = (code?: string, status = 422): StudioOutcome => ({ ok: false, status, code });
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) return failed(undefined, 401);
+  const base = (supabase as unknown as { functionsUrl?: string }).functionsUrl
+    ?? `${(import.meta as { env?: Record<string, string> }).env?.VITE_SUPABASE_URL ?? ""}/functions/v1`;
+  // A long wait can outlive the token it started with.
+  const authorization = async () =>
+    `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? session.access_token}`;
+  const started = Date.now();
+  let waiting = false;
+  let response: Response;
+  for (;;) {
+    // `long=1`: this page can follow a montage that outlasts the request.
+    response = await fetch(`${base}/file-convert?${query}&long=1`, {
+      method: "POST",
+      headers: { Authorization: await authorization(), "Content-Type": "application/octet-stream" },
+      body,
+      signal,
+    });
+    if (response.ok) break;
+    const answer = (await response.json().catch(() => ({}))) as { code?: string };
+    // Only `busy` is a queue. A timeout or an outage is said, not repeated.
+    if (answer.code !== "busy" || Date.now() - started >= patience) {
+      return failed(answer.code, response.status);
+    }
+    if (!waiting) onWaiting?.();
+    waiting = true;
+    // Asked without the files, so that waiting does not upload them over and over.
     for (;;) {
-      // `long=1`: this page can follow a montage that outlasts the request.
-      response = await fetch(`${base}/file-convert?${query}&long=1`, {
+      await pause(every, signal);
+      if (signal?.aborted) return failed();
+      if (Date.now() - started >= patience) return failed("busy", 503);
+      const turn = await fetch(`${base}/file-convert?kind=montage&ask=turn`, {
         method: "POST",
-        headers: { Authorization: await authorization(), "Content-Type": "application/octet-stream" },
-        body,
+        headers: { Authorization: await authorization() },
         signal,
       });
-      if (response.ok) break;
-      const answer = (await response.json().catch(() => ({}))) as { code?: string };
-      // Only `busy` is a queue. A timeout or an outage is said, not repeated.
-      if (answer.code !== "busy" || Date.now() - started >= patience) {
-        return { ok: false, error: montageErrorKey(response.status, answer.code) };
-      }
-      if (!waiting) onWaiting?.();
-      waiting = true;
-      // Asked without the files, so that waiting does not upload them over and over.
-      for (;;) {
-        await pause(every, signal);
-        if (signal?.aborted) return { ok: false, error: "failed" };
-        if (Date.now() - started >= patience) return { ok: false, error: "errBusy" };
-        const turn = await fetch(`${base}/file-convert?kind=montage&ask=turn`, {
-          method: "POST",
-          headers: { Authorization: await authorization() },
-          signal,
-        });
-        const said = (await turn.json().catch(() => ({}))) as { busy?: boolean };
-        if (said.busy !== true) break;
-      }
+      const said = (await turn.json().catch(() => ({}))) as { busy?: boolean };
+      if (said.busy !== true) break;
     }
-    if (response.status === 202) {
-      const { job } = (await response.json().catch(() => ({}))) as { job?: string };
-      if (!job) return { ok: false, error: "failed" };
-      onLong?.();
-      const ask = async (what: "job" | "result") => fetch(
-        `${base}/file-convert?kind=montage&ask=${what}&job=${encodeURIComponent(job)}`,
-        { method: "POST", headers: { Authorization: await authorization() }, signal },
-      );
-      const since = Date.now();
-      for (;;) {
-        await pause(every, signal);
-        if (signal?.aborted) return { ok: false, error: "failed" };
-        if (Date.now() - since >= MONTAGE_LONG_PATIENCE_MS) return { ok: false, error: "errBusy" };
-        // One look that does not get through is not the end of the montage.
-        const look = await ask("job").catch(() => null);
-        const said = (await look?.json().catch(() => null)) as { state?: string; code?: string } | null;
-        if (said?.state === "failed") return { ok: false, error: montageErrorKey(422, said.code) };
-        if (said?.state === "done") break;
-      }
-      response = await ask("result");
-      if (!response.ok) return { ok: false, error: "failed" };
+  }
+  if (response.status === 202) {
+    const { job } = (await response.json().catch(() => ({}))) as { job?: string };
+    if (!job) return failed();
+    onLong?.();
+    const ask = async (what: "job" | "result") => fetch(
+      `${base}/file-convert?kind=montage&ask=${what}&job=${encodeURIComponent(job)}`,
+      { method: "POST", headers: { Authorization: await authorization() }, signal },
+    );
+    const since = Date.now();
+    for (;;) {
+      await pause(every, signal);
+      if (signal?.aborted) return failed();
+      if (Date.now() - since >= MONTAGE_LONG_PATIENCE_MS) return failed("busy", 503);
+      // One look that does not get through is not the end of the montage.
+      const look = await ask("job").catch(() => null);
+      const said = (await look?.json().catch(() => null)) as { state?: string; code?: string } | null;
+      if (said?.state === "failed") return failed(said.code);
+      if (said?.state === "done") break;
     }
+    response = await ask("result");
+    if (!response.ok) return failed();
+  }
+  return { ok: true, response };
+}
+
+export async function renderMontage(
+  files: MontageFiles,
+  settings: MontageSettings,
+  wait: MontageWait = {},
+): Promise<MontageOutcome> {
+  try {
+    const { query, body } = montageRequest(files, settings);
+    const made = await followStudio(query, body, wait);
+    if (made.ok === false) return { ok: false, error: montageErrorKey(made.status, made.code) };
+    const { response } = made;
     return {
       ok: true,
       blob: await response.blob(),

@@ -49,16 +49,19 @@ PIECE_TIMEOUT_S = 45
 PAUSE_S = 0.12
 
 
-def _load_voices():
+def _load_lock():
     here = os.path.dirname(os.path.abspath(__file__))
     for path in (os.path.join(MODELS, "voices.json"), os.path.join(here, "voices.json")):
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
-                return json.load(f)["voices"]
+                return json.load(f)
     return {}
 
 
-VOICES = _load_voices()
+_LOCK = _load_lock()
+# One default voice per language, and further voices a caller may name.
+VOICES = _LOCK.get("voices", {})
+EXTRA = _LOCK.get("extra", {})
 
 # The letters each script may contain. Latin is always allowed on top of a native
 # script, for the names that are spoken by the English voice.
@@ -113,12 +116,18 @@ def unsupported(text, lang="ar"):
     return any(ch.isalpha() and not pattern.match(ch) for ch in text)
 
 
+def keep_supported(text, lang):
+    """The text without the letters this language's voice cannot read, for a caller
+    reading a long document, where one stray word must not lose the whole piece."""
+    return "".join(" " if ch.isalpha() and unsupported(ch, lang) else ch for ch in text)
+
+
 def synth_piece(voice, piece, workdir):
     """Speak one run with its voice. Returns (sample_rate, int16 bytes) or None."""
     out = os.path.join(workdir, "piece.wav")
     model = os.path.join(MODELS, f"{voice}.onnx")
     cmd = [sys.executable, "-m", "piper", "-m", model, "-f", out,
-           "--length-scale", str(VOICES[voice]["length_scale"])]
+           "--length-scale", str({**VOICES, **EXTRA}[voice]["length_scale"])]
     try:
         result = subprocess.run(cmd, input=piece, capture_output=True, text=True,
                                 timeout=PIECE_TIMEOUT_S)
@@ -130,14 +139,15 @@ def synth_piece(voice, piece, workdir):
         return w.getframerate(), w.readframes(w.getnframes())
 
 
-def synthesize(text, lang):
+def synthesize(text, lang, chosen=None):
     """The whole recording as WAV bytes, or None if a piece could not be spoken."""
     import numpy as np
 
     pieces, rate = [], None
     with tempfile.TemporaryDirectory(dir="/tmp") as workdir:
         for voice, piece in split_runs(text, lang):
-            got = synth_piece(voice, piece, workdir)
+            # A named voice reads its own language; the names in Latin letters stay English.
+            got = synth_piece(chosen if chosen and voice == lang else voice, piece, workdir)
             if got is None:
                 return None
             piece_rate, raw = got
@@ -188,8 +198,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/healthz":
-            ready = bool(VOICES) and all(os.path.exists(os.path.join(MODELS, f"{lang}.onnx")) for lang in VOICES)
-            return self._send(200 if ready else 503, {"ok": ready, "languages": sorted(VOICES)})
+            ready = bool(VOICES) and all(os.path.exists(os.path.join(MODELS, f"{name}.onnx")) for name in [*VOICES, *EXTRA])
+            return self._send(200 if ready else 503, {"ok": ready, "languages": sorted(VOICES), "extra": sorted(EXTRA)})
         return self._send(404, {"error": "not_found"})
 
     def do_POST(self):
@@ -209,12 +219,18 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length))
             text = payload["text"]
             lang = normalise_language(payload.get("language", "ar"))
+            chosen = payload.get("voice") or None
+            skipping = payload.get("skip_unsupported") is True
         except Exception:
             return self._send(400, {"error": "bad_json"})
         if not isinstance(text, str) or not text.strip():
             return self._send(400, {"error": "empty_text"})
         if len(text) > MAX_TEXT_CHARS:
             return self._send(413, {"error": "text_too_long", "max_chars": MAX_TEXT_CHARS})
+        if chosen is not None and (not isinstance(chosen, str) or EXTRA.get(chosen, {}).get("language") != lang):
+            return self._send(422, {"error": "unsupported_voice"})
+        if lang in VOICES and skipping:
+            text = keep_supported(text, lang)
         if lang not in VOICES or unsupported(text, lang):
             return self._send(422, {"error": "unsupported_language"})
         if not split_runs(text, lang):
@@ -224,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(429, {"error": "busy"})
         started = time.time()
         try:
-            wav = synthesize(text, lang)
+            wav = synthesize(text, lang, chosen)
         finally:
             _slots.release()
 

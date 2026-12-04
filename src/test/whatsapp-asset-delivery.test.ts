@@ -373,11 +373,11 @@ describe("what delivery must never do", () => {
 describe("the WhatsApp flows that deliver a file all go through it", () => {
   const webhook = readFileSync("supabase/functions/whatsapp-webhook/index.ts", "utf8");
 
-  it("conversions, montages, translated subtitles, songs and Word documents use deliverAsset and log the outcome", () => {
-    for (const flow of ["convert", "montage", "translate", "song", "document"]) {
+  it("conversions, montages, audiobooks, translated subtitles, songs and Word documents use deliverAsset and log the outcome", () => {
+    for (const flow of ["convert", "montage", "audiobook", "translate", "song", "document"]) {
       expect(webhook, flow).toContain(`log("asset_delivery", { flow: "${flow}", ...deliveryLogFields(`);
     }
-    expect(webhook.match(/await deliverAsset\(\{/g)).toHaveLength(5);
+    expect(webhook.match(/await deliverAsset\(\{/g)).toHaveLength(6);
   });
 
   it("no longer uploads or sends a file any other way", () => {

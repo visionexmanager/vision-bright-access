@@ -23,6 +23,7 @@
 // cron at all: the webhook is called often enough to be its own drain.
 
 import { nextStatus, shouldTellSender, jobQuery, type JobStatus } from "./whatsappMediaJobs.ts";
+import type { Reading, ReadingRefusal } from "./whatsappAudiobook.ts";
 import { translateDocument } from "./whatsappTranslateDoc.ts";
 import type { DeliveryResult } from "./whatsappAssetDelivery.ts";
 import { MONTAGE_BODY_LIMIT, type MontagePart, type MontageResult } from "./whatsappProcessor.ts";
@@ -350,6 +351,72 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
     await ports.offerAdjustments();
   }
   if (status === "failed") await ports.notify(NOTICE_FOR[code ?? ""] ?? "failed");
+  return status;
+}
+
+// ── An audiobook ─────────────────────────────────────────────────────────────
+//
+// Queued as a montage, because it is made by the same studio, one at a time. What
+// differs is that a document is read before the service is asked for anything.
+
+export interface AudiobookPorts {
+  /** The file downloaded, its words taken out and their language decided. */
+  read(): Promise<Reading>;
+  render(input: Extract<Reading, { ok: true }>): Promise<MontageResult>;
+  collect(jobId: string): Promise<MontageResult>;
+  hold(jobId: string, first: boolean): Promise<void>;
+  deliver(bytes: Uint8Array, mime: string, filename: string): Promise<DeliveryResult>;
+  finish(status: JobStatus, errorCode: string | null): Promise<void>;
+  /** Why there is no file. */
+  notify(kind: ReadingRefusal | "failed" | "too_large"): Promise<void>;
+}
+
+const READING_NOTICES: Record<string, ReadingRefusal | "too_large"> = {
+  wrong_file: "wrong_file", empty: "empty", scanned: "scanned", protected: "protected",
+  too_long: "too_long", text_too_long: "too_long", voice_too_long: "too_long",
+  wrong_language: "wrong_language", too_large: "too_large", output_too_large: "too_large",
+};
+
+/** Run one claimed reading to its end. Never throws, for the reason `runMediaJob` does not. */
+export async function runAudiobookJob(job: MontageJob, ports: AudiobookPorts): Promise<JobStatus> {
+  let code: string | null = null;
+  let made: MontageResult | null = null;
+  const pending = word(job.options?.processor_job, "");
+  try {
+    if (pending) {
+      const found = await ports.collect(pending);
+      if (found.code !== "unknown_job") made = found;
+    }
+    if (!made) {
+      const reading = await ports.read();
+      if (reading.ok === false) code = reading.code;
+      else made = await ports.render(reading);
+    }
+    if (!code && made) {
+      if (made.code === "job" && made.jobId) {
+        await ports.hold(made.jobId, made.jobId !== pending);
+        return "queued";
+      }
+      if (made.ok && made.bytes?.length && made.mime) {
+        const delivered = await ports.deliver(made.bytes, made.mime, "visionex-audiobook.mp3");
+        if (!delivered.outcome.startsWith("delivered_")) {
+          const reason = "reason" in delivered ? delivered.reason : "whatsapp_transport_error";
+          code = reason === "asset_too_large" ? "too_large"
+            : reason === "whatsapp_transport_error" ? "upstream"
+            : reason;
+        }
+      } else {
+        // The voices restarting is a moment, not an answer.
+        code = made.code === "tts_unavailable" ? "upstream" : made.code ?? "render_failed";
+      }
+    }
+  } catch {
+    code = "network";
+  }
+
+  const status = nextStatus({ errorCode: code, attempts: job.attempts, waitedMs: job.waitedMs });
+  await ports.finish(status, code);
+  if (status === "failed") await ports.notify(READING_NOTICES[code ?? ""] ?? "failed");
   return status;
 }
 

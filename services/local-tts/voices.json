@@ -1,5 +1,17 @@
 {
   "revision": "5041a7a49ae5b3a0f30e6837769eb03fdbb231bd",
+  "extra": {
+    "clartts": {
+      "language": "ar",
+      "key": "ar_JO-clartts-medium",
+      "revision": "670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05",
+      "onnx": "ar/ar_JO/clartts/medium/ar_JO-clartts-medium.onnx",
+      "config": "ar/ar_JO/clartts/medium/ar_JO-clartts-medium.onnx.json",
+      "sha256": "51b34b7b88800a6c76ec6e7ea9a6f968b7c8a76803ca7cf4410b0fc801bc8a09",
+      "licence": "CC BY 4.0",
+      "length_scale": 1
+    }
+  },
   "voices": {
     "ar": {
       "key": "ar_JO-kareem-medium",

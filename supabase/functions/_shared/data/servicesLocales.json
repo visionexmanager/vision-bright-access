@@ -184,6 +184,10 @@
    "মন্টাজ স্টুডিও",
    "রেকর্ডিং, সঙ্গীত, ছবি ও ভিডিও জুড়ে একটি অডিও বা ভিডিও বানান।"
   ],
+  "audiobook-studio": [
+   "অডিওবুক স্টুডিও",
+   "ফাইল বা লেখাকে শোনার মতো অডিও ফাইলে বদলান।"
+  ],
   "live-tv": [
    "VisionTV",
    "HD ও 4K-তে সরাসরি চ্যানেল, খেলা ও সংবাদ।"
@@ -433,6 +437,10 @@
   "montage-studio": [
    "Montagestudio",
    "Füge Aufnahmen, Musik, Fotos und Videos zu einer Audio- oder Videodatei zusammen."
+  ],
+  "audiobook-studio": [
+   "Hörbuch-Studio",
+   "Mache aus einem Dokument oder Text eine Audiodatei zum Anhören."
   ],
   "live-tv": [
    "VisionTV",
@@ -684,6 +692,10 @@
    "Estudio de montaje",
    "Une grabaciones, música, fotos y vídeos en un solo audio o vídeo."
   ],
+  "audiobook-studio": [
+   "Estudio de audiolibros",
+   "Convierte un documento o un texto en un audio que puedes escuchar."
+  ],
   "live-tv": [
    "VisionTV",
    "Canales en vivo, deportes y noticias en HD y 4K."
@@ -933,6 +945,10 @@
   "montage-studio": [
    "استودیوی مونتاژ",
    "ضبط‌ها، موسیقی، عکس‌ها و ویدیوها را در یک فایل صوتی یا ویدیویی ادغام کنید."
+  ],
+  "audiobook-studio": [
+   "استودیوی کتاب صوتی",
+   "فایل یا متن را به صوتی که می‌شنوید تبدیل کنید."
   ],
   "live-tv": [
    "VisionTV",
@@ -1184,6 +1200,10 @@
    "Studio de montage",
    "Réunissez enregistrements, musiques, photos et vidéos en un seul fichier audio ou vidéo."
   ],
+  "audiobook-studio": [
+   "Studio de livre audio",
+   "Transformez un document ou un texte en un fichier audio à écouter."
+  ],
   "live-tv": [
    "VisionTV",
    "Chaînes en direct, sport et information en HD et 4K."
@@ -1433,6 +1453,10 @@
   "montage-studio": [
    "मोंटाज स्टूडियो",
    "रिकॉर्डिंग, संगीत, तस्वीरें और वीडियो जोड़कर एक ऑडियो या वीडियो बनाएँ।"
+  ],
+  "audiobook-studio": [
+   "ऑडियो बुक स्टूडियो",
+   "किसी दस्तावेज़ या पाठ को सुनने वाली ऑडियो फ़ाइल में बदलें।"
   ],
   "live-tv": [
    "VisionTV",
@@ -1684,6 +1708,10 @@
    "Studio Montase",
    "Gabungkan rekaman, musik, foto, dan video menjadi satu audio atau video."
   ],
+  "audiobook-studio": [
+   "Studio buku audio",
+   "Ubah dokumen atau teks menjadi berkas audio yang bisa Anda dengarkan."
+  ],
   "live-tv": [
    "VisionTV",
    "Saluran langsung, olahraga, dan berita dalam HD dan 4K."
@@ -1933,6 +1961,10 @@
   "montage-studio": [
    "Studio di montaggio",
    "Unisci registrazioni, musica, foto e video in un unico audio o video."
+  ],
+  "audiobook-studio": [
+   "Studio audiolibri",
+   "Trasforma un documento o un testo in un file audio da ascoltare."
   ],
   "live-tv": [
    "VisionTV",
@@ -2184,6 +2216,10 @@
    "モンタージュスタジオ",
    "録音、音楽、写真、動画を1つの音声または動画にまとめます。"
   ],
+  "audiobook-studio": [
+   "オーディオブックスタジオ",
+   "文書や文章を、聞ける音声ファイルにします。"
+  ],
   "live-tv": [
    "VisionTV",
    "HDと4Kの生放送チャンネル、スポーツ、ニュース。"
@@ -2433,6 +2469,10 @@
   "montage-studio": [
    "몽타주 스튜디오",
    "녹음, 음악, 사진, 동영상을 하나의 오디오나 동영상으로 합칩니다."
+  ],
+  "audiobook-studio": [
+   "오디오북 스튜디오",
+   "문서나 글을 들을 수 있는 음성 파일로 바꿉니다."
   ],
   "live-tv": [
    "VisionTV",
@@ -2684,6 +2724,10 @@
    "Montagestudio",
    "Voeg opnames, muziek, foto's en video's samen tot één audio- of videobestand."
   ],
+  "audiobook-studio": [
+   "Luisterboekstudio",
+   "Maak van een document of tekst een geluidsbestand om naar te luisteren."
+  ],
   "live-tv": [
    "VisionTV",
    "Livekanalen, sport en nieuws in hd en 4K."
@@ -2933,6 +2977,10 @@
   "montage-studio": [
    "Studio montażu",
    "Połącz nagrania, muzykę, zdjęcia i filmy w jeden plik audio lub wideo."
+  ],
+  "audiobook-studio": [
+   "Studio audiobooków",
+   "Zamień dokument lub tekst w plik dźwiękowy do słuchania."
   ],
   "live-tv": [
    "VisionTV",
@@ -3184,6 +3232,10 @@
    "Estúdio de montagem",
    "Junte gravações, música, fotos e vídeos em um único áudio ou vídeo."
   ],
+  "audiobook-studio": [
+   "Estúdio de audiolivros",
+   "Transforme um documento ou texto num arquivo de áudio para ouvir."
+  ],
   "live-tv": [
    "VisionTV",
    "Canais ao vivo, esportes e notícias em HD e 4K."
@@ -3433,6 +3485,10 @@
   "montage-studio": [
    "Студия монтажа",
    "Объедините записи, музыку, фото и видео в один аудио- или видеофайл."
+  ],
+  "audiobook-studio": [
+   "Студия аудиокниг",
+   "Превратите документ или текст в аудиофайл, который можно слушать."
   ],
   "live-tv": [
    "VisionTV",
@@ -3684,6 +3740,10 @@
    "Montaj Stüdyosu",
    "Kayıtları, müziği, fotoğrafları ve videoları tek bir ses veya video dosyasında birleştirin."
   ],
+  "audiobook-studio": [
+   "Sesli kitap stüdyosu",
+   "Bir belgeyi veya metni dinleyebileceğiniz bir ses dosyasına çevirin."
+  ],
   "live-tv": [
    "VisionTV",
    "HD ve 4K canlı kanallar, spor ve haber."
@@ -3933,6 +3993,10 @@
   "montage-studio": [
    "مونتاج اسٹوڈیو",
    "ریکارڈنگز، موسیقی، تصاویر اور ویڈیوز کو ایک آڈیو یا ویڈیو میں جوڑیں۔"
+  ],
+  "audiobook-studio": [
+   "آڈیو بک اسٹوڈیو",
+   "کسی دستاویز یا متن کو سننے والی آڈیو فائل میں بدلیں۔"
   ],
   "live-tv": [
    "VisionTV",
@@ -4184,6 +4248,10 @@
    "Phòng dựng",
    "Ghép bản ghi âm, nhạc, ảnh và video thành một tệp âm thanh hoặc video."
   ],
+  "audiobook-studio": [
+   "Phòng thu sách nói",
+   "Biến tài liệu hoặc văn bản thành tệp âm thanh để nghe."
+  ],
   "live-tv": [
    "VisionTV",
    "Kênh trực tiếp, thể thao và tin tức ở HD và 4K."
@@ -4433,6 +4501,10 @@
   "montage-studio": [
    "配乐工作室",
    "把录音、音乐、照片和视频合成为一个音频或视频。"
+  ],
+  "audiobook-studio": [
+   "有声书工作室",
+   "把文档或文字变成可以收听的音频文件。"
   ],
   "live-tv": [
    "VisionTV",

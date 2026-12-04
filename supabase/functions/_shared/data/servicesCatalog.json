@@ -598,6 +598,19 @@
     "text": "Montage Studio. استوديو المونتاج. creative-studio. tool. Join recordings, music, photos and videos into one audio or video.. ادمج التسجيلات والموسيقى والصور والفيديوهات في صوت أو فيديو.. montage. poetry. recitation. music. audio. video. photos. slideshow. merge. مونتاج. شعر. إلقاء. موسيقى. صوت. فيديو. صور. عرض صور. دمج. create-something"
   },
   {
+    "id": "audiobook-studio",
+    "title_en": "Audiobook Studio",
+    "title_ar": "استوديو الرواية الصوتية",
+    "tagline_en": "Turn a document or a text into an audio file you can listen to.",
+    "tagline_ar": "حوّل ملفًا أو نصًا إلى ملف صوتي تسمعه.",
+    "hub": "creative-studio",
+    "kind": "tool",
+    "path": "/services/audiobook-studio",
+    "difficulty": "starter",
+    "vx": 20,
+    "text": "Audiobook Studio. استوديو الرواية الصوتية. creative-studio. tool. Turn a document or a text into an audio file you can listen to.. حوّل ملفًا أو نصًا إلى ملف صوتي تسمعه.. audiobook. text to speech. read aloud. mp3. narration. pdf. word. story. رواية صوتية. كتاب صوتي. قراءة. صوت. تحويل النص. رواية. قصة. ملف صوتي. create-something"
+  },
+  {
     "id": "live-tv",
     "title_en": "VisionTV",
     "title_ar": "فيجن تي في",

@@ -27,7 +27,8 @@ describe("a busy service", () => {
 
   it("puts the job back without spending the claim, and is told how long it has waited", () => {
     expect(webhook).toContain('rpc("whatsapp_requeue_busy_media_job"');
-    expect(webhook.match(/\n +waitedMs,\n/g)).toHaveLength(3);
+    // Conversion, montage, audiobook and translation.
+    expect(webhook.match(/\n +waitedMs,\n/g)).toHaveLength(4);
     expect(sql).toContain("GREATEST(attempts - 1, 0)");
     expect(sql).toContain("(j.not_before IS NULL OR j.not_before <= now())");
     expect(sql).toContain("j.operation = 'montage' AND EXISTS");
@@ -173,7 +174,10 @@ describe("asking after a long montage", () => {
 
   it("leaves the other jobs in line while one is being made", () => {
     const webhook = read("supabase/functions/whatsapp-webhook/index.ts");
-    const hold = webhook.slice(webhook.indexOf("hold: async (jobId, first)"));
+    // One place holds a long render, for the montage and the audiobook alike.
+    const hold = webhook.slice(webhook.indexOf("const holdRender ="));
+    expect(webhook).toContain("hold: (renderId) => holdRender(renderId)");
+    expect(webhook).toContain("await holdRender(jobId);");
     // Still running under a short lease, so no second montage is claimed; the attempt is given back.
     expect(hold).toContain("attempts: Math.max(job.attempts - 1, 0)");
     expect(hold).toContain("lease_until: new Date(Date.now() + MONTAGE_LOOK_AGAIN_MS)");

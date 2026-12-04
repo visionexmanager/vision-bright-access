@@ -11,6 +11,7 @@ const dockerfile = readFileSync("services/local-tts/Dockerfile", "utf8");
 const fetcher = readFileSync("services/local-tts/fetch_voices.py", "utf8");
 const lock = JSON.parse(readFileSync("services/local-tts/voices.json", "utf8")) as {
   revision: string;
+  extra: Record<string, { language: string; revision: string; sha256: string; licence: string }>;
   voices: Record<string, { sha256: string; script: string; length_scale: number; onnx: string }>;
 };
 const deploy = readFileSync(".github/workflows/deploy-local-tts.yml", "utf8");
@@ -60,6 +61,11 @@ describe.skipIf(!python)("the cut and the refusals (needs python on the machine)
     expect(JSON.parse(run('print(json.dumps(server.split_runs("به Visionex خوش آمدید", "fa")))')).map(([v]: [string]) => v)).toEqual(["fa", "en", "fa"]);
   });
 
+  it("can drop the letters a voice cannot read instead of refusing a whole piece", () => {
+    expect(run('print(server.keep_supported("مرحبا Привет بكم 7", "ar").split())')).toBe("['مرحبا', 'بكم', '7']");
+    expect(run('print(server.unsupported(server.keep_supported("hello 你好", "en"), "en"))')).toBe("False");
+  });
+
   it("knows exactly the eighteen languages in the lock and normalises codes", () => {
     expect(JSON.parse(run("print(json.dumps(sorted(server.VOICES)))"))).toEqual(Object.keys(lock.voices).sort());
     expect(run('print(server.normalise_language("pt-BR"), server.normalise_language("AR"), server.normalise_language(None))')).toBe("pt ar");
@@ -85,6 +91,16 @@ describe("what the service promises", () => {
     expect(lock.voices.en.script).toBe("latin");
   });
 
+  it("pins a further voice the same way, with its licence", () => {
+    expect(Object.keys(lock.extra)).toEqual(["clartts"]);
+    for (const voice of Object.values(lock.extra)) {
+      expect(Object.keys(lock.voices)).toContain(voice.language);
+      expect(voice.revision).toMatch(/^[0-9a-f]{40}$/);
+      expect(voice.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(voice.licence).toBe("CC BY 4.0");
+    }
+  });
+
   it("never logs the text, only a length and an outcome", () => {
     expect(server).toContain('print(f"speak lang={lang} chars={len(text)} ok={wav is not None}');
     expect(server).not.toMatch(/print\([^)]*\btext\b(?!\))[^)]*\)(?![^\n]*chars=)/);
@@ -108,8 +124,11 @@ describe("what the service promises", () => {
 });
 
 describe("the deployment", () => {
-  it("publishes to loopback only, read-only, without capabilities, and never touches nginx", () => {
+  it("publishes to private addresses only, read-only, without capabilities, and never touches nginx", () => {
     expect(deploy).toContain("--publish 127.0.0.1:8090:8090");
+    // The only other address is Docker's own bridge, for the media processor.
+    expect(deploy.match(/--publish [^\n]+/g)).toEqual(['--publish 127.0.0.1:8090:8090 \\', '--publish "$GW:8090:8090" \\']);
+    expect(deploy).toContain("docker network inspect bridge");
     expect(deploy).toContain("--read-only");
     expect(deploy).toContain("--cap-drop ALL");
     expect(deploy).toContain("--security-opt no-new-privileges");

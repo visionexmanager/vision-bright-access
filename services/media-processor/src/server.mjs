@@ -48,6 +48,7 @@ import {
   splitMontageBody,
 } from "./montage.mjs";
 import { createMontageJobs, MONTAGE_ANSWER_MS, within } from "./montagejobs.mjs";
+import { MAX_AUDIOBOOK_BYTES, MAX_AUDIOBOOK_CHARS, MUSIC_CHOICES, speakText } from "./audiobook.mjs";
 import { startQueueBell } from "./queuebell.mjs";
 import {
   MAX_PDF_BYTES,
@@ -214,6 +215,8 @@ const DESCRIBER_URL = (process.env.DESCRIBER_URL ?? "").replace(/\/+$/, "");
 const TRANSLATOR_URL = (process.env.TRANSLATOR_URL ?? "").replace(/\/+$/, "");
 /** The same, for the chat model (`deploy-local-chat.yml`); empty means /chat is `not_configured`. */
 const CHAT_URL = (process.env.CHAT_URL ?? "").replace(/\/+$/, "");
+/** The local voice service (`deploy-local-tts.yml`); empty means /audiobook is `not_configured`. */
+const TTS_URL = (process.env.TTS_URL ?? "").replace(/\/+$/, "");
 const HOST = process.env.HOST ?? "0.0.0.0";
 
 /**
@@ -1323,6 +1326,82 @@ async function handleMontage(req, res, correlation) {
   }
 }
 
+/** What an audiobook is mixed as: the narration alone, or light music well under it. */
+function narrationOptions(music, bytes) {
+  const query = new URLSearchParams({ output: "mp3", voicefx: "none", level: "low", parts: "voice:1" });
+  if (music !== "none") {
+    query.set("style", music);
+    query.set("intro", "3");
+    query.set("ready", "1");
+  }
+  return { ...readMontageOptions(query).options, parts: [{ role: "voice", bytes }] };
+}
+
+/** Speak a document and finish it as one MP3. */
+async function makeAudiobook(text, { language, voice, music }, correlation) {
+  const started = Date.now();
+  let wav;
+  try {
+    wav = await speakText(text, {
+      language, voice, url: TTS_URL, token: TOKEN,
+      maxSeconds: LONG_MAX_SECONDS - 10, deadline: Date.now() + LONG_TIMEOUT_MS,
+    });
+  } catch (error) {
+    log("audiobook", { correlation, outcome: error.code ?? "render_failed", chars: text.length, ms: Date.now() - started });
+    throw error;
+  }
+  // A length and labels only. Never a word of the document.
+  log("audiobook", { correlation, outcome: "spoken", language, music, chars: text.length, ms: Date.now() - started });
+  return await makeMontage(narrationOptions(music, wav.length), { voices: [wav], music: [], clips: [], verses: "", title: "", credit: "" }, true, correlation);
+}
+
+/**
+ * `/audiobook?language=ar&voice=clartts&music=calm`, body: the text as UTF-8.
+ * It takes minutes, so it shares the studio and its jobs: one render at a time,
+ * answered with 202 and asked after under `/montage/job/<id>`.
+ */
+async function handleAudiobook(req, res, correlation) {
+  const url = new URL(req.url, "http://internal");
+  const language = url.searchParams.get("language") ?? "ar";
+  const voice = url.searchParams.get("voice") ?? "";
+  const music = url.searchParams.get("music") ?? "none";
+  const reject = (status, reason) => {
+    log("rejected", { correlation, reason });
+    return send(res, status, { ok: false, reason });
+  };
+  if (!TTS_URL) return reject(501, "not_configured");
+  if (!/^[a-z]{2}$/.test(language) || !/^[a-z0-9_]{0,24}$/.test(voice)) return reject(400, "bad_voice");
+  if (!MUSIC_CHOICES.includes(music)) return reject(400, "bad_music");
+  if (montageRunning) {
+    res.setHeader("retry-after", "30");
+    return send(res, 503, { ok: false, reason: "busy" });
+  }
+  if (tooBusy(res, correlation)) return;
+
+  montageRunning = true;
+  let work = null;
+  try {
+    let body;
+    try {
+      body = await readBody(req, MAX_AUDIOBOOK_BYTES);
+    } catch (error) {
+      return reject(413, error.code === "too_large" ? "text_too_long" : error.code ?? "unreadable");
+    }
+    const text = body.toString("utf8").trim();
+    if (!text) return reject(400, "empty");
+    if (text.length > MAX_AUDIOBOOK_CHARS) return reject(413, "text_too_long");
+
+    work = makeAudiobook(text, { language, voice, music }, correlation).finally(() => { montageRunning = false; });
+    const outcome = await within(work, MONTAGE_ANSWER_MS);
+    if (!outcome) return send(res, 202, { ok: true, job: montageJobs.keep(work) });
+    if (outcome.error) return montageFailure(res, outcome.error.code ?? "render_failed");
+    res.writeHead(200, outcome.made.headers);
+    res.end(outcome.made.bytes);
+  } finally {
+    if (!work) montageRunning = false;
+  }
+}
+
 /** `/montage/job/<id>` and `/montage/job/<id>/result`. */
 async function handleMontageJob(res, url) {
   const m = /^\/montage\/job\/([0-9a-f]{32})(\/result)?$/.exec(url.pathname);
@@ -2092,6 +2171,7 @@ const server = createServer(async (req, res) => {
           max_body_bytes: MAX_MONTAGE_BODY_BYTES, max_voice_seconds: MAX_VOICE_SECONDS, outputs: ["mp3", "mp4"],
           max_voices: MAX_VOICES, max_tracks: MAX_TRACKS, max_clips: MAX_CLIPS,
         },
+        audiobook: TTS_URL ? { max_chars: MAX_AUDIOBOOK_CHARS, music: MUSIC_CHOICES } : false,
         // Present only when a model container is configured; a caller checks before relying on it.
         describe: DESCRIBER_URL ? { languages: Object.keys(DESCRIBE_LANGUAGES) } : false,
         translate: TRANSLATOR_URL ? { languages: TRANSLATE_LANGUAGES } : false,
@@ -2165,6 +2245,9 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && url.pathname === "/montage") {
       return await handleMontage(req, res, correlation);
+    }
+    if (req.method === "POST" && url.pathname === "/audiobook") {
+      return await handleAudiobook(req, res, correlation);
     }
 
     if (req.method === "POST" && url.pathname === "/slideshow") {
