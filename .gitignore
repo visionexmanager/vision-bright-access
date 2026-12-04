@@ -49,6 +49,8 @@ supabase/.temp/
 !services/local-tts/*.py
 # ...and the translation model server, which the translator container runs.
 !services/translator/*.py
+# ...and the natural voice service.
+!services/natural-tts/*.py
 set-supabase-secret.sh
 
 # Codex / AI tool artifacts
