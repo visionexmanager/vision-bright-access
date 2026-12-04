@@ -393,7 +393,12 @@ export function runEngine(message: EngineMessage, session: SessionState, context
     // does not, and — while a feature is open — a word does not even preempt
     // it: somebody inside Ask AI who types "weather" asked the assistant about
     // the weather. The feature holding the floor keeps it until they leave.
-    if (routed.via === "alias") {
+    // The two studios are the exception: they have no parser further down to
+    // answer their name, so naming one is the only way in outside its menu. A
+    // bare «مونتاج» was answered by the model, after the studio itself had said
+    // to write exactly that.
+    const studio = routed.node.handler === "montage" || routed.node.handler === "audiobook";
+    if (routed.via === "alias" && !studio) {
       const open = nodeById(state.feature);
       if (open) return { kind: "delegate", node: open, session: state, reason: "inside_feature" };
       return { kind: "passthrough", session: state, reason: "named_feature" };

@@ -5,6 +5,7 @@
 
 import { SUPPORTED_LANGUAGES } from "./whatsappLanguages.ts";
 import { say } from "./whatsappStrings.ts";
+import { audiobookSay } from "./whatsappAudiobookStrings.ts";
 import { MAX_SPOKEN_CHARS, speakableText, speechSegments } from "./whatsappVoiceReply.ts";
 import { READ_ALOUD_ASK_WINDOW_MS, READ_ALOUD_INLINE_MAX_CHARS, READ_ALOUD_PARTS } from "./whatsappReadAloudParse.ts";
 
@@ -94,5 +95,9 @@ export function readAloudPrompts(): ReadonlySet<string> {
  */
 export function readAloudNotices(): ReadonlySet<string> {
   const keys = ["readAloudNothing", "readAloudAsk", "readAloudFailed", "readAloudCut"] as const;
-  return new Set(SUPPORTED_LANGUAGES.flatMap((language) => keys.map((key) => say(key, language).trim())));
+  const studio = ["queued", "cancelled", "expired", "failed"] as const;
+  return new Set(SUPPORTED_LANGUAGES.flatMap((language) => [
+    ...keys.map((key) => say(key, language).trim()),
+    ...studio.map((key) => audiobookSay(key, language).trim()),
+  ]));
 }

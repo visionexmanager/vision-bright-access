@@ -3,8 +3,9 @@
 //
 // The draft lives in the conversation's pending operation like the montage's, so
 // "#", the main menu, another menu row or thirty idle minutes end it. Nothing is
-// downloaded, sent or written here, and the document's words are never kept in
-// the draft: only the id Meta gave the file.
+// downloaded, sent or written here, and a document's words are never kept in the
+// draft: only the id Meta gave the file. The one text a draft holds is an answer
+// the assistant wrote itself, already in the transcript, waiting for its voice.
 //
 // The website uses `prepareReading` too, so one rule decides on both doors.
 
@@ -14,6 +15,7 @@ import type { Language } from "./whatsappCatalog.ts";
 import { detectLanguage } from "./whatsappLanguageDetect.ts";
 import { extractDocumentText, type DocumentTextResult } from "./whatsappDocumentText.ts";
 import { audiobookSay, type AudiobookKey } from "./whatsappAudiobookStrings.ts";
+import { parseAudioChange, parseReadAloud, readingChoices } from "./whatsappReadAloudParse.ts";
 
 export const AUDIOBOOK_OPERATION = "audiobook";
 export const AUDIOBOOK_TTL_MS = 30 * 60_000;
@@ -159,6 +161,8 @@ export interface AudiobookDraft {
   music?: AudiobookMusic;
   /** A file that arrived before the questions were answered. */
   source?: AudiobookSource;
+  /** An earlier answer to be read: nothing more has to be sent. */
+  text?: string;
 }
 
 export type AudiobookInput =
@@ -202,6 +206,25 @@ export function startAudiobook(language: Language): AudiobookStep {
   return { draft: { stage, language }, message: audiobookPrompt(stage, language, about) };
 }
 
+/**
+ * The questions still open for something already at hand: an earlier answer, or
+ * the file of an earlier reading. What the sender already said is not asked again.
+ */
+export function startReadingOf(
+  language: Language,
+  what: { text?: string; source?: AudiobookSource },
+  readingIn: string,
+  wanted: { voice?: AudiobookVoice; music?: AudiobookMusic },
+): AudiobookStep {
+  const draft: AudiobookDraft = { stage: "music", language, ...what, ...wanted };
+  // Only Arabic has a second voice to choose.
+  if (readingIn === "ar" && !wanted.voice) {
+    return { draft: { ...draft, stage: "voice" }, message: audiobookPrompt("voice", language) };
+  }
+  if (!wanted.music) return { draft, message: audiobookPrompt("music", language) };
+  return ready(draft, what.source, what.text);
+}
+
 const to = (draft: AudiobookDraft, stage: AudiobookDraft["stage"], language: Language, lead?: AudiobookKey): AudiobookStep => ({
   draft: { ...draft, stage },
   message: audiobookPrompt(stage, language, lead ? audiobookSay(lead, language) : undefined),
@@ -222,9 +245,14 @@ function choose(draft: AudiobookDraft, choice: string, language: Language): Audi
   if (!CHOICES[draft.stage].some(([id]) => id === choice)) return to(draft, draft.stage, language);
   if (choice === "cancel") return { draft: null, note: audiobookSay("cancelled", language) };
   const [group, value] = choice.split(":");
-  if (group === "voice") return to({ ...draft, voice: value as AudiobookVoice }, "music", language);
+  if (group === "voice") {
+    const voiced = { ...draft, voice: value as AudiobookVoice };
+    return voiced.music && (voiced.source || voiced.text)
+      ? ready(voiced, voiced.source, voiced.text)
+      : to(voiced, "music", language);
+  }
   const next = { ...draft, music: value as AudiobookMusic };
-  return next.source ? ready(next, next.source) : to(next, "file", language);
+  return next.source || next.text ? ready(next, next.source, next.text) : to(next, "file", language);
 }
 
 const folded = (text: string): string =>
@@ -257,6 +285,22 @@ export function advanceAudiobook(draft: AudiobookDraft, input: AudiobookInput, l
   const typed = CHOICES[draft.stage].find(([, key]) =>
     folded(audiobookSay(key, language)) === said || folded(audiobookSay(key, "en")) === said);
   if (typed) return choose(draft, typed[0], language);
+  // «هادية», «الراوي»: the choice in the sender's own words.
+  if (text.length <= 40) {
+    const named = readingChoices(text);
+    if (draft.stage === "voice" && named.voice) return choose(draft, `voice:${named.voice}`, language);
+    if (draft.stage === "music" && named.music) return choose(draft, `music:${named.music}`, language);
+  }
+  if (draft.stage === "file") {
+    // «حولها الى صوت» is about the answer above, and «ضيف موسيقى» about this
+    // reading: neither is a text to be read.
+    if (parseReadAloud(text)?.kind === "previous") return null;
+    const change = parseAudioChange(text);
+    if (change?.changes === "music") {
+      return change.music ? to({ ...draft, music: change.music }, "file", language) : to(draft, "music", language);
+    }
+    if (change) return change.voice ? to({ ...draft, voice: change.voice }, "file", language) : to(draft, "voice", language);
+  }
   // At the last step any ordinary text is the thing to be read.
   return draft.stage === "file" ? ready(draft, undefined, text) : null;
 }
