@@ -54,12 +54,18 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsSL -o /tmp/ref.wav "$(sed -n 's/^REF_URL=//p' scripts/voice-benchmark/natural.sh)"
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }
           pip install -q "faster-whisper==1.1.1" requests
           python - <<'PY' >> "$GITHUB_ENV"
           import base64
+          import subprocess
+          import numpy as np
           from faster_whisper import WhisperModel
           model = WhisperModel("medium", device="cpu", compute_type="int8")
-          segments, _ = model.transcribe("/tmp/ref.wav", language="ar", beam_size=5)
+          # Decoded here: the newest PyAV no longer suits faster-whisper's reader.
+          raw = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", "/tmp/ref.wav", "-f", "f32le",
+                                "-ar", "16000", "-ac", "1", "-"], check=True, capture_output=True).stdout
+          segments, _ = model.transcribe(np.frombuffer(raw, dtype=np.float32), language="ar", beam_size=5)
           text = " ".join(s.text.strip() for s in segments)
           assert text, "nothing was heard in the reference recording"
           print("REF_TEXT_B64=" + base64.b64encode(text.encode("utf-8")).decode("ascii"))
