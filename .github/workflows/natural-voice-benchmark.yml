@@ -1,0 +1,67 @@
+name: Natural voice benchmark
+
+# Measures the natural Arabic voice (SILMA TTS) on the production server before
+# anything is built on it. Manual only, measurement only: see
+# scripts/voice-benchmark/natural.sh for the limits it runs under. The repository
+# is public, so the log carries timings alone and the recordings are of a few
+# invented sentences.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-benchmark
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -uo pipefail
+          for v in HOST USER KEY; do [ -z "${!v}" ] && { echo "::error::Missing secret for $v"; exit 1; }; done
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            BatchMode yes
+            ServerAliveInterval 30
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh target 'echo connected' >/dev/null
+
+      - name: Measure
+        run: ssh target 'bash -s' < scripts/voice-benchmark/natural.sh
+
+      - name: Fetch the recordings
+        if: always()
+        run: |
+          mkdir -p recordings
+          scp -q 'target:vx-natural-out/*.mp3' recordings/ || echo "No recordings were made."
+          ssh target 'sudo rm -rf ~/vx-natural-out'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: natural-voice-samples
+          path: recordings/
+          if-no-files-found: ignore
+          retention-days: 7
