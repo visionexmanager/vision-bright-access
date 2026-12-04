@@ -86,7 +86,7 @@ sudo docker run --name vx-natural --rm \
   -v "$W":/w:ro -v "$OUT":/out \
   python:3.11-slim bash -c '
     set -e
-    apt-get update -qq >/dev/null && apt-get install -y -qq ffmpeg >/dev/null
+    apt-get update -qq >/dev/null && apt-get install -y -qq ffmpeg build-essential >/dev/null  # cdifflib compiles
     pip install -q --no-cache-dir torch torchaudio torchvision --index-url https://download.pytorch.org/whl/cpu
     pip install -q --no-cache-dir "silma-tts==1.0.5" --extra-index-url https://download.pytorch.org/whl/cpu
     du -sm "$(python -c "import site; print(site.getsitepackages()[0])")" | awk "{print \"python_packages_mb=\" \$1}"
