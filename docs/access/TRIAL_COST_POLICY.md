@@ -70,7 +70,7 @@ Opening Academy, Library and Arcade to the free week and Kids adds **no paid-pro
 
 | Operation | Section | Class | Sign-in | Trial | Paid provider | Needs plan | VX | Stored answer first | Edge functions |
 |---|---|---|---|---|---|---|---|---|---|
-| library.read | library | A | no | yes | no | no | none | no | library-track-reading, library-sync-progress |
+| library.read | library | A | no | yes | no | no | none | no | - |
 | library.saved_answer | library | A | yes | yes | no | no | none | yes | library-ai-assistant |
 | library.audio_playback | library | A | no | yes | no | no | none | no | - |
 | academy.content | academy | A | no | yes | no | no | none | no | - |
@@ -159,12 +159,9 @@ Opening Academy, Library and Arcade to the free week and Kids adds **no paid-pro
 | library-recommend-books | B | jwt | yes | Database-only recommendations. |
 | library-recommend-community | B | jwt | yes | Database-only recommendations for the caller; verified session. |
 | library-research-assistant | D | ai_gate | no | Subscription gate runs before the provider call. |
-| library-reward-vx | C | jwt | no | Awards through award_library_xp with the caller's own session, bounded by the shared 2,000 VX/day self-award allowance. |
 | library-semantic-search | D | ai_gate | no | Subscription gate runs before the provider call. |
 | library-stripe-webhook | C | signature | no | Payment webhook; verified by provider signature, not a user session. |
 | library-summarize-discussion | D | ai_gate | no | Subscription gate runs before the provider call. |
-| library-sync-progress | C | jwt | yes | The caller's own reading progress, favourites, shelves; verified session, row-level security. |
-| library-track-reading | C | jwt | yes | The caller's own reading progress; verified session, row-level security. |
 | library-translate-book-metadata | D | ai_gate | no | Subscription gate runs before the provider call. |
 | library-translate-comment | D | ai_gate | no | Subscription gate runs before the provider call. |
 | livekit-token | D | paid_plan | no | LiveKit rooms are billed per participant-minute by the host (billing not verified). Requires an active paid plan or admin before the body is parsed; signs a token only for a room that exists, is active (admins excepted) and the caller is not banned from (adult UUID or 'kids-<uuid>'); the name is the account's display name, never an e-mail; the token is room-join only for the verified user id, two hours. Not enforced here: a room's join cost, password, privacy and capacity (the browser checks them), and there is no minute cap. Fails closed. |

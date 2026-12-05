@@ -103,9 +103,14 @@ list_changed_functions() {
     return
   fi
 
+  # A removed function is still in the diff, and there is nothing left to deploy:
+  # passing its name on would fail the check below and deploy nothing at all.
+  # Removing it from the Supabase project is a separate, deliberate step.
   awk -F/ -v root="$FUNCTIONS_DIR" \
     '$1 "/" $2 == root && $3 != "" && $3 != "_shared" { print $3 }' \
-    <<<"$changed_files" | sort -u
+    <<<"$changed_files" | sort -u | while read -r name; do
+      if [[ -d "$FUNCTIONS_DIR/$name" ]]; then printf '%s\n' "$name"; fi
+    done
 }
 
 deploy_function() {

@@ -180,9 +180,6 @@ New, under `supabase/functions/library-*`:
 
 | Function | Purpose |
 |---|---|
-| `library-track-reading` | Upsert a user's reading progress for one book |
-| `library-sync-progress` | Reconcile a Phase 1 localStorage snapshot (shelf/favorites/downloads/progress) into real rows on login — additive only, never regresses progress that's further along on the server |
-| `library-reward-vx` | Maps a friendly event name to the `award_library_xp()` reason string |
 | `library-book-analytics` | Reads the daily/weekly/monthly/yearly stats for one book, author-or-admin only |
 | `library-recommend-books` | Same-category/same-author signal from the caller's own shelf/favorites, plus a "readers with similar taste" collaborative signal; writes results into the recommendations cache |
 | `library-generate-quotes` | Extracts candidate quotes from a chapter's text via the shared AI completion helper; non-admin submissions are unapproved until reviewed |
@@ -192,13 +189,12 @@ New, under `supabase/functions/library-*`:
 function as-is — it's already a generic image-to-text call with rate limiting, nothing
 Library-specific was needed.
 
-All 7 new functions are wired into `.github/workflows/deploy.yml`'s existing hand-maintained
+The functions above are wired into `.github/workflows/deploy.yml`'s existing hand-maintained
 deploy list (this repo does not auto-discover functions from the directory — a function only
 reaches production once its `supabase functions deploy <name>` line is added there).
 
 `award_library_xp()` deserves a specific callout: it's a Postgres RPC `GRANT`ed directly to the
-`authenticated` role, meaning any signed-in client can call it directly (bypassing
-`library-reward-vx` entirely) with `supabase.rpc('award_library_xp', {...})`. Because of that,
+`authenticated` role, meaning any signed-in client can call it directly with `supabase.rpc('award_library_xp', {...})`. Because of that,
 the per-reason amount cap lives **inside the RPC itself** (a `CASE` whitelist, same pattern as
 the existing `award_points()`), not only in the edge function — a cap that only exists in the
 edge function isn't a real cap.
@@ -238,5 +234,4 @@ edge function isn't a real cap.
   automatically the next time they're `CREATE OR REPLACE`d (regular views) or refreshed
   (materialized view) with the new `SUM(...)` added to their `SELECT` list.
 - **New VX-earning action**: add a `WHEN _reason LIKE '...' THEN _max_amount := N;` branch to
-  `award_library_xp()`'s whitelist `CASE`, and a matching entry in `library-reward-vx`'s
-  `EVENT_REASON_PREFIX` map.
+  `award_library_xp()`'s whitelist `CASE`.
