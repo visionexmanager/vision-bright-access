@@ -109,6 +109,14 @@ for (const t of REQUIRED) {
 await db.exec(`create table if not exists public.voice_room_members(
   room_id uuid not null references public.voice_rooms(id) on delete cascade, user_id uuid not null,
   unique (room_id, user_id))`);
+await db.exec(`alter table public.voice_room_members
+  add column if not exists joined_at timestamptz not null default now(),
+  add column if not exists last_seen_at timestamptz not null default now()`);
+// The leave trigger sits on that table, so it is attached again from its latest definition.
+const presence = readFileSync(`${dir}/20260626090000_voice_room_presence_cleanup.sql`, "utf8");
+await db.exec(presence.match(/CREATE OR REPLACE FUNCTION public\.handle_voice_room_member_leave[\s\S]*?\$\$;/)[0]);
+await db.exec(`create trigger on_voice_room_member_leave after delete on public.voice_room_members
+  for each row execute function public.handle_voice_room_member_leave()`);
 
 // The storage stub is a bare table; give it what Supabase gives storage.objects so
 // the replayed policies are enforced.
@@ -416,6 +424,34 @@ async function matrix() {
     await db.exec(`delete from public.voice_rooms where id in ('${ROOM}','${EMPTY}')`);
   }
 
+  // The default rooms are seeded, survive every clean-up path, and only an admin flags one.
+  const HALL = "00000000-0000-4000-a000-000000000001";
+  const seeded = Number((await db.query("select count(*) v from public.voice_rooms where is_default and is_active and owner_id is null")).rows[0].v);
+  check("default rooms: the three are present and open", seeded === 3);
+  const hall = `select count(*) v from public.voice_rooms where id='${HALL}'`;
+  await db.exec(`insert into public.voice_room_members(room_id, user_id)
+    select id, '${A}' from public.voice_rooms where id='${HALL}'`);
+  const leftHall = await probe("A", `select public.cleanup_voice_room('${HALL}'::uuid, '${A}'::uuid)`, hall);
+  check("default rooms: stays after the last member leaves", !leftHall.error && leftHall.state === 1);
+  await db.exec(`delete from public.voice_room_members where room_id='${HALL}'`);
+  const swept = await probe("A", "select public.cleanup_stale_voice_rooms()", hall);
+  check("default rooms: stays through the stale-room sweep", !swept.error && swept.state === 1);
+  const adminDelete = await probe("ADMIN", `delete from public.voice_rooms where id='${HALL}'`, hall);
+  check("default rooms: a direct delete leaves it in place", adminDelete.state === 1);
+  const MINE = U(902);
+  await db.exec(`insert into public.voice_rooms(id, owner_id, room_name) values ('${MINE}','${A}','mine')`);
+  try {
+    const mine = `select count(*) v from public.voice_rooms where id='${MINE}'`;
+    const ownSwept = await probe("A", "select public.cleanup_stale_voice_rooms()", mine);
+    check("default rooms: an empty user room is still swept", !ownSwept.error && ownSwept.state === 0);
+    check("default rooms: a user cannot flag their own room", !!(await as("A", `update public.voice_rooms set is_default=true where id='${MINE}'`)).error);
+    check("default rooms: a user cannot create a flagged room", !!(await as("A", `insert into public.voice_rooms(owner_id, room_name, is_default) values ('${A}','x',true)`)).error);
+    check("default rooms: a user can still create an ordinary room", !(await as("A", `insert into public.voice_rooms(owner_id, room_name) values ('${A}','y')`)).error);
+    check("default rooms: an admin can unflag one", !(await as("ADMIN", `update public.voice_rooms set is_default=false where id='${HALL}'`)).error);
+  } finally {
+    await db.exec(`delete from public.voice_rooms where id='${MINE}'`);
+  }
+
   // The admin audit log is written by moderators and admins only.
   const logged = "select count(*) v from public.admin_logs";
   const logCall = "select public.log_admin_action('probe')";
@@ -503,6 +539,8 @@ const mutations = [
   ["a public view becomes writable by anon again", `grant delete on public.tv_channels_public to anon`, `revoke delete on public.tv_channels_public from anon`],
   ["cleanup_voice_room accepts any caller", cleanupDef.replace(/IF auth\.uid\(\) IS NULL OR[\s\S]*?END IF;/, ""), cleanupDef],
   ["cleanup_voice_room deletes a room without a departure", cleanupDef.replace(/IF NOT FOUND THEN\s+RETURN;\s+END IF;/, ""), cleanupDef],
+  ["default rooms can be deleted again", `alter table public.voice_rooms disable trigger voice_rooms_keep_default`, `alter table public.voice_rooms enable trigger voice_rooms_keep_default; insert into public.voice_rooms(id, room_name, is_default, is_active) select ('00000000-0000-4000-a000-00000000000' || n)::uuid, 'r', true, true from generate_series(1, 3) n on conflict do nothing`],
+  ["anyone may flag a default room again", `alter table public.voice_rooms disable trigger voice_rooms_guard_default_flag`, `alter table public.voice_rooms enable trigger voice_rooms_guard_default_flag`],
   ["log_admin_action loses its moderator check", logDef.replace(/IF auth\.uid\(\) IS NULL OR[\s\S]*?END IF;/, ""), logDef],
   ["admin_user_balances loses its admin check", balancesDef.replace(/IF NOT public\.has_role\(auth\.uid\(\), 'admin'(::\w+)?\) THEN\s+RAISE EXCEPTION 'Admin access required';\s+END IF;/i, ""), balancesDef],
   ["admin_user_balances executable by anon", `grant execute on function public.admin_user_balances() to anon`, `revoke execute on function public.admin_user_balances() from anon`],
