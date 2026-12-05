@@ -78,7 +78,7 @@ These contracts are enforced by tests but are easy to miss when adding features.
 
 - **Arcade games are registered in four places.** A new game needs an `ARCADE_GAMES` entry in `src/features/arcade/catalog.ts`, a `lazyWithRetry` import and `<Route>` in `src/App.tsx`, a loader in `src/features/arcade/core/gameLoaders.ts`, and a source path in `src/features/arcade/upgrade/gameUpgradeAudit.ts`. The last two are slug-keyed maps, so a missing key yields `undefined` rather than an error — the build and lint stay green and only the unit suites catch it. Cover art needs no registration; `visualRegistry.ts` derives cover, thumbnail, and background from `game.image`.
 - **The Service Center is catalog-driven.** Add services to `src/features/servicecenter/catalog.ts`, never to the page JSX.
-- **Translations cover 11 locales.** `src/i18n/` holds `ar`, `de`, `en`, `es`, `fr`, `hi`, `pt`, `ru`, `tr`, `ur`, and `zh`, all at full key parity. Add every new key to all eleven files, not just `en` and `ar`.
+- **Translations cover 20 locales.** `src/i18n/` holds `ar`, `bn`, `de`, `en`, `es`, `fa`, `fr`, `hi`, `id`, `it`, `ja`, `ko`, `nl`, `pl`, `pt`, `ru`, `tr`, `ur`, `vi`, and `zh`, all at full key parity. Add every new key to all twenty files, not just `en` and `ar`.
 - **`LanguageContext` rewrites rendered DOM text by matching English strings.** Substring matches can corrupt unrelated text, so verify user-facing changes in a non-English locale in a browser, not only in the dictionary files.
 
 ## Collaboration
