@@ -8,15 +8,9 @@ Vite/React SPA, and Phase 9 of this same project explicitly chose a
 Supabase-native backend (Postgres + RLS + Auth + Storage + Edge Functions)
 over building a parallel NestJS service, specifically to avoid maintaining
 two disconnected backends. Building Next.js/NestJS/Kubernetes now would
-repeat that mistake — and the repo already contains a cautionary example of
-it: `infra/k8s`, `infra/terraform`, `infra/helm`, and `infra/monitoring/
-prometheus` are a full multi-region GKE architecture for a *different*,
-unrelated subsystem ("Visionex AI Media Studio" — see `infra/ARCHITECTURE.md`)
-that was scaffolded but never activated (`.github/workflows/ci-cd.yml`'s
-deploy jobs are hard-disabled with `if: false`). The real, active deploy
-pipeline is `.github/workflows/deploy.yml`: a self-managed VPS pulled via
-webhook, plus `supabase functions deploy` / `supabase db push` for the
-backend.
+repeat that mistake. The real, active deploy pipeline is
+`.github/workflows/deploy.yml`: a self-managed VPS pulled via webhook, plus
+`supabase functions deploy` / `supabase db push` for the backend.
 
 Given that, everything below is built for what's actually true today:
 **Vite SPA + self-managed VPS + Supabase (Postgres/Auth/Storage/Edge

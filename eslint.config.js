@@ -11,7 +11,6 @@ export default tseslint.config(
       // Generated shadcn/ui components — not our code to lint
       "src/components/ui/**",
       // Separate sub-projects with their own CI
-      "visionex-tv/**",
       "infra/**",
       // Untracked nested repo clone (has its own toolchain/CI); never lint it
       // from the parent — see Phase 20 audit report (flagged for manual removal).

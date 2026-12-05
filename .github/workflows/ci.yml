@@ -65,7 +65,7 @@ jobs:
 
           mapfile -t FILES < <(
             git diff --diff-filter=ACMR --name-only "$BASE_SHA" "${{ github.sha }}" -- \
-              '*.ts' '*.tsx' | grep -vE '^(visionex-tv|supabase/functions)/' || true
+              '*.ts' '*.tsx' | grep -vE '^supabase/functions/' || true
           )
 
           if [ "${#FILES[@]}" -eq 0 ]; then
