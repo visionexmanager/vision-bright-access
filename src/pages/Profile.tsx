@@ -214,6 +214,11 @@ export default function Profile() {
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    // The bucket refuses other types; say why instead of a generic failure.
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      toast({ title: t("nutrition.invalidImage"), variant: "destructive" });
+      return;
+    }
     if (file.size > 2 * 1024 * 1024) {
       toast({ title: t("profile.fileTooLarge"), variant: "destructive" });
       return;

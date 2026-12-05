@@ -168,12 +168,15 @@ Deno.serve(async (req) => {
     }
 
     // ── 5. Log the admin action ───────────────────────────────────
-    await serviceClient.rpc("log_admin_action", {
-      _action: type === "newsletter" ? "send_newsletter" : "send_email",
-      _target_type: "email",
-      _target_id: null,
-      _details: { subject, sent, failed, topic: topic ?? null },
+    // Inserted directly: log_admin_action() records auth.uid(), which is null for
+    // the service client, so the entry was never written.
+    const { error: logError } = await serviceClient.from("admin_logs").insert({
+      admin_id: user.id,
+      action: type === "newsletter" ? "send_newsletter" : "send_email",
+      target_type: "email",
+      details: { subject, sent, failed, topic: topic ?? null },
     });
+    if (logError) console.error("send-email audit log failed:", logError.message);
 
     return new Response(
       JSON.stringify({ sent, failed, total: recipients.length }),

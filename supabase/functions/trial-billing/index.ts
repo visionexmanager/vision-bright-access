@@ -79,12 +79,11 @@ Deno.serve(async (req) => {
   if (isAccountDeletionRequest(parsed)) return await handleAccountDeletionRequest(req, parsed as Record<string, unknown>);
 
   // ── Security: only accept requests with the correct cron secret ──
+  // Fails closed: with the secret unset, nobody may start a billing run.
   const secret = Deno.env.get("CRON_SECRET");
-  if (secret) {
-    const auth = req.headers.get("Authorization") ?? "";
-    if (auth !== `Bearer ${secret}`) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
-    }
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!secret || auth !== `Bearer ${secret}`) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
   const supabase = createClient(

@@ -443,7 +443,14 @@ export default function AdminEmails() {
               <Card>
                 <CardHeader><CardTitle className="text-sm">{t("admin.emails.preview")}</CardTitle></CardHeader>
                 <CardContent>
-                  <div className="rounded border p-4 text-sm" dangerouslySetInnerHTML={{ __html: html }} />
+                  {/* Sandboxed with no permissions: pasted markup is shown, never run
+                      in the admin's session. White, as a mail client renders it. */}
+                  <iframe
+                    title={t("admin.emails.preview")}
+                    sandbox=""
+                    srcDoc={html}
+                    className="min-h-[300px] w-full rounded border bg-white"
+                  />
                 </CardContent>
               </Card>
             )}

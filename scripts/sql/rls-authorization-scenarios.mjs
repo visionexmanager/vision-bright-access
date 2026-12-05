@@ -104,6 +104,35 @@ for (const t of REQUIRED) {
   if (!r.rows[0].rls) { console.log(`FAIL  row level security is OFF on public.${t}`); process.exit(1); }
 }
 
+// voice_room_members is created by a migration that also touches the realtime
+// publication, so it does not replay. cleanup_voice_room needs only these columns.
+await db.exec(`create table if not exists public.voice_room_members(
+  room_id uuid not null references public.voice_rooms(id) on delete cascade, user_id uuid not null,
+  unique (room_id, user_id))`);
+
+// The storage stub is a bare table; give it what Supabase gives storage.objects so
+// the replayed policies are enforced.
+await db.exec(`alter table storage.objects enable row level security;
+  grant select, insert, update, delete on storage.objects to anon, authenticated`);
+
+// The research-project migration does not replay either (pgvector). The invite
+// needs these columns, and the editor check is taken from that migration as written.
+await db.exec(`
+  create table if not exists public.library_research_projects(id uuid primary key default gen_random_uuid(), owner_id uuid not null, title text not null);
+  create table if not exists public.library_research_project_members(
+    project_id uuid not null references public.library_research_projects(id) on delete cascade,
+    user_id uuid not null, role text not null default 'viewer', primary key (project_id, user_id))`);
+const research = readFileSync(`${dir}/20260803000000_library_knowledge_research_platform.sql`, "utf8");
+await db.exec(research.match(/CREATE OR REPLACE FUNCTION public\.is_library_research_project_editor[\s\S]*?\$\$;/)[0]);
+// The replay ran before these tables existed, so the later rewrite of the invite is
+// applied again on top of the original, in migration order.
+await db.exec(research.match(/CREATE OR REPLACE FUNCTION public\.invite_to_library_research_project[\s\S]*?\$\$;/)[0]);
+for (const f of readdirSync(dir).filter((x) => x.endsWith(".sql") && x > "20260803000000").sort()) {
+  const later = readFileSync(`${dir}/${f}`, "utf8")
+    .match(/CREATE OR REPLACE FUNCTION public\.invite_to_library_research_project[\s\S]*?\$\$;[\s\S]*?TO authenticated, service_role;/);
+  if (later) await db.exec(later[0]);
+}
+
 const savedTables = await loadLibrarySavedTables(db);
 console.log(`library saved-result tables loaded from their migrations: ${savedTables.length}`);
 
@@ -351,6 +380,107 @@ async function matrix() {
   check("library_ai_content_cache: anonymous cannot read it", ((await as("anon", "select 1 from public.library_ai_content_cache")).rows ?? []).length === 0);
   check("library_ai_content_cache: a signed-in user cannot write to it", !(await wrote("A", "insert into public.library_ai_content_cache(content_hash, action, result_text) values ('x','translate','y') returning 1")));
   check("library_ai_content_cache: the service role (the saved-answer lookup) can read it by hash", ((await as("SERVICE", "select 1 from public.library_ai_content_cache where content_hash='hash-of-a-private-passage'")).rows ?? []).length === 1);
+
+  // Views that run as their owner bypass RLS, so a write grant on one is a write
+  // on the base table. Asked of the catalog, so a view added later is covered.
+  const definerViews = (await db.query(`
+    select c.relname v,
+      has_table_privilege('anon', c.oid, 'insert,update,delete') anon_w,
+      has_table_privilege('authenticated', c.oid, 'insert,update,delete') auth_w
+    from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'v'
+      and coalesce(array_to_string(c.reloptions, ','), '') !~* 'security_invoker=(true|on)'`)).rows;
+  check("public views: the owner-rights views were found", definerViews.length >= 5);
+  const writable = definerViews.filter((r) => r.anon_w || r.auth_w).map((r) => r.v);
+  check(`public views: no owner-rights view is writable by anon or authenticated${writable.length ? ` (${writable.join(", ")})` : ""}`, writable.length === 0);
+
+  // Voice room cleanup: only the departing member, and only a departure empties a room.
+  const ROOM = U(900), EMPTY = U(901);
+  const rooms = `
+    insert into public.voice_rooms(id, owner_id, room_name) values ('${ROOM}','${B}','r'), ('${EMPTY}','${B}','e');
+    insert into public.voice_room_members(room_id, user_id) values ('${ROOM}','${B}');`;
+  await db.exec(rooms);
+  try {
+    const left = (room) => `select (select count(*) from public.voice_room_members where room_id='${room}')*10 + (select count(*) from public.voice_rooms where id='${room}') v`;
+    const cleanup = (room, user) => `select public.cleanup_voice_room('${room}'::uuid, '${user}'::uuid)`;
+    check("cleanup_voice_room: no EXECUTE for anon", !(await canExec("anon", "public.cleanup_voice_room(uuid,uuid)")));
+    const anonEmpty = await probe("anon", cleanup(EMPTY, A), left(EMPTY));
+    check("cleanup_voice_room: anonymous cannot delete an empty room", !!anonEmpty.error && anonEmpty.state === 1);
+    const asOther = await probe("A", cleanup(ROOM, B), left(ROOM));
+    check("cleanup_voice_room: A cannot remove B", !!asOther.error && asOther.state === 11);
+    const stranger = await probe("A", cleanup(EMPTY, A), left(EMPTY));
+    check("cleanup_voice_room: a non-member cannot delete an empty room", !stranger.error && stranger.state === 1);
+    const leaving = await probe("B", cleanup(ROOM, B), left(ROOM));
+    check("cleanup_voice_room: the last member leaving removes membership and room", !leaving.error && leaving.state === 0);
+  } finally {
+    await db.exec(`delete from public.voice_rooms where id in ('${ROOM}','${EMPTY}')`);
+  }
+
+  // The admin audit log is written by moderators and admins only.
+  const logged = "select count(*) v from public.admin_logs";
+  const logCall = "select public.log_admin_action('probe')";
+  const logsBefore = Number((await db.query(logged)).rows[0].v);
+  const forgedLog = await probe("A", logCall, logged);
+  check("log_admin_action: an ordinary user cannot write an audit entry", !!forgedLog.error && forgedLog.state === logsBefore);
+  const adminLog = await probe("ADMIN", logCall, logged);
+  check("log_admin_action: an admin can", !adminLog.error && adminLog.state === logsBefore + 1);
+
+  // Storage: who may add an object where.
+  const put = async (who, bucket, name) => !(await as(who, `insert into storage.objects(bucket_id, name) values ('${bucket}','${name}')`)).error;
+  const INST_A = U(910), INST_B = U(911);
+  await db.exec(`insert into public.academy_instructors(id, user_id, name) values ('${INST_A}','${A}','a'), ('${INST_B}','${B}','b')`);
+  try {
+    for (const bucket of ["academy-course-media", "academy-course-files"]) {
+      check(`${bucket}: an instructor uploads into their own folder`, await put("A", bucket, `${INST_A}/c/x.pdf`));
+      check(`${bucket}: not into another instructor's folder`, !(await put("A", bucket, `${INST_B}/c/x.pdf`)));
+      check(`${bucket}: not at the root`, !(await put("A", bucket, "x.pdf")));
+      check(`${bucket}: anonymous refused`, !(await put("anon", bucket, `${INST_A}/c/x.pdf`)));
+    }
+  } finally {
+    await db.exec(`delete from public.academy_instructors where id in ('${INST_A}','${INST_B}')`);
+  }
+  for (const bucket of ["library-book-covers", "library-author-images"]) {
+    check(`${bucket}: an ordinary user cannot upload`, !(await put("A", bucket, "x.png")));
+    check(`${bucket}: an admin can`, await put("ADMIN", bucket, "x.png"));
+  }
+  check("contact-attachments: a guest uploads a generated name", await put("anon", "contact-attachments", `${U(5)}.pdf`));
+  check("contact-attachments: a guest cannot choose the name", !(await put("anon", "contact-attachments", "visionex-invoice.pdf")));
+  check("contact-attachments: no folders", !(await put("anon", "contact-attachments", `a/${U(5)}.pdf`)));
+
+  const bucket = async (id) => (await db.query(`select file_size_limit s, allowed_mime_types m from storage.buckets where id='${id}'`)).rows[0];
+  const avatars = await bucket("avatars");
+  check("avatars: 2 MB and images only", Number(avatars?.s) === 2097152 && avatars.m?.every((m) => /^image\/(png|jpeg|webp)$/.test(m)));
+  const coursework = await bucket("library-group-submissions");
+  check("library-group-submissions: a type list with nothing a browser runs", !!coursework?.m?.length && !coursework.m.some((m) => /html|svg|javascript|^(text|image|application)\/\*|^\*/.test(m)));
+
+  // Research invites: capped, and the owner's row cannot be rewritten.
+  const PROJECT = U(920);
+  await db.exec(`
+    insert into public.library_research_projects(id, owner_id, title) values ('${PROJECT}','${B}','p');
+    insert into public.library_research_project_members(project_id, user_id, role) values ('${PROJECT}','${B}','owner'), ('${PROJECT}','${A}','editor');`);
+  try {
+    const call = (email) => `select public.invite_to_library_research_project('${PROJECT}'::uuid, '${email}', 'viewer') r`;
+    const ownerRole = `select (role = 'owner')::int v from public.library_research_project_members where project_id='${PROJECT}' and user_id='${B}'`;
+    const demote = await probe("A", call("b@example.test"), ownerRole);
+    check("research invite: an editor cannot demote the owner", !demote.error && demote.state === 1);
+    check("research invite: no EXECUTE for anon", !(await canExec("anon", "public.invite_to_library_research_project(uuid,text,text)")));
+    await db.exec(`insert into public.library_invite_attempts(user_id) select '${A}' from generate_series(1, 30)`).catch(() => {});
+    const capped = await as("A", call("nobody@example.test"));
+    check("research invite: the 31st try of the day is refused", /limit/i.test(capped.error ?? ""));
+    await db.exec(`delete from public.library_invite_attempts where user_id='${A}'`).catch(() => {});
+    const first = await as("A", call("nobody@example.test"));
+    check("research invite: an ordinary try still answers", first.rows?.[0]?.r === false);
+    check("research invite: the attempt log is not readable by users", !!(await as("A", "select 1 from public.library_invite_attempts")).error);
+  } finally {
+    await db.exec(`delete from public.library_research_projects where id='${PROJECT}'`);
+    await db.exec("delete from public.library_invite_attempts").catch(() => {});
+  }
+
+  const unpinned = (await db.query(`
+    select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname='public' and p.proname in ('touch_updated_at','kids_level_for_xp','check_playlist_limit','career_set_updated_at')
+      and coalesce(array_to_string(p.proconfig, ','), '') !~ 'search_path='`)).rows;
+  check("search_path: the linter's functions are pinned", unpinned.length === 0);
   return out;
 }
 
@@ -362,12 +492,25 @@ for (const r of base) { if (!r.ok) fail++; console.log(`${r.ok ? "PASS" : "FAIL"
 // Mutation proof: each change below must turn at least one check red.
 const grantDef = (await db.query(`select pg_get_functiondef('public.admin_grant_points(uuid,integer,text)'::regprocedure) d`)).rows[0].d;
 const balancesDef = (await db.query(`select pg_get_functiondef('public.admin_user_balances()'::regprocedure) d`)).rows[0].d;
+const cleanupDef = (await db.query(`select pg_get_functiondef('public.cleanup_voice_room(uuid,uuid)'::regprocedure) d`)).rows[0].d;
+const logDef = (await db.query(`select pg_get_functiondef('public.log_admin_action(text,text,text,jsonb)'::regprocedure) d`)).rows[0].d;
+const inviteDef = (await db.query(`select pg_get_functiondef('public.invite_to_library_research_project(uuid,text,text)'::regprocedure) d`)).rows[0].d;
 const mutations = [
+  ["anyone may upload anywhere in course files again", `create policy zz_up on storage.objects for insert to authenticated with check (bucket_id = 'academy-course-files')`, `drop policy zz_up on storage.objects`],
+  ["guests may name contact attachments again", `create policy zz_ct on storage.objects for insert to anon with check (bucket_id = 'contact-attachments')`, `drop policy zz_ct on storage.objects`],
+  ["research invite may rewrite the owner", inviteDef.replace(/WHERE m\.role::text <> 'owner'/, ""), inviteDef],
+  ["research invite loses its daily cap", inviteDef.replace(/>= 30 THEN/, ">= 1000000 THEN"), inviteDef],
+  ["a public view becomes writable by anon again", `grant delete on public.tv_channels_public to anon`, `revoke delete on public.tv_channels_public from anon`],
+  ["cleanup_voice_room accepts any caller", cleanupDef.replace(/IF auth\.uid\(\) IS NULL OR[\s\S]*?END IF;/, ""), cleanupDef],
+  ["cleanup_voice_room deletes a room without a departure", cleanupDef.replace(/IF NOT FOUND THEN\s+RETURN;\s+END IF;/, ""), cleanupDef],
+  ["log_admin_action loses its moderator check", logDef.replace(/IF auth\.uid\(\) IS NULL OR[\s\S]*?END IF;/, ""), logDef],
   ["admin_user_balances loses its admin check", balancesDef.replace(/IF NOT public\.has_role\(auth\.uid\(\), 'admin'(::\w+)?\) THEN\s+RAISE EXCEPTION 'Admin access required';\s+END IF;/i, ""), balancesDef],
   ["admin_user_balances executable by anon", `grant execute on function public.admin_user_balances() to anon`, `revoke execute on function public.admin_user_balances() from anon`],
   ["system_deduct_vx executable by authenticated", `grant execute on function public.system_deduct_vx(uuid,integer,text) to authenticated`, `revoke execute on function public.system_deduct_vx(uuid,integer,text) from authenticated`],
   ["user_subscriptions readable by everyone", `drop policy sub_owner_select on public.user_subscriptions; create policy zz_s on public.user_subscriptions for select using (true)`, `drop policy zz_s on public.user_subscriptions; create policy sub_owner_select on public.user_subscriptions for select using (user_id = auth.uid())`],
-  ["admin_grant_points loses its admin check", grantDef.replace(/IF NOT public\.has_role\(auth\.uid\(\), 'admin'(::\w+)?\) THEN\s+RAISE EXCEPTION 'Admin access required';\s+END IF;/i, ""), grantDef],
+  // The audit-log call is removed with it: log_admin_action refuses a non-moderator on its own,
+  // which is a second lock and would hide that the first one was gone.
+  ["admin_grant_points loses its admin check", grantDef.replace(/IF NOT public\.has_role\(auth\.uid\(\), 'admin'(::\w+)?\) THEN\s+RAISE EXCEPTION 'Admin access required';\s+END IF;/i, "").replace(/PERFORM public\.log_admin_action\([\s\S]*?\);/i, ""), grantDef],
   ["user_points readable by everyone", `drop policy "Users can view their own points" on public.user_points; create policy zz_open on public.user_points for select using (true)`, `drop policy zz_open on public.user_points; create policy "Users can view their own points" on public.user_points for select using (auth.uid() = user_id)`],
   ["credit_wallets writable by authenticated", `grant update on public.credit_wallets to authenticated; create policy zz_w on public.credit_wallets for update using (true) with check (true)`, `drop policy zz_w on public.credit_wallets; revoke update on public.credit_wallets from authenticated`],
   ["user_roles insertable by authenticated", `create policy zz_r on public.user_roles for insert with check (true)`, `drop policy zz_r on public.user_roles`],

@@ -386,12 +386,21 @@ Deno.serve(async (req: Request) => {
     );
     const { data: { user } } = await userClient.auth.getUser();
     if (user) {
-      const { data: profile } = await userClient
-        .from("profiles")
+      // Roles live in user_roles; profiles has no `role` column, so asking it
+      // refused every admin. A fresh service client, so the caller's token does
+      // not replace the service key on this read.
+      const roleClient = createClient(
+        Deno.env.get("SUPABASE_URL")!,
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+        { auth: { persistSession: false } },
+      );
+      const { data: role } = await roleClient
+        .from("user_roles")
         .select("role")
-        .eq("id", user.id)
-        .single();
-      isAdmin = profile?.role === "admin";
+        .eq("user_id", user.id)
+        .eq("role", "admin")
+        .maybeSingle();
+      isAdmin = !!role;
     }
   }
 
