@@ -24,7 +24,7 @@ interface VoiceRoom {
   is_private: boolean;
   room_mode: string | null;
   member_count: number;
-  owner_id: string;
+  owner_id: string | null;
   owner_name?: string;
   created_at: string;
 }
@@ -65,7 +65,8 @@ export default function VoiceRooms() {
     }
 
     // Fetch owner names
-    const ownerIds = [...new Set((data ?? []).map((r: any) => r.owner_id))];
+    // Default rooms have no owner; a null in the id list fails the whole lookup.
+    const ownerIds = [...new Set((data ?? []).map((r: any) => r.owner_id).filter(Boolean))];
     const { data: profiles } = await supabase
       .from("profiles")
       .select("user_id, display_name")
