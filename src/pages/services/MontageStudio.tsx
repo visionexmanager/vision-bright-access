@@ -26,7 +26,7 @@ const field = "w-full rounded-md border border-input bg-background p-3 text-fore
 
 const START: MontageSettings = {
   output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "",
-  transition: "fade", motion: true, denoise: false, voicefx: "auto", fx: "none", look: "none",
+  transition: "fade", motion: "gentle", weather: "none", denoise: false, voicefx: "auto", fx: "none", look: "none",
   length: "0", captions: "speech", ready: false,
 };
 
@@ -119,6 +119,7 @@ export default function MontageStudio() {
     voicefx: !hasVoice || (!hasMusic && settings.voicefx === "none") ? "auto" : settings.voicefx,
     fx: !scenes && settings.fx === "whoosh" ? "none" : settings.fx,
     look: hasClips ? settings.look : "none",
+    weather: hasClips ? settings.weather : "none",
   } satisfies Partial<MontageSettings>;
   // A recording decides the length itself.
   const asksLength = MONTAGE_KINDS[kind].asksLength && !hasVoice && (hasMusic || hasClips);
@@ -217,7 +218,7 @@ export default function MontageStudio() {
     });
   };
 
-  const radios = <K extends "style" | "output" | "level" | "shape" | "sound" | "transition">(
+  const radios = <K extends "style" | "output" | "level" | "shape" | "sound">(
     name: K, legend: string, options: Array<[MontageSettings[K], string]>,
   ) => (
     <fieldset className="space-y-2">
@@ -293,13 +294,13 @@ export default function MontageStudio() {
     </div>
   );
 
-  const choose = <K extends "voicefx" | "fx" | "look">(
+  const choose = <K extends "voicefx" | "fx" | "look" | "transition" | "motion" | "weather">(
     name: K, label: string, options: Array<[MontageSettings[K], string]>,
   ) => (
     <div className="space-y-2">
       <label htmlFor={`montage-${name}`} className="block font-semibold">{label}</label>
       <select
-        id={`montage-${name}`} className={field} value={effects[name]}
+        id={`montage-${name}`} className={field} value={{ ...settings, ...effects }[name]}
         onChange={(e) => set(name, e.target.value as MontageSettings[K])}
       >
         {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
@@ -431,16 +432,16 @@ export default function MontageStudio() {
           {/* Hidden rather than unmounted, so what was typed survives a change of mind. */}
           <div className="space-y-6" hidden={output !== "mp4"}>
             {radios("shape", m("shape"), [["portrait", m("portrait")], ["square", m("square")], ["landscape", m("landscape")]])}
-            {scenes && radios("transition", m("transition"), [["fade", m("fade")], ["white", m("transWhite")], ["cut", m("cut")]])}
-            {hasPhoto && (
-              <label className="flex min-h-11 items-center gap-2">
-                <input
-                  type="checkbox" className="h-5 w-5" checked={settings.motion}
-                  onChange={(e) => set("motion", e.target.checked)}
-                />
-                <span>{m("motion")}</span>
-              </label>
-            )}
+            {scenes && choose("transition", m("transition"), [
+              ["fade", m("fade")], ["white", m("transWhite")], ["black", m("transBlack")],
+              ["slide", m("transSlide")], ["circle", m("transCircle")], ["cut", m("cut")],
+            ])}
+            {hasPhoto && choose("motion", m("fxMotionMenu"), [
+              ["gentle", m("motionGentle")], ["lively", m("motionLively")], ["still", m("motionStill")],
+            ])}
+            {hasClips && choose("weather", m("fxWeatherMenu"), [
+              ["none", m("fxNone")], ["rain", m("weatherRain")], ["snow", m("weatherSnow")],
+            ])}
             {kind !== "free" && <p id="montage-titles-hint" className="text-sm text-muted-foreground">{kindWords("Titles")}</p>}
             {line("montage-title-text", m("heading"), title, setTitle, kind === "free" ? undefined : "montage-titles-hint")}
             {line("montage-credit", m("credit"), credit, setCredit, kind === "free" ? undefined : "montage-titles-hint")}

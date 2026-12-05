@@ -43,7 +43,7 @@ export interface MontageSettings {
   intro: "" | "0" | "3" | "5" | "8" | "12";
   /** The videos' own sound; "" is muted under a recitation and full without one. */
   sound: "" | "off" | "low" | "full";
-  transition: "fade" | "white" | "cut";
+  transition: "fade" | "white" | "cut" | "black" | "slide" | "circle";
   /** "auto" is the mood's own echo with music, and nothing without it. */
   voicefx: "auto" | "none" | "room" | "hall" | "warm" | "clear" | "radio";
   fx: "none" | "chime" | "whoosh" | "rain" | "waves";
@@ -52,7 +52,10 @@ export interface MontageSettings {
   length: "0" | "15" | "30" | "60";
   /** `scenes` writes each line under its own picture or video. */
   captions: "speech" | "scenes";
-  motion: boolean;
+  /** How the photos move. */
+  motion: "gentle" | "lively" | "still";
+  /** Rain or snow falling over the picture. */
+  weather: "none" | "rain" | "snow";
   denoise: boolean;
   /** The studio's own music, for when none was chosen. */
   ready: boolean;
@@ -123,6 +126,9 @@ export function checkMontageFiles(files: MontageFiles, output: MontageSettings["
   return null;
 }
 
+/** The movement as the processing service reads it. */
+const MOTION_SENT = { gentle: "1", lively: "2", still: "0" } as const;
+
 /** The parts travel end to end in one body, listed in the query. */
 export function montageRequest(files: MontageFiles, settings: MontageSettings): { query: string; body: Blob } {
   const video = settings.output === "mp4";
@@ -141,7 +147,8 @@ export function montageRequest(files: MontageFiles, settings: MontageSettings): 
     output: settings.output,
     style: settings.style,
     level: settings.level,
-    ...(video ? { shape: settings.shape, transition: settings.transition, motion: settings.motion ? "1" : "0" } : {}),
+    ...(video ? { shape: settings.shape, transition: settings.transition, motion: MOTION_SENT[settings.motion] } : {}),
+    ...(video && settings.weather !== "none" ? { weather: settings.weather } : {}),
     ...(video && settings.look !== "none" ? { look: settings.look } : {}),
     ...(video && settings.captions === "scenes" ? { captions: "scenes" } : {}),
     ...(settings.length !== "0" && !files.voices.length ? { length: settings.length } : {}),

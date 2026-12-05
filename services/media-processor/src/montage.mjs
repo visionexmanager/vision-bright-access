@@ -80,6 +80,8 @@ const LONG_MAX_SEGMENTS = 240;
 const DESCRIBED_SEGMENTS = 40;
 /** How much larger than the frame a moving photo is composed. */
 const MOTION_ROOM = 1.08;
+/** The same for the stronger motion: more travel, so the photo is drawn a little smaller. */
+const LIVELY_ROOM = 1.18;
 /** A zoom costs about twice a drift to draw, so only shorter results get one. */
 export const ZOOM_UP_TO_SECONDS = 90;
 export const DISSOLVE_SECONDS = 0.7;
@@ -105,7 +107,18 @@ export const MUSIC_LEVELS = { low: -5, normal: 0, high: 4 };
 /** Seconds before and after a recording that has no music behind it. */
 export const BARE_EDGES = { intro: 0.5, outro: 1 };
 export const INTROS = ["0", "3", "5", "8", "12"];
-export const TRANSITIONS = ["fade", "white", "cut"];
+export const TRANSITIONS = ["fade", "white", "cut", "black", "slide", "circle"];
+/** The changes that need the scene before them, and what draws the two newer ones. */
+const OUT_OF_PREVIOUS = { fade: null, slide: "slideleft", circle: "circleopen" };
+/**
+ * Drawn over the picture. `dots` are drawn on a grid `cellW` by `cellH` and blown
+ * up, so a dot becomes a streak or a flake; `fall` is frame heights a second.
+ */
+export const WEATHER = {
+  none: null,
+  rain: { cellW: 2, cellH: 28, flags: "neighbor", dots: 0.012, alpha: 0.55, fall: 1.2, sway: 0 },
+  snow: { cellW: 8, cellH: 8, flags: "bicubic", dots: 0.008, alpha: 1, fall: 0.09, sway: 10 },
+};
 /** What happens to a video's own sound. `null` is silence. */
 export const CLIP_SOUND = { off: null, low: -28, full: -17 };
 /** How long a photo stays when no recording decides it. */
@@ -304,6 +317,8 @@ export function readMontageOptions(params) {
   if (!fx) return refuse("bad_fx");
   const look = choice("look", Object.keys(LOOKS), "none");
   if (!look) return refuse("bad_look");
+  const weather = choice("weather", Object.keys(WEATHER), "none");
+  if (!weather) return refuse("bad_weather");
   const length = choice("length", LENGTHS, "0");
   if (!length) return refuse("bad_length");
   const captions = choice("captions", CAPTION_TIMINGS, "speech");
@@ -321,11 +336,12 @@ export function readMontageOptions(params) {
   return {
     ok: true,
     options: {
-      output, style, level, shape, transition, sound, voicefx, fx, look, captions,
+      output, style, level, shape, transition, sound, voicefx, fx, look, captions, weather,
       length: Number(length),
       intro: intro === null ? STYLES[style].intro : Number(intro),
       still: Number(still),
       motion: params.get("motion") !== "0",
+      lively: params.get("motion") === "2",
       denoise: params.get("denoise") === "1",
       ready: params.get("ready") === "1",
       parts,
@@ -926,8 +942,9 @@ function fitWhole(canvas, inner) {
 }
 
 /** A photo made ready once, so that a large original is not decoded for every frame. */
-export function stillArgs({ input, output, frame, motion, orientation, look = "none" }) {
-  const canvas = motion ? { w: even(frame.w * MOTION_ROOM), h: even(frame.h * MOTION_ROOM) } : frame;
+export function stillArgs({ input, output, frame, motion, orientation, look = "none", lively = false }) {
+  const room = lively ? LIVELY_ROOM : MOTION_ROOM;
+  const canvas = motion ? { w: even(frame.w * room), h: even(frame.h * room) } : frame;
   // The window moves inside the canvas, so the photo is fitted into what every
   // position of the window can see.
   const inner = motion ? { w: 2 * frame.w - canvas.w, h: 2 * frame.h - canvas.h } : frame;
@@ -945,12 +962,13 @@ export function stillArgs({ input, output, frame, motion, orientation, look = "n
  * position, held. A zoom is a perspective warp because it moves by less than a
  * pixel; cropping and scaling would shake.
  */
-export function motionFilters({ index, seconds, frame, zoom, fps = FPS }) {
+export function motionFilters({ index, seconds, frame, zoom, fps = FPS, lively = false }) {
+  const room = lively ? LIVELY_ROOM : MOTION_ROOM;
   const held = seconds === null;
   const turn = index % 4;
   if (zoom && turn % 2 === 0) {
-    const dx = (even(frame.w * MOTION_ROOM) - frame.w) / 2;
-    const dy = (even(frame.h * MOTION_ROOM) - frame.h) / 2;
+    const dx = (even(frame.w * room) - frame.w) / 2;
+    const dy = (even(frame.h * room) - frame.h) / 2;
     const along = held ? "1" : `min(on/${Math.max(Math.round(seconds * fps) - 1, 1)},1)`;
     // Turn 0 closes in, turn 2 draws back.
     const p = turn === 0 ? along : `(1-${along})`;
@@ -977,10 +995,10 @@ export function motionFilters({ index, seconds, frame, zoom, fps = FPS }) {
  * The picture a scene ends on, for the next one to dissolve out of. Taken from
  * the source and not from the finished piece, which has words written on it.
  */
-export function tailArgs({ source, output, frame, index, motion, zoom, look = "none", shown, fps = FPS }) {
+export function tailArgs({ source, output, frame, index, motion, zoom, look = "none", shown, fps = FPS, lively = false }) {
   const head = [...quiet, "-loglevel", "error"];
   if (source.kind === "photo") {
-    const chain = motion ? motionFilters({ index, seconds: null, frame, zoom, fps }) : [];
+    const chain = motion ? motionFilters({ index, seconds: null, frame, zoom, fps, lively }) : [];
     return [...head, "-i", source.file, ...(chain.length ? ["-vf", chain.join(",")] : []),
       "-frames:v", "1", "-q:v", "2", output];
   }
@@ -991,6 +1009,38 @@ export function tailArgs({ source, output, frame, index, motion, zoom, look = "n
     "-vf", chain.join(","), "-update", "1", "-q:v", "2", output];
 }
 
+const weatherPad = (kind) => WEATHER[kind].sway;
+
+/**
+ * The sheet of rain or snow, drawn once: see-through, wider than the frame by what
+ * it sways, and two frames tall with the lower half a copy of the upper, so that
+ * it can fall for ever without a seam.
+ */
+export function weatherArgs({ output, frame, kind }) {
+  const { cellW, cellH, flags, dots, alpha } = WEATHER[kind];
+  const width = even(frame.w + 2 * weatherPad(kind));
+  const grid = `${even(width / cellW)}x${even(frame.h / cellH)}`;
+  // A scatter worked out from each dot's own place: ffmpeg's random() starts over
+  // in every slice of the frame, which laid the snow out in a grid.
+  const chosen = `lt(mod(abs(sin(X*12.9898+Y*78.233))*43758.5453\\,1)\\,${dots})`;
+  const graph = [
+    `[0:v]format=gray,geq=lum='if(${chosen}\\,${Math.round(255 * alpha)}\\,0)',scale=${width}:${frame.h}:flags=${flags},format=gray[dots]`,
+    `color=c=white:s=${width}x${frame.h}:d=1,format=rgb24[white]`,
+    "[white][dots]alphamerge,split[upper][lower]",
+    "[upper][lower]vstack[out]",
+  ].join(";");
+  return [...quiet, "-loglevel", "error", "-f", "lavfi", "-i", `color=c=black:s=${grid}:d=1`,
+    "-filter_complex", graph, "-map", "[out]", "-frames:v", "1", output];
+}
+
+/** Where the sheet lies at each moment, counted from the start of the whole montage. */
+function weatherOverlay({ kind, offset }, frame) {
+  const { fall, sway } = WEATHER[kind];
+  const t = `(t+${offset})`;
+  const x = sway ? `'-${weatherPad(kind)}+${sway}*sin(${t}*0.9)'` : "0";
+  return `overlay=x=${x}:y='-${frame.h}+mod(${t}*${Math.round(frame.h * fall)}\\,${frame.h})':eval=frame`;
+}
+
 /**
  * One stretch of picture. `source` is `{ kind: "photo" | "video" | "backdrop", file }`;
  * `at` and `frames` place it, in frames, on the finished timeline. `script` is a
@@ -999,7 +1049,7 @@ export function tailArgs({ source, output, frame, index, motion, zoom, look = "n
  */
 export function segmentArgs({
   source, output, frame, at, frames, index, first, last, motion, transition, script, kbps, look = "none",
-  zoom = false, tail = null, fps = FPS,
+  zoom = false, tail = null, fps = FPS, lively = false, weather = null,
 }) {
   const seconds = round(frames / fps);
   let input;
@@ -1009,7 +1059,7 @@ export function segmentArgs({
       `gradients=s=${frame.w}x${frame.h}:r=${fps}:n=3:c0=0x0b1026:c1=0x2a1a47:c2=0x0e2c3b:speed=${fps < FPS ? 0.00001 : 0.004}:seed=7`];
   } else if (source.kind === "photo") {
     input = ["-loop", "1", "-framerate", String(fps), "-i", source.file];
-    if (motion) chain.push(...motionFilters({ index, seconds, frame, zoom, fps }));
+    if (motion) chain.push(...motionFilters({ index, seconds, frame, zoom, fps, lively }));
   } else {
     input = ["-i", source.file];
     chain.push(`fps=${fps}`, fitWhole(frame, frame), ...(LOOKS[look] ? [LOOKS[look]] : []),
@@ -1023,13 +1073,14 @@ export function segmentArgs({
     if (source.kind !== "backdrop") after.push("eq=brightness=-0.14");
     after.push(`setpts=PTS+${offset}/TB`, `ass=${script}`, `setpts=PTS-${offset}/TB`);
   }
-  // "fade" dissolves one scene into the next; "white" passes through white.
-  const dissolve = transition === "fade" && !first && Boolean(tail);
-  const dips = transition === "white";
+  // "fade" dissolves one scene into the next, "slide" pushes it out and "circle"
+  // opens the next from the middle; "white" and "black" pass through that colour.
+  const changes = Object.hasOwn(OUT_OF_PREVIOUS, transition) && !first && Boolean(tail);
+  const dips = transition === "white" || transition === "black";
   const fadeIn = first ? 1.2 : dips ? 0.4 : 0;
   const fadeOut = last ? 2 : dips ? 0.4 : 0;
   // The montage opens from black and closes to it; only the changes between turn white.
-  const white = (end) => (dips && !end ? ":color=white" : "");
+  const white = (end) => (transition === "white" && !end ? ":color=white" : "");
   if (fadeIn) after.push(`fade=t=in:st=0:d=${Math.min(fadeIn, seconds / 2)}${white(first)}`);
   if (fadeOut) {
     const length = Math.min(fadeOut, seconds / 2);
@@ -1038,17 +1089,43 @@ export function segmentArgs({
   after.push("setsar=1", "format=yuv420p");
 
   let filters = ["-map", "0:v:0", "-an", "-vf", [...chain, ...after].join(",")];
-  if (dissolve) {
-    const over = round(Math.min(DISSOLVE_SECONDS, seconds / 2));
-    // The old picture lies over the new one and thins away. Once it has run
-    // out the overlay passes frames through, so only the change itself costs.
-    input = [...input, "-loop", "1", "-framerate", String(fps), "-t", String(over), "-i", tail];
-    const graph = [
-      `[0:v]${[...chain, `fps=${fps}`, "format=yuv420p", "setsar=1"].join(",")}[now]`,
-      `[1:v]format=yuva420p,setsar=1,fade=t=out:st=0:d=${over}:alpha=1[before]`,
-      `[now][before]overlay=eof_action=pass,${after.join(",")}[out]`,
-    ].join(";");
-    filters = ["-filter_complex", graph, "-map", "[out]", "-an"];
+  if (changes || weather) {
+    const now = [...chain, `fps=${fps}`, "format=yuv420p", "setsar=1"];
+    const graph = [];
+    let picture = "now";
+    let inputs = 1;
+    if (changes) {
+      const over = round(Math.min(DISSOLVE_SECONDS, seconds / 2));
+      input = [...input, "-loop", "1", "-framerate", String(fps), "-t", String(over), "-i", tail];
+      const named = OUT_OF_PREVIOUS[transition];
+      if (named) {
+        graph.push(
+          `[0:v]${[...now, "settb=AVTB"].join(",")}[now]`,
+          `[1:v]fps=${fps},format=yuv420p,setsar=1,settb=AVTB[before]`,
+          `[before][now]xfade=transition=${named}:duration=${over}:offset=0[changed]`,
+        );
+      } else {
+        // The old picture lies over the new one and thins away. Once it has run
+        // out the overlay passes frames through, so only the change itself costs.
+        graph.push(
+          `[0:v]${now.join(",")}[now]`,
+          `[1:v]format=yuva420p,setsar=1,fade=t=out:st=0:d=${over}:alpha=1[before]`,
+          "[now][before]overlay=eof_action=pass[changed]",
+        );
+      }
+      picture = "changed";
+      inputs = 2;
+    } else {
+      graph.push(`[0:v]${now.join(",")}[now]`);
+    }
+    // Under the words, so that they stay readable through it.
+    if (weather) {
+      input = [...input, "-loop", "1", "-framerate", String(fps), "-i", weather.file];
+      graph.push(`[${picture}][${inputs}:v]${weatherOverlay(weather, frame)}[sky]`);
+      picture = "sky";
+    }
+    graph.push(`[${picture}]${after.join(",")}[out]`);
+    filters = ["-filter_complex", graph.join(";"), "-map", "[out]", "-an"];
   }
 
   return [...quiet, "-loglevel", "error", ...input, ...filters,
@@ -1378,6 +1455,10 @@ export async function renderMontage(
       const fps = long ? LONG_FPS : FPS;
       // A drift over minutes cannot be seen, and costs bits the picture needs.
       const motion = options.motion && !long;
+      const lively = options.lively;
+      // Falling dots are the hardest thing there is to compress; a long file cannot spare it.
+      const weather = options.weather && options.weather !== "none" && !long ? options.weather : null;
+      if (weather) await ffmpeg(weatherArgs({ output: at("weather.png"), frame, kind: weather }));
       const stills = new Map();
       const list = [];
       const zoom = total <= ZOOM_UP_TO_SECONDS;
@@ -1391,7 +1472,7 @@ export async function renderMontage(
             const name = `still${place.clip}.jpg`;
             await ffmpeg(stillArgs({
               input: at(clip.name), output: at(name), frame,
-              motion, orientation: clip.orientation, look: options.look,
+              motion, orientation: clip.orientation, look: options.look, lively,
             }));
             stills.set(place.clip, name);
           }
@@ -1402,11 +1483,11 @@ export async function renderMontage(
         const frames = Math.max(Math.round((place.start + place.seconds) * fps) - from, 1);
         const name = `part${i}.mp4`;
         let tail = null;
-        if (options.transition === "fade" && before) {
+        if (Object.hasOwn(OUT_OF_PREVIOUS, options.transition) && before) {
           // A video whose picture ends before its sound has no frame there to
           // take, and some builds of ffmpeg call that a failure. The scene then
           // simply follows without a dissolve.
-          tail = await ffmpeg(tailArgs({ ...before, output: at("tail.jpg"), frame, motion, zoom, look: options.look, fps }))
+          tail = await ffmpeg(tailArgs({ ...before, output: at("tail.jpg"), frame, motion, zoom, look: options.look, fps, lively }))
             .then(() => readFile(at("tail.jpg")))
             .then(() => at("tail.jpg"), (error) => {
               if (error.code === "timeout") throw error;
@@ -1417,7 +1498,8 @@ export async function renderMontage(
           source, output: at(name), frame, at: from, frames, index: i,
           first: i === 0, last: i === places.length - 1,
           motion, transition: options.transition, script, kbps, look: options.look,
-          zoom, tail, fps,
+          zoom, tail, fps, lively,
+          weather: weather ? { file: at("weather.png"), kind: weather, offset: round(from / fps) } : null,
         }));
         await drop("tail.jpg");
         before = source.kind === "backdrop" ? null : { source, index: i, shown: frames / fps };

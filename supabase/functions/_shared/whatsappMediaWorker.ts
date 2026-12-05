@@ -305,7 +305,7 @@ export async function runMontageJob(job: MontageJob, ports: MontagePorts): Promi
         shape: word(options.shape, "portrait"),
       };
       if (typeof options.intro === "string" && options.intro) query.intro = options.intro;
-      for (const name of ["sound", "voicefx", "fx", "look", "transition", "length", "captions"]) {
+      for (const name of ["sound", "voicefx", "fx", "look", "transition", "motion", "weather", "length", "captions"]) {
         const chosen = options[name];
         if (typeof chosen === "string" && chosen) query[name] = chosen;
       }
