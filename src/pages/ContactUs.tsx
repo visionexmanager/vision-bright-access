@@ -43,7 +43,16 @@ const MESSAGE_MAX = 2000;
 const WHATSAPP_NUMBER  = SUPPORT_WHATSAPP_NUMBER;
 const WHATSAPP_DISPLAY = SUPPORT_WHATSAPP_DISPLAY;
 
-const ATTACHMENT_TYPES    = ["image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf"];
+// The stored name takes its extension from the type: the bucket accepts only
+// "<uuid>.<one of these>", whatever the file was called on the sender's device.
+const ATTACHMENT_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "application/pdf": "pdf",
+};
+const ATTACHMENT_TYPES    = Object.keys(ATTACHMENT_EXTENSIONS);
 const ATTACHMENT_MAX_SIZE = 5 * 1024 * 1024; // matches the storage bucket limit
 
 const requestSchema = z.object({
@@ -132,8 +141,7 @@ export default function ContactUs() {
     // Upload the attachment first so its public URL goes with the request
     let attachmentUrl: string | null = null;
     if (attachment) {
-      const ext = attachment.name.split(".").pop()?.toLowerCase() || "bin";
-      const path = `${crypto.randomUUID()}.${ext}`;
+      const path = `${crypto.randomUUID()}.${ATTACHMENT_EXTENSIONS[attachment.type]}`;
       const { error: uploadError } = await supabase.storage
         .from("contact-attachments")
         .upload(path, attachment);

@@ -1,5 +1,9 @@
 # Visionex Arcade asset provenance
 
+Superseded `*-premium-v1.webp` covers and the chess, backgammon, ludo and
+skybound-quest `-v1.svg` covers were removed on 2026-12-05 (nothing imported
+them). Entries below stay as the record; the files are in git history.
+
 ## Sudoku cover (2026-08-19)
 
 `game-sudoku-v1.svg` is an original code-authored 1920×1080 vector composition

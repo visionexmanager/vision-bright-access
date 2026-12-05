@@ -11,6 +11,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { SocialAuthButtons } from "@/components/SocialAuthButtons";
 import { useAuth } from "@/contexts/AuthContext";
 import { Navigate } from "react-router-dom";
+import { safeReturnTo } from "@/lib/safeReturnTo";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -29,9 +30,9 @@ export default function Login() {
   // screen-reader user the redirect is silent — the page simply becomes a
   // different one. So the reason is said, and said first.
   const requested = searchParams.get("returnTo");
-  const returnTo = requested ?? "/dashboard";
+  const returnTo = safeReturnTo(requested);
 
-  if (!authLoading && user) return <Navigate to={decodeURIComponent(returnTo)} replace />;
+  if (!authLoading && user) return <Navigate to={returnTo} replace />;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,7 +43,7 @@ export default function Login() {
       toast.error(error.message);
     } else {
       toast.success(t("auth.welcomeBack"));
-      navigate(decodeURIComponent(returnTo));
+      navigate(returnTo);
     }
   };
 

@@ -16,6 +16,7 @@ import { useDeviceId } from "@/hooks/useDeviceId";
 import { useAuth } from "@/contexts/AuthContext";
 import { Navigate } from "react-router-dom";
 import { Gift, Zap, Globe, Trophy } from "lucide-react";
+import { safeReturnTo } from "@/lib/safeReturnTo";
 
 export default function Signup() {
   const [email, setEmail] = useState("");
@@ -31,7 +32,7 @@ export default function Signup() {
   // Carried through signup so the account they just made opens the thing they
   // wanted, rather than a dashboard they never asked for.
   const requested = searchParams.get("returnTo");
-  const returnTo = requested ? decodeURIComponent(requested) : "/dashboard";
+  const returnTo = safeReturnTo(requested);
   const { t, lang } = useLanguage();
   const deviceId = useDeviceId();
   const { user, loading: authLoading } = useAuth();
