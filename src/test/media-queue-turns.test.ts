@@ -193,7 +193,7 @@ describe("a web page that is told the studio is busy", () => {
   const files = { voices: [new Blob(["v"])], music: [], clips: [], verses: "", title: "", credit: "" };
   const settings = {
     output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "", transition: "fade",
-    voicefx: "auto", fx: "none", look: "none", length: "0", captions: "speech", motion: true, denoise: false, ready: false,
+    voicefx: "auto", fx: "none", look: "none", length: "0", captions: "speech", motion: "gentle", weather: "none", denoise: false, ready: false,
   } as const;
   const busy = () => new Response(JSON.stringify({ code: "busy" }), { status: 503 });
 

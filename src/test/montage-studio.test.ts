@@ -25,7 +25,7 @@ describe("what the montage service accepts", () => {
 
   it.each([
     ["output", "gif"], ["style", "__proto__"], ["level", "11"], ["shape", "circle"], ["intro", "7"],
-    ["transition", "spin"], ["still", "60"], ["sound", "loud"],
+    ["transition", "spin"], ["still", "60"], ["sound", "loud"], ["weather", "hail"],
     ["parts", "voice:0"], ["parts", "voice:-1"], ["parts", "voice:1e9"], ["parts", "constructor:5"],
     ["parts", "voice:5:5"], ["parts", ""], ["parts", "verses:5"],
   ])("refuses %s=%s", (name, value) => {
@@ -407,7 +407,7 @@ describe("the finish", () => {
     const joined = segment({ tail: "tail.jpg", script: "text.ass" });
     expect(joined).toContain("-i tail.jpg");
     expect(joined).toContain("fade=t=out:st=0:d=0.7:alpha=1[before]");
-    expect(joined).toContain("[now][before]overlay=eof_action=pass,");
+    expect(joined).toContain("[now][before]overlay=eof_action=pass[changed];[changed]");
     expect(joined).not.toContain("fade=t=in");
     // Words go over the dissolve, not into one side of it.
     expect(joined.indexOf("ass=text.ass")).toBeGreaterThan(joined.indexOf("overlay="));
@@ -507,7 +507,7 @@ describe("ready music and recorded sounds", () => {
     const { montageRequest } = await import("@/services/montage/montageClient");
     const settings = { output: "mp3", style: "calm", level: "normal", shape: "portrait", intro: "", sound: "",
       transition: "fade", voicefx: "auto", fx: "none", look: "none", length: "0", captions: "speech",
-      motion: true, denoise: false, ready: true } as const;
+      motion: "gentle", weather: "none", denoise: false, ready: true } as const;
     const voice = new Blob(["v"]);
     const query = (music: Blob[]) =>
       montageRequest({ voices: [voice], music, clips: [], verses: "", title: "", credit: "" }, settings).query;
@@ -894,9 +894,16 @@ describe("the effects", () => {
     expect(menu("effects", [VOICE, MUSIC], { output: "mp3" }).ids)
       .toEqual(["open:voiceEffect", "open:soundEffect", "open:confirm"]);
     expect(menu("effects", [MUSIC, PHOTO], { output: "mp4" }).ids)
-      .toEqual(["open:soundEffect", "open:look", "open:confirm"]);
+      .toEqual(["open:soundEffect", "open:look", "open:motion", "open:weather", "open:confirm"]);
     expect(menu("effects", [VOICE, PHOTO, SECOND], { output: "mp4" }).ids)
-      .toEqual(["open:voiceEffect", "open:soundEffect", "open:look", "open:transition", "open:confirm"]);
+      .toEqual([
+        "open:voiceEffect", "open:soundEffect", "open:look", "open:transition", "open:motion", "open:weather",
+        "open:confirm",
+      ]);
+    // A video moves as it was filmed: there is no photo here to move.
+    const film: Item = { role: "clip", id: "f", kind: "video" };
+    expect(menu("effects", [VOICE, film], { output: "mp4" }).ids)
+      .toEqual(["open:voiceEffect", "open:soundEffect", "open:look", "open:weather", "open:confirm"]);
     expect(menu("soundEffect", [VOICE], { output: "mp3" }).ids).not.toContain("soundEffect:whoosh");
     expect(menu("soundEffect", [PHOTO, SECOND], { output: "mp4" }).ids).toContain("soundEffect:whoosh");
     expect(menu("voiceEffect", [VOICE], { output: "mp3" }).ids).not.toContain("voiceEffect:auto");
@@ -949,9 +956,11 @@ describe("the effects", () => {
   it("is accepted by the service, name for name", () => {
     const known: Record<string, readonly string[]> = {
       voicefx: Object.keys(engine.VOICE_EFFECTS), fx: engine.SOUND_EFFECTS,
-      look: Object.keys(engine.LOOKS), transition: engine.TRANSITIONS,
+      look: Object.keys(engine.LOOKS), transition: engine.TRANSITIONS, weather: Object.keys(engine.WEATHER),
     };
-    const lists = { voiceEffect: "voicefx", soundEffect: "fx", look: "look", transition: "transition" } as const;
+    const lists = {
+      voiceEffect: "voicefx", soundEffect: "fx", look: "look", transition: "transition", weather: "weather",
+    } as const;
     const everything = [VOICE, MUSIC, PHOTO, SECOND];
     for (const [stage, field] of Object.entries(lists)) {
       const values = menu(stage as Draft["stage"], everything, { output: "mp4" }).ids
@@ -988,6 +997,64 @@ describe("the effects", () => {
     expect(segment("white", true)).toMatch(/fade=t=in:st=0:d=1\.2,/);
     expect(segment("fade", false)).not.toContain("color=white");
     expect(segment("fade", false)).toContain("lutyuv");
+  });
+
+  it("sends the movement and the weather as the service reads them", () => {
+    const sent = (extra: Partial<Draft>) => {
+      const job = flow.montageJobOptions({ ...at("done", [VOICE, PHOTO, SECOND]), output: "mp4", ...extra });
+      const asked = Object.fromEntries(
+        ["motion", "weather"].flatMap((name) => (typeof job[name] === "string" ? [[name, job[name] as string]] : [])),
+      );
+      return options(asked).options;
+    };
+    expect(sent({})).toMatchObject({ motion: true, lively: false, weather: "none" });
+    expect(sent({ motion: "lively", weather: "snow" })).toMatchObject({ motion: true, lively: true, weather: "snow" });
+    expect(sent({ motion: "still", weather: "none" })).toMatchObject({ motion: false, lively: false, weather: "none" });
+  });
+
+  it("draws the weather under the words, and the newer changes out of the scene before", () => {
+    const frame = { w: 720, h: 1280 };
+    const segment = (extra: Record<string, unknown>) => {
+      const args = engine.segmentArgs({
+        source: { kind: "photo", file: "s.jpg" }, output: "o.mp4", frame, at: 90, frames: 90, index: 1,
+        first: false, last: false, motion: true, transition: "cut", script: "words.ass", kbps: 500, ...extra,
+      });
+      return args[args.indexOf("-filter_complex") + 1] ?? "";
+    };
+    const rain = segment({ weather: { file: "weather.png", kind: "rain", offset: 3 } });
+    expect(rain.indexOf("overlay=")).toBeGreaterThan(-1);
+    expect(rain.indexOf("overlay=")).toBeLessThan(rain.indexOf("ass=words.ass"));
+    // Counted from the start of the whole montage, so it does not jump at a new photo.
+    expect(rain).toContain("(t+3)");
+    expect(segment({ transition: "slide", tail: "tail.jpg" })).toContain("xfade=transition=slideleft");
+    expect(segment({ transition: "circle", tail: "tail.jpg" })).toContain("xfade=transition=circleopen");
+    // Black dips like white, without being told a colour.
+    const dip = engine.segmentArgs({
+      source: { kind: "video", file: "c.mp4" }, output: "o.mp4", frame, at: 0, frames: 90, index: 1,
+      first: false, last: false, motion: false, transition: "black", script: null, kbps: 500,
+    }).join(" ");
+    expect(dip).toContain("fade=t=in:st=0:d=0.4");
+    expect(dip).not.toContain("color=white");
+  });
+
+  it("scatters the flakes by their place, not by a generator that restarts in each slice", () => {
+    const sheet = engine.weatherArgs({ output: "w.png", frame: { w: 720, h: 1280 }, kind: "snow" }).join(" ");
+    expect(sheet).not.toContain("random(");
+    expect(sheet).toContain("sin(X*");
+  });
+
+  it("tells rain to see from rain to hear, and takes movement said in words", () => {
+    const done = { ...at("done", [VOICE, PHOTO]), output: "mp4" as const };
+    const said = (words: string, draft: Draft = done) => flow.advanceMontage(draft, text(words), "ar")?.render;
+    expect(said("ضيف مطر")).toMatchObject({ fx: "rain" });
+    expect(said("ضيف مطر")?.weather).toBeUndefined();
+    expect(said("ضيف مطر على الصور")).toMatchObject({ weather: "rain" });
+    expect(said("حط تلج")).toMatchObject({ weather: "snow" });
+    expect(said("شيل التلج", { ...done, weather: "snow" })).toMatchObject({ weather: "none" });
+    expect(said("ضيف حركة")).toMatchObject({ motion: "lively" });
+    expect(said("بدون حركة")).toMatchObject({ motion: "still" });
+    // An audio file has no picture for snow to fall on.
+    expect(said("حط تلج", { ...at("done", [VOICE]), output: "mp3" })).toBeUndefined();
   });
 
   it("places a bell at both ends and a sweep before every new scene", () => {
@@ -1287,8 +1354,8 @@ describe("a queued montage", () => {
 describe("the website's upload", () => {
   const settings = {
     output: "mp4", style: "emotional", level: "low", shape: "square", intro: "12", sound: "low",
-    transition: "white", motion: false, denoise: true, voicefx: "clear", fx: "chime", look: "vintage",
-    length: "30", captions: "scenes", ready: false,
+    transition: "circle", motion: "lively", weather: "snow", denoise: true, voicefx: "clear", fx: "chime",
+    look: "vintage", length: "30", captions: "scenes", ready: false,
   } as const;
   const files = {
     voices: [new Blob(["voice!"])], music: [new Blob(["mu"])],
@@ -1314,8 +1381,9 @@ describe("the website's upload", () => {
     expect(engine.readMontageOptions(new URLSearchParams({ ...upload.options, parts }))).toMatchObject({
       ok: true,
       options: {
-        output: "mp4", style: "emotional", level: "low", shape: "square", intro: 12, sound: "low", transition: "white",
-        motion: false, denoise: true, voicefx: "clear", fx: "chime", look: "vintage",
+        output: "mp4", style: "emotional", level: "low", shape: "square", intro: 12, sound: "low",
+        transition: "circle", motion: true, lively: true, weather: "snow", denoise: true, voicefx: "clear",
+        fx: "chime", look: "vintage",
       },
     });
   });
@@ -1326,6 +1394,7 @@ describe("the website's upload", () => {
     expect(sent.get("parts")).toBe("voice:6,music:2,clip:4");
     // An audio file has no picture to colour; its voice and sounds still travel.
     expect([sent.get("look"), sent.get("voicefx"), sent.get("fx")]).toEqual([null, "clear", "chime"]);
+    expect([sent.get("motion"), sent.get("weather")]).toEqual([null, null]);
   });
 
   it("still takes the upload of a page loaded before the change", () => {

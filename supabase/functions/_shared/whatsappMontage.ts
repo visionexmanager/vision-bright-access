@@ -62,7 +62,7 @@ export interface MontageItem {
 export type MontageStage =
   | "describeAsk" | "order"
   | "kind" | "length" | "voice" | "music" | "visuals" | "style" | "output" | "shape" | "titles" | "verses" | "confirm" | "done"
-  | "effects" | "voiceEffect" | "soundEffect" | "look" | "transition";
+  | "effects" | "voiceEffect" | "soundEffect" | "look" | "transition" | "motion" | "weather";
 
 export interface MontageDraft {
   stage: MontageStage;
@@ -98,7 +98,11 @@ export interface MontageDraft {
   voicefx?: "auto" | "none" | "room" | "hall" | "warm" | "clear" | "radio";
   fx?: "none" | "chime" | "whoosh" | "rain" | "waves";
   look?: "none" | "warm" | "bw" | "vintage" | "cinema" | "vivid";
-  transition?: "fade" | "white" | "cut";
+  transition?: "fade" | "white" | "cut" | "black" | "slide" | "circle";
+  /** How the photos move; unset is the gentle movement. */
+  motion?: "gentle" | "lively" | "still";
+  /** Rain or snow falling over the picture, which is not the sound of rain. */
+  weather?: "none" | "rain" | "snow";
 }
 
 export type MontageInput =
@@ -153,7 +157,12 @@ const EFFECT_LISTS = {
     ["none", "fxNone"], ["warm", "lookWarm"], ["bw", "lookBw"], ["vintage", "lookVintage"],
     ["cinema", "lookCinema"], ["vivid", "lookVivid"],
   ]],
-  transition: ["transition", [["fade", "transFade"], ["white", "transWhite"], ["cut", "transCut"]]],
+  transition: ["transition", [
+    ["fade", "transFade"], ["white", "transWhite"], ["black", "transBlack"],
+    ["slide", "transSlide"], ["circle", "transCircle"], ["cut", "transCut"],
+  ]],
+  motion: ["motion", [["gentle", "motionGentle"], ["lively", "motionLively"], ["still", "motionStill"]]],
+  weather: ["weather", [["none", "fxNone"], ["rain", "weatherRain"], ["snow", "weatherSnow"]]],
 } as const;
 
 type EffectStage = keyof typeof EFFECT_LISTS;
@@ -193,12 +202,15 @@ const CHOICES: Record<MontageStage, readonly Choice[]> = {
   ],
   effects: [
     ["open:voiceEffect", "fxVoiceMenu"], ["open:soundEffect", "fxSoundMenu"],
-    ["open:look", "fxLookMenu"], ["open:transition", "fxTransMenu"], ["open:confirm", "fxBack"],
+    ["open:look", "fxLookMenu"], ["open:transition", "fxTransMenu"], ["open:motion", "fxMotionMenu"],
+    ["open:weather", "fxWeatherMenu"], ["open:confirm", "fxBack"],
   ],
   voiceEffect: effectChoices("voiceEffect"),
   soundEffect: effectChoices("soundEffect"),
   look: effectChoices("look"),
   transition: effectChoices("transition"),
+  motion: effectChoices("motion"),
+  weather: effectChoices("weather"),
 };
 
 const PROMPT: Record<MontageStage, MontageKey> = {
@@ -206,7 +218,7 @@ const PROMPT: Record<MontageStage, MontageKey> = {
   kind: "askKind", length: "askLength", voice: "start", music: "sendMusic", visuals: "sendVisuals", style: "chooseStyle", output: "chooseOutput",
   shape: "chooseShape", titles: "sendTitles", verses: "sendVerses", confirm: "confirm", done: "adjust",
   effects: "chooseEffects", voiceEffect: "fxVoiceMenu", soundEffect: "fxSoundMenu",
-  look: "fxLookMenu", transition: "fxTransMenu",
+  look: "fxLookMenu", transition: "fxTransMenu", motion: "fxMotionMenu", weather: "fxWeatherMenu",
 };
 
 const COLLECTING: readonly MontageStage[] = ["voice", "music", "visuals"];
@@ -285,7 +297,11 @@ function applies(choice: string, draft: MontageDraft): boolean {
   const picture = draft.output === "mp4" && has.clips > 0;
   const scenes = draft.output === "mp4" && has.clips > 1;
   if (choice === "open:voiceEffect") return has.voice;
-  if (choice === "open:look") return picture;
+  if (choice === "open:look" || choice === "open:weather") return picture;
+  // Only a photo is moved: a video already moves as it was filmed.
+  if (choice === "open:motion") {
+    return picture && orderedItems(draft).some((item) => item.role === "clip" && item.kind === "image");
+  }
   if (choice === "open:transition") return scenes;
   // "Follow the mood" means nothing without music to have a mood.
   if (choice === "voiceEffect:auto") return has.music;
@@ -591,7 +607,12 @@ const NAMED_FX: ReadonlyArray<readonly [RegExp, NonNullable<MontageDraft["fx"]>]
   [/جرس|رنين|\bchime\b/iu, "chime"],
   [/صفير|\bwhoosh\b/iu, "whoosh"],
 ];
-const CHANGEABLE: readonly MontageStage[] = ["done", "confirm", "effects", "soundEffect", "voiceEffect"];
+const CHANGEABLE: readonly MontageStage[] = ["done", "confirm", "effects", "soundEffect", "voiceEffect", "motion", "weather"];
+// Rain that is named with the picture is rain to see; on its own it is the sound, as before.
+const ON_SCREEN = /صور|فيديو|شاشة|\b(?:picture|photo|video|screen)\b/iu;
+const SNOW = /ثلج|تلج|\bsnow\b/iu;
+const RAIN = /مطر|\brain\b/iu;
+const MOVEMENT = /حرك[ةه]|\bmotion\b|\bmovement\b/iu;
 
 /** The draft with the change made, "louder"/"softer" for the music's level, or null. */
 function wordedChange(draft: MontageDraft, text: string): MontageDraft | "adj:louder" | "adj:softer" | null {
@@ -600,6 +621,15 @@ function wordedChange(draft: MontageDraft, text: string): MontageDraft | "adj:lo
   if (LOUDER.test(text)) return "adj:louder";
   const removing = REMOVE.test(text);
   if (!removing && !ADD.test(text)) return null;
+  const weather = SNOW.test(text) ? "snow" : RAIN.test(text) && ON_SCREEN.test(text) ? "rain" : null;
+  if (weather) {
+    if (!applies("open:weather", draft)) return null;
+    if (!removing) return { ...draft, weather };
+    return draft.weather === weather ? { ...draft, weather: "none" } : null;
+  }
+  if (MOVEMENT.test(text)) {
+    return applies("open:motion", draft) ? { ...draft, motion: removing ? "still" : "lively" } : null;
+  }
   const fx = NAMED_FX.find(([pattern]) => pattern.test(text))?.[1];
   if (fx) {
     if (!removing) return { ...draft, fx };
@@ -693,6 +723,9 @@ export function montageJobOptions(draft: MontageDraft): Record<string, unknown> 
       ? {
         ...(draft.look ? { look: draft.look } : {}),
         ...(draft.transition ? { transition: draft.transition } : {}),
+        // The service reads "0" as still and "2" as the stronger movement.
+        ...(draft.motion === "still" ? { motion: "0" } : draft.motion === "lively" ? { motion: "2" } : {}),
+        ...(draft.weather && draft.weather !== "none" ? { weather: draft.weather } : {}),
         // An explanation is written under the picture it explains.
         ...(draft.kind === "explainer" ? { captions: "scenes" } : {}),
         shape: draft.shape ?? "portrait",
