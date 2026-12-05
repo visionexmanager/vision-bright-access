@@ -124,12 +124,9 @@ export const EDGE_POLICY: Readonly<Record<string, EdgePolicy>> = {
   "library-recommend-books": { cls: "B", guard: "jwt", trial: true, note: "Database-only recommendations." },
   "library-recommend-community": { cls: "B", guard: "jwt", trial: true, note: "Database-only recommendations for the caller; verified session." },
   "library-research-assistant": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
-  "library-reward-vx": { cls: "C", guard: "jwt", trial: false, note: "Awards through award_library_xp with the caller's own session, bounded by the shared 2,000 VX/day self-award allowance." },
   "library-semantic-search": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
   "library-stripe-webhook": { cls: "C", guard: "signature", trial: false, note: "Payment webhook; verified by provider signature, not a user session." },
   "library-summarize-discussion": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
-  "library-sync-progress": { cls: "C", guard: "jwt", trial: true, note: "The caller's own reading progress, favourites, shelves; verified session, row-level security." },
-  "library-track-reading": { cls: "C", guard: "jwt", trial: true, note: "The caller's own reading progress; verified session, row-level security." },
   "library-translate-book-metadata": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
   "library-translate-comment": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
   "livekit-token": { cls: "D", guard: "paid_plan", trial: false, note: "LiveKit rooms are billed per participant-minute by the host (billing not verified). Requires an active paid plan or admin before the body is parsed; signs a token only for a room that exists, is active (admins excepted) and the caller is not banned from (adult UUID or 'kids-<uuid>'); the name is the account's display name, never an e-mail; the token is room-join only for the verified user id, two hours. Then voice_room_join (migration 20261085) decides the room password (hashed, throttled), the capacity (recent heartbeats) and the one-time join price under a lock on the room row, and records the membership; owners and admins pass. Not enforced: whether a member may publish (listener/stage is a page setting), a minute cap, and the fee to create a room. Fails closed.", },
@@ -185,7 +182,7 @@ export interface OperationPolicy {
 const op = (o: OperationPolicy): OperationPolicy => o;
 
 export const OPERATIONS: readonly OperationPolicy[] = [
-  op({ id: "library.read", section: "library", cls: "A", requiresAuth: false, trialAllowed: true, paidProvider: false, needsPaidPlan: false, vx: "none", localFallback: false, edge: ["library-track-reading", "library-sync-progress"], limits: "RLS on books; reading-progress writes are the user's own rows" }),
+  op({ id: "library.read", section: "library", cls: "A", requiresAuth: false, trialAllowed: true, paidProvider: false, needsPaidPlan: false, vx: "none", localFallback: false, edge: [], limits: "RLS on books; reading-progress writes are the user's own rows" }),
   op({ id: "library.saved_answer", section: "library", cls: "A", requiresAuth: true, trialAllowed: true, paidProvider: false, needsPaidPlan: false, vx: "none", localFallback: true, edge: ["library-ai-assistant"], limits: "served from library_ai_summaries / library_ai_content_cache before any gate, limit or provider; read through the caller's own RLS session" }),
   op({ id: "library.audio_playback", section: "library", cls: "A", requiresAuth: false, trialAllowed: true, paidProvider: false, needsPaidPlan: false, vx: "none", localFallback: false, edge: [], limits: "stored audio files; playing one calls no provider" }),
   op({ id: "academy.content", section: "academy", cls: "A", requiresAuth: false, trialAllowed: true, paidProvider: false, needsPaidPlan: false, vx: "none", localFallback: false, edge: [], limits: "lessons and exercises from the database" }),

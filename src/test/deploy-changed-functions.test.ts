@@ -115,6 +115,16 @@ describe.skipIf(!BASH)("deploying changed Edge Functions", () => {
     const run = deploy({ GITHUB_EVENT_NAME: "workflow_dispatch", DEPLOY_SHA: shas[5] });
     expect(run.deployed).toEqual(["ai-chat", "newsletter-preferences", "other"]);
   });
+
+  // Last: it removes a function from the throwaway repository.
+  // A removed function is still in the diff, and its name has no directory to deploy.
+  it("deploys the rest when the same push removes a function", () => {
+    git("rm", "-rq", "supabase/functions/other");
+    commit("supabase/functions/ai-chat/limits.ts", "remove other, change ai-chat");
+    const run = deploy({ GITHUB_EVENT_NAME: "push", DEPLOY_SHA: shas[6], GITHUB_EVENT_BEFORE: shas[5] });
+    expect(run.status, run.output).toBe(0);
+    expect(run.deployed).toEqual(["ai-chat"]);
+  });
 });
 
 describe("deploy.yml supplies the base", () => {
