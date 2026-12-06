@@ -7,8 +7,9 @@ import { describeTitles } from "./readings.js";
 import { configFromEnv } from "./server.js";
 
 const config = configFromEnv();
+const client = new DessClient({ username: config.username, password: config.password, profile: config.profile });
 const monitor = new Monitor({
-  client: new DessClient({ username: config.username, password: config.password, profile: config.profile }),
+  client,
   serial: config.serial,
 });
 
@@ -19,5 +20,10 @@ try {
   console.log(`recognised: ${Object.keys(readings).join(", ") || "(none)"}`);
 } catch (error) {
   console.error(`probe failed: ${error?.name ?? "Error"}: ${error?.message ?? ""}`);
+  // Structure only: field names and the two small device numbers, never serials.
+  if (client.shape) console.error(`list shape: ${JSON.stringify(client.shape)}`);
+  const device = monitor.device;
+  if (device) console.error(`device: devcode=${JSON.stringify(device.devcode)} devaddr=${JSON.stringify(device.devaddr)} pn_len=${String(device.pn).length} sn_len=${String(device.sn).length}`);
+  for (const line of client.attempts ?? []) console.error(`tried ${line}`);
   process.exitCode = 1;
 }

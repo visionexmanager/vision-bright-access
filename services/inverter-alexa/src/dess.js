@@ -149,6 +149,7 @@ export class DessClient {
       const collectors = await this.#collectorsOf(plant.pid);
       for (const collector of collectors) {
         const dat = (await this.#call("queryCollectorDevices", { pn: collector.pn })).dat ?? {};
+        this.shape = { fields: Object.keys(dat), deviceKeys: Object.keys((dat.dev ?? [])[0] ?? {}) };
         for (const dev of dat.dev ?? []) {
           devices.push({ pn: collector.pn, sn: dev.sn, devcode: dev.devcode, devaddr: dev.devaddr });
         }
@@ -187,6 +188,7 @@ export class DessClient {
       } catch (error) {
         if (error?.code == null) throw error; // transport or sign-in problem: do not mask it
         failure = error;
+        (this.attempts ??= []).push(`${action}: ${error.message} (code ${error.code})`);
       }
     }
     if (failure) throw failure;
