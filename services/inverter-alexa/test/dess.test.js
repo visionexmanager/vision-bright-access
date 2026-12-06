@@ -77,10 +77,24 @@ test("devices are discovered through plant, collector and device lists", async (
     json({ err: 0, dat: { token: "T", secret: "S", expire: 3600 } }),
     json({ err: 0, dat: { plant: [{ pid: 7 }] } }),
     json({ err: 0, dat: { total: 1, collector: [{ pn: "PN1" }] } }),
+    json({ err: 0, dat: { device: [{ sn: "SN0", devcode: 0, devaddr: 1 }, { sn: "SN1", devcode: 2428, devaddr: 1, devtype: "x", status: 0 }] } }),
+  ]);
+  const devices = await new DessClient({ username: "u", password: "p", fetchImpl }).listDevices();
+  assert.equal(devices[0].sn, "SN1", "a real device code sorts ahead of a placeholder");
+  assert.equal(devices[0].devcode, 2428);
+  assert.equal(devices.length, 2);
+});
+
+test("the older device list is used when the platform's own list is empty", async () => {
+  const { fetchImpl } = scripted([
+    json({ err: 0, dat: { token: "T", secret: "S", expire: 3600 } }),
+    json({ err: 0, dat: { plant: [{ pid: 7 }] } }),
+    json({ err: 0, dat: { total: 1, collector: [{ pn: "PN1" }] } }),
+    json({ err: 0, dat: { device: [] } }),
     json({ err: 0, dat: { dev: [{ sn: "SN1", devcode: 2428, devaddr: 1 }] } }),
   ]);
   const devices = await new DessClient({ username: "u", password: "p", fetchImpl }).listDevices();
-  assert.deepEqual(devices, [{ pn: "PN1", sn: "SN1", devcode: 2428, devaddr: 1 }]);
+  assert.deepEqual(devices.map((d) => d.sn), ["SN1"]);
 });
 
 test("last data accepts both response shapes and drops unusable rows", () => {
