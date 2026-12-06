@@ -154,15 +154,28 @@ export class DessClient {
     for (const plant of plants) {
       const collectors = await this.#collectorsOf(plant.pid);
       for (const collector of collectors) {
-        const dat = (await this.#call("queryCollectorDevices", { pn: collector.pn })).dat ?? {};
         (this.collectors ??= []).push({ pid: plant.pid, pn: collector.pn });
-        this.shape = { fields: Object.keys(dat), deviceKeys: Object.keys((dat.dev ?? [])[0] ?? {}) };
-        for (const dev of dat.dev ?? []) {
-          devices.push({ pn: collector.pn, sn: dev.sn, devcode: dev.devcode, devaddr: dev.devaddr });
+        for (const dev of await this.#devicesOf(collector.pn)) {
+          devices.push({ pn: collector.pn, sn: dev.sn, devcode: dev.devcode, devaddr: dev.devaddr, devtype: dev.devtype, status: dev.status });
         }
       }
     }
+    // A collector can also list placeholder entries whose device code is 0 and
+    // whose reads are refused; real inverters go first.
+    devices.sort((a, b) => Number(b.devcode > 0) - Number(a.devcode > 0));
+    this.summary = devices.map((d) => `devtype=${d.devtype ?? "-"} devcode=${d.devcode} devaddr=${d.devaddr} status=${d.status ?? "-"}`);
     return devices;
+  }
+
+  // The device list the platform's own app uses; it carries the real device code.
+  async #devicesOf(pn) {
+    try {
+      const listed = (await this.#call("webQueryDeviceEs", { pn, page: 0, pagesize: 50 })).dat?.device ?? [];
+      if (listed.length) return listed;
+    } catch (error) {
+      if (error?.code == null) throw error;
+    }
+    return (await this.#call("queryCollectorDevices", { pn })).dat?.dev ?? [];
   }
 
   async #collectorsOf(pid) {
@@ -229,14 +242,16 @@ const SURVEY = [
 export async function survey(client) {
   const devices = await client.listDevices();
   const lines = [];
-  for (const [action, build] of SURVEY) {
-    const subject = action === "webQueryDeviceEs" ? (client.collectors ?? [])[0] : devices[0];
-    if (!subject) continue;
-    try {
-      const body = await client.callRead(action, build(subject));
-      lines.push(`${action}: ok ${describeShape(body.dat).slice(0, 700)}`);
-    } catch (error) {
-      lines.push(`${action}: ${error?.message ?? "error"} (code ${error?.code ?? "-"})`);
+  for (const line of client.summary ?? []) lines.push(`device ${line}`);
+  for (const [index, device] of devices.slice(0, 3).entries()) {
+    for (const [action, build] of SURVEY) {
+      if (action === "webQueryDeviceEs") continue;
+      try {
+        const body = await client.callRead(action, build(device));
+        lines.push(`#${index} ${action}: ok ${describeShape(body.dat).slice(0, 500)}`);
+      } catch (error) {
+        lines.push(`#${index} ${action}: ${error?.message ?? "error"} (code ${error?.code ?? "-"})`);
+      }
     }
   }
   return lines;
