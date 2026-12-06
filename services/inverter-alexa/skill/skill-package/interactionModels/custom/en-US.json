@@ -1,0 +1,88 @@
+{
+  "interactionModel": {
+    "languageModel": {
+      "invocationName": "my inverter",
+      "intents": [
+        { "name": "AMAZON.CancelIntent", "samples": [] },
+        { "name": "AMAZON.HelpIntent", "samples": [] },
+        { "name": "AMAZON.StopIntent", "samples": [] },
+        { "name": "AMAZON.NavigateHomeIntent", "samples": [] },
+        { "name": "AMAZON.FallbackIntent", "samples": [] },
+        {
+          "name": "BatteryIntent",
+          "slots": [],
+          "samples": [
+            "battery",
+            "battery level",
+            "battery status",
+            "battery percentage",
+            "how is the battery",
+            "how much battery is left",
+            "how much battery do I have",
+            "how charged is the battery",
+            "what is the battery level",
+            "what is the battery percentage"
+          ]
+        },
+        {
+          "name": "LoadIntent",
+          "slots": [],
+          "samples": [
+            "load",
+            "consumption",
+            "power consumption",
+            "what is the load",
+            "how much power am I using",
+            "how much power is the house using",
+            "how much electricity is being used",
+            "how much is the house consuming",
+            "what is the consumption"
+          ]
+        },
+        {
+          "name": "SolarIntent",
+          "slots": [],
+          "samples": [
+            "solar",
+            "solar power",
+            "solar production",
+            "are the panels producing",
+            "how much solar power",
+            "how much are the panels producing",
+            "what is the solar production",
+            "is the sun charging"
+          ]
+        },
+        {
+          "name": "GridIntent",
+          "slots": [],
+          "samples": [
+            "grid",
+            "grid status",
+            "is the grid on",
+            "is the electricity on",
+            "is there grid power",
+            "is the power cut",
+            "is the mains on",
+            "is the power out"
+          ]
+        },
+        {
+          "name": "StatusIntent",
+          "slots": [],
+          "samples": [
+            "status",
+            "full status",
+            "report",
+            "give me the status",
+            "how is the inverter",
+            "how is everything",
+            "tell me everything",
+            "give me a full report"
+          ]
+        }
+      ],
+      "types": []
+    }
+  }
+}

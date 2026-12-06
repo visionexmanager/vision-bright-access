@@ -1,0 +1,43 @@
+name: Inverter Alexa skill CI
+
+# Checks only. The skill is deployed by hand-started workflow
+# (deploy-inverter-alexa.yml), never automatically.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["services/inverter-alexa/**", ".github/workflows/inverter-alexa-ci.yml", ".github/workflows/deploy-inverter-alexa.yml"]
+  push:
+    branches: [main]
+    paths: ["services/inverter-alexa/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  inverter-alexa:
+    name: Inverter skill (tests, image build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/inverter-alexa
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: services/inverter-alexa/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - name: The image builds
+        run: docker build -t visionex-inverter-alexa:ci .
+      - name: No credential-shaped value in the committed tree
+        run: |
+          if grep -rEn '(DESS_PASSWORD|ALEXA_SKILL_ID)=.{8,}' --exclude-dir=node_modules . ; then
+            echo "credential-shaped value committed" >&2; exit 1
+          fi

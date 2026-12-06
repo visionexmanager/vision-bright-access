@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import { DessClient, DessError, normalizeLastData } from "../src/dess.js";
+
+const sha1 = (s) => createHash("sha1").update(s).digest("hex");
+const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+
+function scripted(replies) {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    const next = replies.shift();
+    if (!next) throw new Error("no scripted reply left");
+    return next;
+  };
+  return { fetchImpl, urls };
+}
+
+test("sign-in is signed with sha1(password), later calls with secret+token", async () => {
+  const { fetchImpl, urls } = scripted([
+    json({ err: 0, dat: { token: "TKN", secret: "SEC", expire: 3600 } }),
+    json({ err: 0, dat: { plant: [] } }),
+  ]);
+  const client = new DessClient({ username: "a b", password: "pw", fetchImpl, now: () => 1000 });
+  await client.listDevices();
+
+  const auth = new URL(urls[0]);
+  const authAction = urls[0].slice(urls[0].indexOf("&action="));
+  assert.equal(auth.searchParams.get("sign"), sha1(`1000${sha1("pw")}${authAction}`));
+  assert.match(authAction, /usr=a\+b/, "spaces are quote_plus encoded in the signed string");
+
+  const second = new URL(urls[1]);
+  const secondAction = urls[1].slice(urls[1].indexOf("&action="));
+  assert.equal(second.searchParams.get("token"), "TKN");
+  assert.equal(second.searchParams.get("sign"), sha1(`1000SECTKN${secondAction}`));
+  assert.ok(!urls[1].includes("pw") && !urls[0].includes("pw="), "password never travels in a URL");
+});
+
+test("an expired token is replaced before the next call", async () => {
+  let t = 0;
+  const { fetchImpl, urls } = scripted([
+    json({ err: 0, dat: { token: "T1", secret: "S1", expire: 300 } }),
+    json({ err: 0, dat: { plant: [] } }),
+    json({ err: 0, dat: { token: "T2", secret: "S2", expire: 300 } }),
+    json({ err: 0, dat: { plant: [] } }),
+  ]);
+  const client = new DessClient({ username: "u", password: "p", fetchImpl, now: () => t });
+  await client.listDevices();
+  t = 10 * 60 * 1000;
+  await client.listDevices();
+  assert.equal(urls.filter((u) => u.includes("action=authSource")).length, 2);
+});
+
+test("API errors and HTTP failures surface as DessError without the signed URL", async () => {
+  const bad = scripted([json({ err: 261, desc: "ERR_PASSWORD_VERIF_FAIL" })]);
+  await assert.rejects(
+    new DessClient({ username: "u", password: "p", fetchImpl: bad.fetchImpl }).authenticate(),
+    (e) => e instanceof DessError && e.code === 261 && e.message === "ERR_PASSWORD_VERIF_FAIL",
+  );
+  const down = scripted([json({}, 503)]);
+  await assert.rejects(
+    new DessClient({ username: "u", password: "p", fetchImpl: down.fetchImpl }).authenticate(),
+    (e) => e instanceof DessError && !/sign=|salt=/.test(e.message),
+  );
+  const boom = async () => {
+    throw new TypeError("fetch failed https://api.dessmonitor.com/public/?sign=SECRET");
+  };
+  await assert.rejects(
+    new DessClient({ username: "u", password: "p", fetchImpl: boom }).authenticate(),
+    (e) => e instanceof DessError && !e.message.includes("SECRET"),
+  );
+});
+
+test("devices are discovered through plant, collector and device lists", async () => {
+  const { fetchImpl } = scripted([
+    json({ err: 0, dat: { token: "T", secret: "S", expire: 3600 } }),
+    json({ err: 0, dat: { plant: [{ pid: 7 }] } }),
+    json({ err: 0, dat: { total: 1, collector: [{ pn: "PN1" }] } }),
+    json({ err: 0, dat: { dev: [{ sn: "SN1", devcode: 2428, devaddr: 1 }] } }),
+  ]);
+  const devices = await new DessClient({ username: "u", password: "p", fetchImpl }).listDevices();
+  assert.deepEqual(devices, [{ pn: "PN1", sn: "SN1", devcode: 2428, devaddr: 1 }]);
+});
+
+test("last data accepts both response shapes and drops unusable rows", () => {
+  assert.deepEqual(normalizeLastData([{ title: " Battery Capacity ", val: "80", unit: "%" }, { val: 1 }, null]), [
+    { title: "Battery Capacity", value: "80", unit: "%" },
+  ]);
+  assert.deepEqual(normalizeLastData({ gts: "x", pars: { bt_: [{ name: "Battery Voltage", val: "52.1", unit: "V" }] } }), [
+    { title: "Battery Voltage", value: "52.1", unit: "V" },
+  ]);
+  assert.deepEqual(normalizeLastData(undefined), []);
+});
+
+test("missing credentials are refused up front", () => {
+  assert.throws(() => new DessClient({ username: "", password: "x" }), DessError);
+  assert.throws(() => new DessClient({ username: "u", password: "p", profile: "nope" }), DessError);
+});

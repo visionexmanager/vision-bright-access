@@ -1,0 +1,367 @@
+name: Deploy inverter Alexa skill
+
+# Starts, updates and checks the Alexa skill backend that answers spoken
+# questions about the owner's solar inverter (services/inverter-alexa).
+#
+# ── What it touches ─────────────────────────────────────────────────────────
+#
+# One container, `visionex-inverter-alexa`, published on 127.0.0.1:8787 only.
+# It shares nothing with the website or the media processor but the machine.
+# `expose` is the only action that edits nginx: it adds two exact-match routes
+# under /internal/inverter-alexa/ to the TLS site, fenced by markers, tested with
+# `nginx -t`, and rolled back if the site stops answering.
+#
+# ── Secrets (Settings → Secrets and variables → Actions) ────────────────────
+#
+#   SERVER_HOST, SERVER_USER, SSH_PRIVATE_KEY   already used by the other deploys
+#   DESS_USER, DESS_PASSWORD                    the SmartESS login
+#   ALEXA_SKILL_ID                              from the Alexa developer console,
+#                                               after the skill is created; until it
+#                                               is set the skill refuses every call
+#
+# The repository is public and these logs are world-readable. Nothing here prints
+# a secret, a reading or a serial number; `probe` prints reading TITLES only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "status = report only. deploy = build and run. expose = publish through nginx. probe = list which readings the inverter reports (titles only)."
+        required: true
+        default: status
+        type: choice
+        options: [status, deploy, expose, probe]
+      profile:
+        description: "Account platform. SmartESS and DESS Monitor use the default."
+        required: false
+        default: dessmonitor_ess
+        type: choice
+        options: [dessmonitor_ess, shinemonitor_solar]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: inverter-alexa
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to the server
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the secrets are configured
+        env:
+          HOST:       ${{ secrets.SERVER_HOST }}
+          USER:       ${{ secrets.SERVER_USER }}
+          KEY:        ${{ secrets.SSH_PRIVATE_KEY }}
+          DESS_USER:  ${{ secrets.DESS_USER }}
+          DESS_PASS:  ${{ secrets.DESS_PASSWORD }}
+          SKILL_ID:   ${{ secrets.ALEXA_SKILL_ID }}
+          ACTION:     ${{ inputs.action }}
+        run: |
+          set -uo pipefail
+          missing=""
+          [ -z "$HOST" ] && missing="$missing SERVER_HOST"
+          [ -z "$USER" ] && missing="$missing SERVER_USER"
+          [ -z "$KEY" ]  && missing="$missing SSH_PRIVATE_KEY"
+          if [ "$ACTION" = deploy ]; then
+            [ -z "$DESS_USER" ] && missing="$missing DESS_USER"
+            [ -z "$DESS_PASS" ] && missing="$missing DESS_PASSWORD"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets:$missing"
+            exit 1
+          fi
+          if [ "$ACTION" = deploy ] && [ -z "$SKILL_ID" ]; then
+            echo "::warning::ALEXA_SKILL_ID is not set yet. The service will start but refuse every Alexa request until it is set and this action is run again."
+          fi
+          echo "Secrets present."
+
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -uo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            BatchMode yes
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh target 'echo connected' >/dev/null
+
+      - name: Report what is there now
+        run: |
+          set -uo pipefail
+          say() { echo "$*"; echo "$*" >>"$GITHUB_STEP_SUMMARY"; }
+          say "## Inverter skill: current state"
+          say '```'
+          ssh target 'bash -s' <<'REMOTE' | tee -a "$GITHUB_STEP_SUMMARY"
+          set -uo pipefail
+          if command -v docker >/dev/null 2>&1; then
+            echo "docker     : $(docker --version)"
+            echo "container  : $(sudo docker ps -a --filter name=visionex-inverter-alexa --format '{{.Status}}' 2>/dev/null | head -1)"
+          else
+            echo "docker     : not installed (run Deploy media processor > deploy once, it installs it)"
+          fi
+          echo "free RAM   : $(free -m | awk '/^Mem:/{print $7" MB available"}')"
+          echo "free disk  : $(df -h / | awk 'NR==2{print $4}')"
+          echo "port 8787  : $(curl -s --max-time 4 http://127.0.0.1:8787/healthz || echo 'nothing answering')"
+          SITE=""
+          for f in /etc/nginx/sites-enabled/*; do
+            [ -f "$f" ] || continue
+            grep -qE 'server_name[^;]*visionex' "$f" || continue
+            grep -qE 'ssl_certificate' "$f" || continue
+            SITE="$f"; break
+          done
+          echo "nginx site : $( [ -n "$SITE" ] && basename "$SITE" || echo 'no TLS site found')"
+          echo "route      : $( [ -n "$SITE" ] && (grep -q 'visionex-inverter-alexa' "$SITE" && echo installed || echo 'not installed') )"
+          echo "config ok  : $(sudo nginx -t >/dev/null 2>&1 && echo yes || echo 'NO')"
+          REMOTE
+          say '```'
+
+      - name: Check docker is present
+        if: inputs.action == 'deploy'
+        run: |
+          set -uo pipefail
+          ssh target 'command -v docker >/dev/null 2>&1' || {
+            echo "::error::Docker is not installed on the server. Run the 'Deploy media processor' workflow with action=deploy once; it installs Docker from the official repository."
+            exit 1
+          }
+
+      - name: Copy the service source
+        if: inputs.action == 'deploy'
+        run: |
+          set -uo pipefail
+          # Only the files the image needs. Nothing else on the server is written to.
+          tar -C services/inverter-alexa -czf /tmp/inverter-alexa.tgz package.json package-lock.json Dockerfile .dockerignore src
+          ssh target 'rm -rf ~/visionex-inverter-alexa && mkdir -p ~/visionex-inverter-alexa'
+          ssh target 'tar -xzf - -C ~/visionex-inverter-alexa' < /tmp/inverter-alexa.tgz
+          echo "Source copied."
+
+      - name: Send the settings
+        if: inputs.action == 'deploy'
+        env:
+          DESS_USER:  ${{ secrets.DESS_USER }}
+          DESS_PASS:  ${{ secrets.DESS_PASSWORD }}
+          SKILL_ID:   ${{ secrets.ALEXA_SKILL_ID }}
+          PROFILE:    ${{ inputs.profile }}
+        run: |
+          set -uo pipefail
+          # Written under `umask 077` and read by `--env-file`, so no value ever
+          # appears in argv on either machine (a `--env` value is visible in `ps`).
+          printf 'DESS_USER=%s\nDESS_PASSWORD=%s\nDESS_PROFILE=%s\nALEXA_SKILL_ID=%s\n' \
+            "$DESS_USER" "$DESS_PASS" "$PROFILE" "$SKILL_ID" \
+            | ssh target 'umask 077 && cat > ~/.visionex-inverter-alexa.env'
+          echo "Settings delivered."
+
+      - name: Build and run
+        if: inputs.action == 'deploy'
+        run: |
+          set -uo pipefail
+          ssh target 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          cd ~/visionex-inverter-alexa
+
+          echo "Building…"
+          sudo docker build -t visionex-inverter-alexa:latest . >/dev/null
+          echo "Built."
+
+          # Replaced, not duplicated.
+          sudo docker rm -f visionex-inverter-alexa >/dev/null 2>&1 || true
+
+          sudo docker run -d \
+            --name visionex-inverter-alexa \
+            --restart unless-stopped \
+            --publish 127.0.0.1:8787:8787 \
+            --env-file ~/.visionex-inverter-alexa.env \
+            --memory 256m \
+            --cpus 0.5 \
+            --pids-limit 100 \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            visionex-inverter-alexa:latest >/dev/null
+
+          # Docker has read it; it does not need to stay on disk.
+          rm -f ~/.visionex-inverter-alexa.env
+          echo "Started."
+          REMOTE
+
+      - name: Verify it answers and the account signed in
+        if: inputs.action == 'deploy'
+        run: |
+          set -uo pipefail
+          ssh target 'bash -s' <<'REMOTE'
+          set -uo pipefail
+          for i in $(seq 1 20); do
+            BODY=$(curl -s --max-time 3 http://127.0.0.1:8787/healthz || true)
+            case "$BODY" in *'"ok":true'*) echo "health      : the service answered"; break ;; esac
+            sleep 2
+            [ "$i" = 20 ] && { echo "health      : NOT answering"; sudo docker logs --tail 20 visionex-inverter-alexa 2>&1 | grep -E '^\{"event"' ; exit 1; }
+          done
+          # Start-up logs are events only: no credentials, readings or serials.
+          sleep 6
+          echo "-- start-up events --"
+          sudo docker logs --tail 10 visionex-inverter-alexa 2>&1 | grep -E '^\{"event"' || true
+          sudo docker logs visionex-inverter-alexa 2>&1 | grep -q '"warm_ok"' \
+            && echo "sign-in     : OK, the inverter data was read" \
+            || echo "sign-in     : NOT confirmed (see warm_failed above: wrong login, or the platform refused)"
+          REMOTE
+
+      - name: Confirm the website is untouched
+        if: inputs.action == 'deploy'
+        run: |
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 https://visionex.app)
+          echo "visionex.app -> HTTP $CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$CODE" = 200 ] || { echo '::error::The site is not answering.'; exit 1; }
+
+      - name: List which readings the inverter reports
+        if: inputs.action == 'probe'
+        run: |
+          set -uo pipefail
+          # Titles and units only - never values or serial numbers.
+          ssh target 'sudo docker exec visionex-inverter-alexa node src/probe.js' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish through nginx
+        if: inputs.action == 'expose'
+        run: |
+          set -uo pipefail
+          scp services/inverter-alexa/nginx/inverter-alexa.location.conf target:/tmp/vx-ia-location.conf
+          scp services/inverter-alexa/nginx/site-block.awk               target:/tmp/vx-ia-site-block.awk
+
+          say() { echo "$*"; echo "$*" >>"$GITHUB_STEP_SUMMARY"; }
+          say "## Exposing"
+          say '```'
+          ssh target 'bash -s' <<'REMOTE' | tee -a "$GITHUB_STEP_SUMMARY"
+          set -uo pipefail
+
+          # Chosen by which file terminates TLS, not alphabetically: two sites are
+          # enabled and both claim visionex.app, only one serves HTTPS. Globbed
+          # rather than `grep -r`, which does not follow symlinks it meets.
+          SITE=""
+          for f in /etc/nginx/sites-enabled/*; do
+            [ -f "$f" ] || continue
+            grep -qE 'server_name[^;]*visionex' "$f" || continue
+            grep -qE 'ssl_certificate' "$f" || continue
+            SITE="$f"; break
+          done
+          [ -n "$SITE" ] || { echo 'FATAL: no TLS-terminating nginx site matches visionex. Nothing was changed.'; exit 1; }
+          echo "site file    : $(basename "$SITE")"
+
+          # The skill must be running before it is made reachable.
+          curl -s --max-time 4 http://127.0.0.1:8787/healthz | grep -q '"ok":true' \
+            || { echo 'FATAL: the skill is not answering on 127.0.0.1:8787. Run action=deploy first. Nothing was changed.'; exit 1; }
+
+          STAMP=$(date +%Y%m%d-%H%M%S)
+          BACKUP="/etc/nginx/visionex-site-ia.${STAMP}.bak"
+          sudo cp "$SITE" "$BACKUP"
+          echo "backup       : $(basename "$BACKUP")"
+
+          restore() {
+            echo 'ROLLING BACK...'
+            sudo cp "$BACKUP" "$SITE"
+            if sudo nginx -t >/dev/null 2>&1; then
+              sudo systemctl reload nginx
+              echo 'restored     : config valid, nginx reloaded'
+            else
+              echo 'restored     : CONFIG STILL BROKEN - NEEDS ATTENTION'
+            fi
+          }
+
+          # Written to a temporary file first, so a failed insertion cannot leave a
+          # half-written site config behind.
+          if ! sudo awk -f /tmp/vx-ia-site-block.awk /tmp/vx-ia-location.conf "$BACKUP" > /tmp/vx-ia-site-new 2>/tmp/vx-ia-awk-err; then
+            echo "insertion    : FAILED ($(cat /tmp/vx-ia-awk-err))"
+            restore; exit 1
+          fi
+          sudo cp /tmp/vx-ia-site-new "$SITE"
+          echo "installed    : fenced between the visionex-inverter-alexa markers"
+
+          if ! sudo nginx -t >/dev/null 2>&1; then
+            echo 'nginx -t     : FAILED'
+            sudo nginx -t 2>&1 | sed 's/^/  /' | head -10
+            restore; exit 1
+          fi
+          echo 'nginx -t     : passed'
+          sudo systemctl reload nginx
+          sleep 2
+
+          # Over TLS with the Host header: plain http://127.0.0.1/ lands in the
+          # port-80 redirect block and says nothing about the 443 block.
+          PROBE="curl -sk --resolve visionex.app:443:127.0.0.1 --max-time 10"
+          LOCAL=$($PROBE -o /dev/null -w '%{http_code}' https://visionex.app/)
+          echo "site locally : $LOCAL"
+          case "$LOCAL" in 200|301|302) ;; *) echo 'The site stopped answering.'; restore; exit 1 ;; esac
+
+          # The SPA answers 200 with index.html for any unknown path, so a status
+          # code proves nothing: the body must be the service's own JSON.
+          BODY=$($PROBE https://visionex.app/internal/inverter-alexa/healthz)
+          case "$BODY" in
+            *'"ok":true'*) echo 'skill health  : the service answered through nginx' ;;
+            *) echo 'skill health  : NOT the service - the route is not live'; restore; exit 1 ;;
+          esac
+
+          # An unsigned call must be refused: the signature gate is in front.
+          REFUSED=$($PROBE -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' --data '{}' https://visionex.app/internal/inverter-alexa/alexa)
+          [ "$REFUSED" = 400 ] || [ "$REFUSED" = 403 ] || { echo "unsigned call : expected 400/403, got $REFUSED"; restore; exit 1; }
+          echo "unsigned call : refused ($REFUSED)"
+          rm -f /tmp/vx-ia-location.conf /tmp/vx-ia-site-block.awk /tmp/vx-ia-site-new /tmp/vx-ia-awk-err
+          echo 'done.'
+          REMOTE
+          STATUS=$?
+          say '```'
+          exit $STATUS
+
+      - name: Confirm from the internet
+        if: inputs.action == 'expose'
+        run: |
+          set -uo pipefail
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 https://visionex.app)
+          echo "visionex.app -> HTTP $CODE" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$CODE" != "200" ]; then
+            echo '::error::The site is not answering from outside. Rolling back.'
+            ssh target 'bash -s' <<'ROLLBACK'
+            set -uo pipefail
+            BACKUP=$(ls -t /etc/nginx/visionex-site-ia.*.bak 2>/dev/null | head -1)
+            SITE=""
+            for f in /etc/nginx/sites-enabled/*; do
+              [ -f "$f" ] || continue
+              grep -qE 'server_name[^;]*visionex' "$f" || continue
+              grep -qE 'ssl_certificate' "$f" || continue
+              SITE="$f"; break
+            done
+            if [ -n "${BACKUP:-}" ] && [ -n "${SITE:-}" ]; then
+              sudo cp "$BACKUP" "$SITE"
+              sudo nginx -t && sudo systemctl reload nginx
+              echo "rolled back to $(basename "$BACKUP")"
+            fi
+          ROLLBACK
+            exit 1
+          fi
+          BODY=$(curl -s --max-time 20 https://visionex.app/internal/inverter-alexa/healthz)
+          case "$BODY" in
+            *'"ok":true'*) echo 'skill route from the internet -> the service answered' | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *) echo '::error::The skill route is not answering from outside.'; exit 1 ;;
+          esac
+          echo "Alexa endpoint: https://visionex.app/internal/inverter-alexa/alexa" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy /tmp/inverter-alexa.tgz
