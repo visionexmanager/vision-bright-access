@@ -13,9 +13,9 @@ test("English answers", () => {
 
 test("Arabic answers for ar locales", () => {
   assert.equal(languageOf("ar-SA"), "ar");
-  assert.match(answer("battery", R, "ar-SA"), /البطارية على 86 بالمئة/);
-  assert.match(answer("grid", { gridOn: false }, "ar-SA"), /مقطوعة/);
-  assert.match(answer("solar", { pvWatts: 0 }, "ar-SA"), /لا تنتج/);
+  assert.match(answer("battery", R, "ar-SA"), /البطارية على 86 بالمية/);
+  assert.match(answer("grid", { gridOn: false }, "ar-SA"), /قاطعة/);
+  assert.match(answer("solar", { pvWatts: 0 }, "ar-SA"), /ما عم تنتج/);
 });
 
 test("a missing reading is said plainly, in the right language", () => {

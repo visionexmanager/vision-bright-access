@@ -36,7 +36,7 @@ test("inside a conversation the session stays open", async () => {
 
 test("Arabic locale gets Arabic speech", async () => {
   const out = await createSkill({ monitor: fakeMonitor() }).invoke(intent("GridIntent", { locale: "ar-SA" }));
-  assert.match(out.response.outputSpeech.ssml, /مقطوعة/);
+  assert.match(out.response.outputSpeech.ssml, /قاطعة/);
 });
 
 test("an old reading is flagged", async () => {
