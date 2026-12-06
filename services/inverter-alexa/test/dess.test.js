@@ -97,3 +97,33 @@ test("missing credentials are refused up front", () => {
   assert.throws(() => new DessClient({ username: "", password: "x" }), DessError);
   assert.throws(() => new DessClient({ username: "u", password: "p", profile: "nope" }), DessError);
 });
+
+test("error text never carries device serial or collector numbers", async () => {
+  const { fetchImpl } = scripted([
+    json({ err: 0, dat: { token: "TKN", secret: "SEC", expire: 3600 } }),
+    json({ err: 12, desc: "ERR_FORMAT_ERROR(pn: QE000000000001, devcode: 0, devaddr: 1, sn: DEV1A2B3C4D5E6F7A8)" }),
+    json({ err: 12, desc: "ERR_FORMAT_ERROR(pn: QE000000000001, sn: DEV1A2B3C4D5E6F7A8)" }),
+    json({ err: 12, desc: "ERR_NO_RECORD for DEV1A2B3C4D5E6F7A8" }),
+  ]);
+  const client = new DessClient({ username: "u", password: "p", fetchImpl, now: () => 1000 });
+  await assert.rejects(
+    client.lastData({ pn: "P", sn: "S", devcode: 0, devaddr: 1 }),
+    (error) => error instanceof DessError && !/QE0000|DEV1A2B|sn:/.test(error.message),
+  );
+});
+
+test("another read action is tried when the first is refused, and remembered", async () => {
+  const { fetchImpl, urls } = scripted([
+    json({ err: 0, dat: { token: "TKN", secret: "SEC", expire: 3600 } }),
+    json({ err: 12, desc: "ERR_FORMAT_ERROR(pn: X)" }),
+    json({ err: 0, dat: { pars: { bt_: [{ name: "Battery capacity", val: "80", unit: "%" }] } } }),
+    json({ err: 0, dat: { pars: { bt_: [{ name: "Battery capacity", val: "79", unit: "%" }] } } }),
+  ]);
+  const client = new DessClient({ username: "u", password: "p", fetchImpl, now: () => 1000 });
+  const device = { pn: "P", sn: "S", devcode: 0, devaddr: 1 };
+  assert.equal((await client.lastData(device)).length, 1);
+  assert.equal((await client.lastData(device)).length, 1);
+  assert.match(urls[1], /action=queryDeviceLastData/);
+  assert.match(urls[2], /action=queryDeviceParsEs/);
+  assert.match(urls[3], /action=queryDeviceParsEs/, "the working action is used first next time");
+});

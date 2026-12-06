@@ -29,5 +29,5 @@ createServer((req, res) => {
 // Warm the cache so the first spoken question is fast; a failure here is not fatal.
 monitor.warm().then(
   () => console.log(JSON.stringify({ event: "warm_ok" })),
-  (error) => console.error(JSON.stringify({ event: "warm_failed", type: error?.name ?? "Error" })),
+  (error) => console.error(JSON.stringify({ event: "warm_failed", type: error?.name ?? "Error", message: String(error?.message ?? "").slice(0, 80) })),
 );
