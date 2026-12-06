@@ -24,6 +24,8 @@ export const PROFILES = {
 // Public application key that the platform's own clients send at sign-in.
 const COMPANY_KEY = "bnrl_frRFjEz8Mkn";
 const REQUEST_TIMEOUT_MS = 12_000;
+// Read-only actions that return an inverter's latest values.
+const READ_ACTIONS = ["queryDeviceLastData", "queryDeviceParsEs", "querySPDeviceLastData"];
 const TOKEN_SAFETY_MARGIN_S = 120;
 
 const sha1 = (text) => createHash("sha1").update(text).digest("hex").toLowerCase();
@@ -33,6 +35,12 @@ const quotePlus = (value) =>
   encodeURIComponent(String(value))
     .replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
     .replace(/%20/g, "+");
+
+// The platform's error text can embed the device's serial and collector numbers
+// ("ERR_FORMAT_ERROR(pn: ..., sn: ...)"). This repository's logs are public, so
+// keep only the leading error name.
+export const safeDescription = (text) =>
+  String(text).replace(/\(.*$/s, "").replace(/\b[A-Za-z0-9]{10,}\b/g, "***").trim().slice(0, 80);
 
 export class DessError extends Error {
   constructor(message, code = null) {
@@ -95,7 +103,7 @@ export class DessClient {
     }
     if (!body || typeof body !== "object") throw new DessError("Invalid response from server");
     if ((body.err ?? 0) !== 0) {
-      throw new DessError(String(body.desc ?? `API error ${body.err}`), Number.isInteger(body.err) ? body.err : null);
+      throw new DessError(safeDescription(body.desc ?? `API error ${body.err}`), Number.isInteger(body.err) ? body.err : null);
     }
     return body;
   }
@@ -163,8 +171,26 @@ export class DessClient {
 
   /** Latest readings of one inverter, as a flat list of {title, value, unit}. */
   async lastData({ pn, sn, devcode, devaddr }) {
-    const body = await this.#call("queryDeviceLastData", { pn, devcode, devaddr, sn, i18n: "en" });
-    return normalizeLastData(body.dat);
+    // Different inverter families answer different read actions. Try the one that
+    // worked last time first, then the others; all are read-only.
+    const order = this.readAction
+      ? [this.readAction, ...READ_ACTIONS.filter((a) => a !== this.readAction)]
+      : READ_ACTIONS;
+    let failure = null;
+    for (const action of order) {
+      try {
+        const body = await this.#call(action, { pn, devcode, devaddr, sn, i18n: "en" });
+        const rows = normalizeLastData(body.dat);
+        if (!rows.length) continue;
+        this.readAction = action;
+        return rows;
+      } catch (error) {
+        if (error?.code == null) throw error; // transport or sign-in problem: do not mask it
+        failure = error;
+      }
+    }
+    if (failure) throw failure;
+    return [];
   }
 }
 
