@@ -1,0 +1,83 @@
+// HTTP front of the skill. Accepts only requests that Amazon signed for OUR skill.
+import { SkillRequestSignatureVerifier, TimestampVerifier } from "ask-sdk-express-adapter";
+
+const MAX_BODY_BYTES = 128 * 1024;
+const WINDOW_MS = 60_000;
+const MAX_REQUESTS_PER_WINDOW = 60;
+
+const send = (res, status, body) => {
+  res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
+  res.end(JSON.stringify(body));
+};
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(Object.assign(new Error("too large"), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+/**
+ * @param {{skill:{invoke:Function}, skillId:string, verifiers?:{verify:Function}[], now?:()=>number}} deps
+ */
+export function createHandler({ skill, skillId, verifiers, now = () => Date.now() }) {
+  const checks = verifiers ?? [new SkillRequestSignatureVerifier(), new TimestampVerifier(150_000)];
+  let windowStart = now();
+  let count = 0;
+
+  return async function handle(req, res) {
+    const path = (req.url ?? "").split("?")[0];
+    if (req.method === "GET" && path === "/healthz") return send(res, 200, { ok: true });
+    if (req.method !== "POST" || path !== "/alexa") return send(res, 404, { error: "not_found" });
+
+    if (now() - windowStart > WINDOW_MS) {
+      windowStart = now();
+      count = 0;
+    }
+    count += 1;
+    if (count > MAX_REQUESTS_PER_WINDOW) return send(res, 429, { error: "rate_limited" });
+
+    try {
+      const raw = await readBody(req);
+      for (const verifier of checks) await verifier.verify(raw, req.headers);
+
+      const envelope = JSON.parse(raw);
+      const applicationId = envelope?.session?.application?.applicationId ?? envelope?.context?.System?.application?.applicationId;
+      // A signed request from someone else's skill is still not ours to answer.
+      if (!skillId || applicationId !== skillId) return send(res, 403, { error: "wrong_skill" });
+
+      return send(res, 200, await skill.invoke(envelope));
+    } catch (error) {
+      if (error?.status === 413) return send(res, 413, { error: "too_large" });
+      const verification = typeof error?.name === "string" && /Verif|Signature|Timestamp/i.test(`${error.name}${error.message}`);
+      if (verification || error instanceof SyntaxError) return send(res, 400, { error: "bad_request" });
+      console.error(JSON.stringify({ event: "request_error", type: error?.name ?? "Error" }));
+      return send(res, 500, { error: "server_error" });
+    }
+  };
+}
+
+export function configFromEnv(env = process.env) {
+  const missing = ["DESS_USER", "DESS_PASSWORD"].filter((k) => !env[k]);
+  if (missing.length) throw new Error(`Missing environment: ${missing.join(", ")}`);
+  return {
+    username: env.DESS_USER,
+    password: env.DESS_PASSWORD,
+    profile: env.DESS_PROFILE || "dessmonitor_ess",
+    serial: env.DESS_SN || "",
+    skillId: env.ALEXA_SKILL_ID || "",
+    port: Number.parseInt(env.PORT || "8787", 10),
+    host: env.HOST || "127.0.0.1",
+  };
+}

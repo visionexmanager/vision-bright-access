@@ -1,0 +1,50 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "en-US": {
+          "name": "My Inverter",
+          "summary": "Ask about your solar inverter: battery, load, solar power and grid.",
+          "description": "Private skill that reads your own SmartESS solar inverter and answers spoken questions: battery level, house load, solar production and grid status.",
+          "examplePhrases": [
+            "Alexa, ask my inverter what is the battery level",
+            "Alexa, ask my inverter is the grid on",
+            "Alexa, open my inverter"
+          ],
+          "keywords": ["solar", "inverter", "battery"]
+        },
+        "ar-SA": {
+          "name": "مراقب الإنفيرتر",
+          "summary": "اسأل عن الإنفيرتر: البطارية والاستهلاك والطاقة الشمسية والشبكة.",
+          "description": "مهارة خاصة تقرأ بيانات الإنفيرتر الشمسي الخاص بك من SmartESS وتجيب على أسئلتك بالصوت: نسبة البطارية والاستهلاك وإنتاج الألواح وحالة الشبكة.",
+          "examplePhrases": [
+            "أليكسا، اسألي مراقب الإنفيرتر كم نسبة البطارية",
+            "أليكسا، اسألي مراقب الإنفيرتر هل الكهرباء موجودة",
+            "أليكسا، افتحي مراقب الإنفيرتر"
+          ],
+          "keywords": ["إنفيرتر", "طاقة شمسية", "بطارية"]
+        }
+      },
+      "isAvailableWorldwide": true,
+      "testingInstructions": "Personal skill for one inverter account; not submitted for certification.",
+      "category": "SMART_HOME",
+      "distributionCountries": []
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "uri": "https://visionex.app/internal/inverter-alexa/alexa",
+          "sslCertificateType": "Trusted"
+        }
+      }
+    },
+    "manifestVersion": "1.0",
+    "privacyAndCompliance": {
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false
+    }
+  }
+}
