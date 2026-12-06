@@ -108,6 +108,12 @@ export class DessClient {
     return body;
   }
 
+  /** One read-only request, for diagnostics. Only actions named in SURVEY reach it. */
+  async callRead(action, params) {
+    if (!SURVEY.some(([name]) => name === action)) throw new DessError("Action not allowed");
+    return this.#call(action, params);
+  }
+
   async #ensureToken() {
     if (this.token && this.now() < this.tokenExpiresAt) return;
     await this.authenticate();
@@ -149,6 +155,7 @@ export class DessClient {
       const collectors = await this.#collectorsOf(plant.pid);
       for (const collector of collectors) {
         const dat = (await this.#call("queryCollectorDevices", { pn: collector.pn })).dat ?? {};
+        (this.collectors ??= []).push({ pid: plant.pid, pn: collector.pn });
         this.shape = { fields: Object.keys(dat), deviceKeys: Object.keys((dat.dev ?? [])[0] ?? {}) };
         for (const dev of dat.dev ?? []) {
           devices.push({ pn: collector.pn, sn: dev.sn, devcode: dev.devcode, devaddr: dev.devaddr });
@@ -194,6 +201,45 @@ export class DessClient {
     if (failure) throw failure;
     return [];
   }
+}
+
+// Structure of a reply, never its values: key names, list lengths and the
+// titles of reading rows. Safe to print in a public log.
+export function describeShape(value, depth = 0) {
+  if (Array.isArray(value)) {
+    return `list(${value.length})${value.length && depth < 4 ? " of " + describeShape(value[0], depth + 1) : ""}`;
+  }
+  if (value && typeof value === "object") {
+    if (depth >= 4) return "{...}";
+    return "{" + Object.entries(value).map(([k, v]) => `${k}:${describeShape(v, depth + 1)}`).join(", ") + "}";
+  }
+  return typeof value === "string" ? "text" : typeof value;
+}
+
+// Read-only actions worth trying when the usual one is refused. Never a control action.
+const SURVEY = [
+  ["webQueryDeviceEs", (c) => ({ pn: c.pn, page: 0, pagesize: 50 })],
+  ["queryDeviceEnergyFlowEs", (d) => ({ pn: d.pn, devcode: d.devcode, devaddr: d.devaddr, sn: d.sn })],
+  ["queryDeviceParsEs", (d) => ({ pn: d.pn, devcode: d.devcode, devaddr: d.devaddr, sn: d.sn })],
+  ["queryDeviceLastData", (d) => ({ pn: d.pn, devcode: d.devcode, devaddr: d.devaddr, sn: d.sn, i18n: "en" })],
+  ["querySPDeviceLastData", (d) => ({ pn: d.pn, devcode: d.devcode, devaddr: d.devaddr, sn: d.sn, i18n: "en" })],
+  ["queryDeviceDataOneDay", (d) => ({ pn: d.pn, devcode: d.devcode, devaddr: d.devaddr, sn: d.sn, date: new Date().toISOString().slice(0, 10) })],
+];
+
+export async function survey(client) {
+  const devices = await client.listDevices();
+  const lines = [];
+  for (const [action, build] of SURVEY) {
+    const subject = action === "webQueryDeviceEs" ? (client.collectors ?? [])[0] : devices[0];
+    if (!subject) continue;
+    try {
+      const body = await client.callRead(action, build(subject));
+      lines.push(`${action}: ok ${describeShape(body.dat).slice(0, 700)}`);
+    } catch (error) {
+      lines.push(`${action}: ${error?.message ?? "error"} (code ${error?.code ?? "-"})`);
+    }
+  }
+  return lines;
 }
 
 /**

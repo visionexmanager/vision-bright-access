@@ -1,7 +1,7 @@
 // Prints which reading TITLES the inverter reports and which of them were
 // recognised. Titles and units only: never values, never serial numbers, so the
 // output is safe to read in a public CI log.
-import { DessClient } from "./dess.js";
+import { DessClient, survey } from "./dess.js";
 import { Monitor } from "./monitor.js";
 import { describeTitles } from "./readings.js";
 import { configFromEnv } from "./server.js";
@@ -25,5 +25,10 @@ try {
   const device = monitor.device;
   if (device) console.error(`device: devcode=${JSON.stringify(device.devcode)} devaddr=${JSON.stringify(device.devaddr)} pn_len=${String(device.pn).length} sn_len=${String(device.sn).length}`);
   for (const line of client.attempts ?? []) console.error(`tried ${line}`);
+  try {
+    for (const line of await survey(client)) console.error(`survey ${line}`);
+  } catch (inner) {
+    console.error(`survey failed: ${inner?.message ?? ""}`);
+  }
   process.exitCode = 1;
 }
