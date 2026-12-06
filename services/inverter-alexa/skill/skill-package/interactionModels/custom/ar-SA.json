@@ -1,7 +1,7 @@
 {
   "interactionModel": {
     "languageModel": {
-      "invocationName": "مراقب الإنفيرتر",
+      "invocationName": "نظام الطاقة",
       "intents": [
         {
           "name": "AMAZON.CancelIntent",

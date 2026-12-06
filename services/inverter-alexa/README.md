@@ -79,7 +79,7 @@ Actions ▸ **Deploy inverter Alexa skill** ▸ Run workflow، بالترتيب:
 
 ### 4) التجربة
 
-- «أليكسا، اسألي مراقب الإنفيرتر كم نسبة البطارية» (حساب Alexa عربي)
+- «أليكسا، اسألي نظام الطاقة كم نسبة البطارية» (حساب Alexa عربي)
 - "Alexa, ask my inverter what is the battery level" (حساب Alexa إنجليزي)
 
 عند تغيير الأسرار أو الكود، شغّل `deploy` من جديد (يستبدل الحاوية ولا يكرّرها).
