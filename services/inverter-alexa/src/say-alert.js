@@ -1,4 +1,5 @@
 // Sends one fixed message, to check the phone receives it from the server.
+import { KEYBOARD } from "./bot.js";
 import { configFromEnv } from "./server.js";
 import { telegram } from "./telegram.js";
 
@@ -8,7 +9,7 @@ if (!token || !chatId) {
   process.exitCode = 1;
 } else {
   try {
-    await telegram({ token, chatId })("هيدي تجربة تنبيه من السيرفر.");
+    await telegram({ token, chatId, keyboard: KEYBOARD })("هيدي تجربة تنبيه من السيرفر.");
     console.log("test alert accepted by Telegram");
   } catch (error) {
     console.error(`test alert failed: ${error?.message ?? "error"}`);

@@ -1,6 +1,7 @@
 // Entry point: wires the pieces together and starts listening.
 import { createServer } from "node:http";
 import { startAlerts } from "./alerts.js";
+import { KEYBOARD, startBot } from "./bot.js";
 import { DessClient } from "./dess.js";
 import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
@@ -38,9 +39,8 @@ monitor.warm().then(
 const alertsOn = Boolean(config.telegramToken && config.telegramChatId);
 console.log(JSON.stringify({ event: alertsOn ? "alerts_on" : "alerts_off" }));
 if (alertsOn) {
-  startAlerts({
-    monitor,
-    announce: telegram({ token: config.telegramToken, chatId: config.telegramChatId }),
-    log: (event) => console.log(JSON.stringify(event)),
-  });
+  const chat = { token: config.telegramToken, chatId: config.telegramChatId };
+  const log = (event) => console.log(JSON.stringify(event));
+  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), log });
+  startBot({ ...chat, monitor, log });
 }

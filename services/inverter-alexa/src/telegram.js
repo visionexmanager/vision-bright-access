@@ -1,15 +1,15 @@
-// The Telegram Bot API, just enough to send the owner a message.
+// The Telegram Bot API, just enough for the owner's messages and questions.
 // Telegram puts the token in the URL path, so no error here ever carries a URL.
 const API = "https://api.telegram.org";
 
-export async function telegramCall(token, method, body, fetchImpl = fetch) {
+export async function telegramCall(token, method, body, fetchImpl = fetch, timeoutMs = 10_000) {
   let response;
   try {
     response = await fetchImpl(`${API}/bot${token}/${method}`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body ?? {}),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     throw new Error(`Telegram unreachable (${error?.name ?? "error"})`);
@@ -41,8 +41,9 @@ export function pickChat(updates) {
 }
 
 /** @returns {(text:string, options?:{silent?:boolean})=>Promise<void>} */
-export function telegram({ token, chatId, fetchImpl = fetch }) {
+export function telegram({ token, chatId, keyboard, fetchImpl = fetch }) {
   return async function announce(text, { silent = false } = {}) {
-    await telegramCall(token, "sendMessage", { chat_id: chatId, text, disable_notification: silent }, fetchImpl);
+    const message = { chat_id: chatId, text, disable_notification: silent, ...(keyboard && { reply_markup: keyboard }) };
+    await telegramCall(token, "sendMessage", message, fetchImpl);
   };
 }
