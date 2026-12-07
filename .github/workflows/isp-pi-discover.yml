@@ -1,0 +1,52 @@
+name: ISP PI field discovery
+
+# Manual, main only, read-only. Runs deploy/pi-discover.mjs on the server with the
+# login already stored there. The script prints field names and types, never a
+# value; see its header.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isp-pi-discover
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the approved script
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Open the administrator connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          ADMIN_USER: ${{ secrets.SERVER_USER }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$HOST" ] && [ -n "$ADMIN_USER" ] && [ -n "$KEY" ] || { echo "::error::Admin SSH secrets are missing"; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_admin
+          chmod 600 ~/.ssh/id_admin
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_admin\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ConnectTimeout 15\n' "$HOST" "$ADMIN_USER" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Run on the server
+        shell: bash
+        run: |
+          set -euo pipefail
+          # stderr is dropped: an unexpected error message could carry an address.
+          ssh target 'sudo -n node --input-type=module' < services/isp-management/deploy/pi-discover.mjs 2>/dev/null
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_admin ~/.ssh/config
