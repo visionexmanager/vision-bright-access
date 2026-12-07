@@ -57,13 +57,17 @@ done < /etc/passwd
 
 section "logins, last 7 days"
 LOG=$(journalctl -u ssh -u sshd --since '7 days ago' --no-pager 2>/dev/null)
-echo "failed password: $(printf '%s' "$LOG" | grep -c 'Failed password')"
+echo "password failures (count) $(printf '%s' "$LOG" | grep -c 'Failed password')"
 echo "invalid user: $(printf '%s' "$LOG" | grep -c 'Invalid user')"
 echo "accepted publickey: $(printf '%s' "$LOG" | grep -c 'Accepted publickey')"
-echo "accepted password: $(printf '%s' "$LOG" | grep -c 'Accepted password')"
+echo "password logins accepted (count) $(printf '%s' "$LOG" | grep -c 'Accepted password')"
 printf '%s\n' "$LOG" | grep 'Accepted password' | sed -E 's/ port .*//' | tail -10
-echo "-- accepted: user, source, count"
-printf '%s\n' "$LOG" | grep -oE 'Accepted [a-z]+ for [^ ]+ from [^ ]+' | awk '{print $4" "$6" "$2}' | sort | uniq -c | sort -rn | head -25
+echo "-- accepted publickey: user, source, key (first 12 of its fingerprint)"
+printf '%s\n' "$LOG" | sed -nE 's/.*Accepted publickey for ([^ ]+) from ([^ ]+) .*SHA256:(.{12}).*/\1 \2 \3/p' | sort -u
+echo "-- authorized key fingerprints (first 12), by comment"
+for f in /root/.ssh/authorized_keys /home/*/.ssh/authorized_keys; do
+  [ -f "$f" ] && ssh-keygen -lf "$f" 2>/dev/null | sed -E 's/.*SHA256:(.{12})[^ ]* (.*)/\1 \2/'
+done
 echo "-- last"
 last -n 12 -i 2>/dev/null
 
@@ -128,7 +132,8 @@ if [ -n "${PID:-}" ]; then
   echo "cmdline: $(tr '\0' ' ' < "/proc/$PID/cmdline")"
   echo "unit: $(grep -oE '[^/]+\.service' "/proc/$PID/cgroup" | head -1)"
   CWD=$(readlink "/proc/$PID/cwd")
-  SCRIPT=$(tr '\0' '\n' < "/proc/$PID/cmdline" | grep -E '\.(sh|js|cjs|mjs|py|json)$' | head -1)
+  # pm2 rewrites the process title into one padded string: split on spaces too.
+  SCRIPT=$(tr '\0 ' '\n\n' < "/proc/$PID/cmdline" | grep -E '\.(sh|js|cjs|mjs|py)$' | head -1)
   case "${SCRIPT:-}" in /*|"") ;; *) SCRIPT="$CWD/$SCRIPT";; esac
   if [ -n "${SCRIPT:-}" ] && [ -f "$SCRIPT" ]; then
     echo "-- $SCRIPT ($(stat -c '%a %U' "$SCRIPT"))"; head -80 "$SCRIPT"
@@ -141,6 +146,17 @@ if [ -n "${PID:-}" ]; then
 else
   echo "nothing listens on 9000"
 fi
+
+section "survives a reboot"
+for s in ssh ssh.socket nginx docker fail2ban cron unattended-upgrades pm2-root; do echo "$s: $(systemctl is-enabled "$s" 2>/dev/null) / $(systemctl is-active "$s" 2>/dev/null)"; done
+journalctl -u pm2-root -n 5 --no-pager 2>/dev/null | cut -c1-200
+echo "pm2 saved list: $(grep -oE '"pm_exec_path": *"[^"]*"' /root/.pm2/dump.pm2 2>/dev/null | xargs)"
+echo "pm2 daemon: $(pgrep -af 'PM2' | head -1 | cut -c1-80)"
+for c in $(docker ps -q 2>/dev/null); do docker inspect "$c" --format '{{.Name}} restart={{.HostConfig.RestartPolicy.Name}}'; done
+grep -vE '^\s*(#|$)' /etc/cron.d/visionex-datahub 2>/dev/null
+
+section "env files: variable names only"
+for f in /var/www/*/.env; do [ -f "$f" ] && echo "$f: $(sed -nE 's/^[[:space:]]*(export )?([A-Za-z_][A-Za-z0-9_]*)=.*/\2/p' "$f" | xargs)"; done
 
 section "secret files"
 find /etc /opt /srv /var/www /root /home -xdev -maxdepth 5 -type f \( -name '.env' -o -name '*.env' -o -name '*.pem' -path '*private*' \) ! -path '*/node_modules/*' -printf '%m %u %p\n' 2>/dev/null | head -40
