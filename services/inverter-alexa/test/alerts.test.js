@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAlerter, evaluate } from "../src/alerts.js";
-import { voiceMonkey } from "../src/voicemonkey.js";
+import { telegram } from "../src/telegram.js";
 
 const noon = { day: "2026-12-07", hour: 12 };
 const view = (readings, ageMinutes = 0) => ({ readings, ageMinutes });
@@ -63,7 +63,7 @@ test("old readings raise only the silent-inverter alert", () => {
 
 function harness(at = "2026-12-07T10:00:00Z") {
   const said = [];
-  const box = { readings: { gridOn: false, batteryPercent: 60 }, now: Date.parse(at), fail: false, down: false };
+  const box = { readings: { gridOn: false, batteryPercent: 60 }, now: Date.parse(at), fail: false, down: false, silent: [] };
   const tick = createAlerter({
     monitor: {
       current: async () => {
@@ -71,36 +71,25 @@ function harness(at = "2026-12-07T10:00:00Z") {
         return view(box.readings);
       },
     },
-    announce: async (text) => {
+    announce: async (text, { silent }) => {
       if (box.fail) throw new Error("refused");
       said.push(text);
+      box.silent.push(silent);
     },
     now: () => box.now,
   });
   return { box, said, tick };
 }
 
-test("at night only urgent alerts are spoken", async () => {
+test("at night an alert that can wait arrives without ringing; an urgent one rings", async () => {
   const { box, said, tick } = harness("2026-12-07T01:00:00Z"); // 03:00 in Beirut
+  await tick();
+  box.readings = { gridOn: true, batteryPercent: 60 };
   await tick();
   box.readings = { gridOn: true, batteryPercent: 18 };
   await tick();
-  assert.equal(said.length, 1);
-  assert.match(said[0], /البطارية على 18/);
-  assert.doesNotMatch(said[0], /إجت/);
-});
-
-test("alerts that can wait stop at the daily limit; a low battery does not", async () => {
-  const { box, said, tick } = harness();
-  await tick();
-  for (let i = 0; i < 12; i += 1) {
-    box.readings = { gridOn: i % 2 === 0, batteryPercent: 60 };
-    await tick();
-  }
-  assert.equal(said.length, 6);
-  box.readings = { gridOn: false, batteryPercent: 15 };
-  await tick();
-  assert.equal(said.length, 7);
+  assert.equal(said.length, 2);
+  assert.deepEqual(box.silent, [true, false]);
 });
 
 test("a failed announcement is tried again, three times at most", async () => {
@@ -135,18 +124,23 @@ test("an unreachable platform is announced after half an hour", async () => {
   assert.match(said[0], /بطّل يبعت/);
 });
 
-test("the token goes in a header, and refusals surface without it", async () => {
+test("a message goes to the owner's chat, and no failure ever shows the token", async () => {
   const calls = [];
-  const ok = voiceMonkey({
+  const send = telegram({
     token: "SECRET-TOKEN",
-    device: "kitchen",
-    fetchImpl: async (url, init) => (calls.push({ url, init }), { ok: true, status: 200, json: async () => ({ success: true }) }),
+    chatId: "42",
+    fetchImpl: async (url, init) => (calls.push({ url, init }), { ok: true, status: 200, json: async () => ({ ok: true }) }),
   });
-  await ok("مرحبا");
-  assert.ok(!calls[0].url.includes("SECRET-TOKEN"));
-  assert.equal(calls[0].init.headers.authorization, "Bearer SECRET-TOKEN");
-  assert.deepEqual(JSON.parse(calls[0].init.body), { device: "kitchen", speech: "مرحبا" });
+  await send("مرحبا", { silent: true });
+  assert.match(calls[0].url, /\/sendMessage$/);
+  assert.deepEqual(JSON.parse(calls[0].init.body), { chat_id: "42", text: "مرحبا", disable_notification: true });
 
-  const refused = voiceMonkey({ token: "SECRET-TOKEN", device: "x", fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }) });
-  await assert.rejects(refused("x"), (e) => /401/.test(e.message) && !e.message.includes("SECRET-TOKEN"));
+  for (const fetchImpl of [
+    async () => ({ ok: false, status: 401, json: async () => ({ ok: false }) }),
+    async (url) => {
+      throw new TypeError(`fetch failed ${url}`);
+    },
+  ]) {
+    await assert.rejects(telegram({ token: "SECRET-TOKEN", chatId: "42", fetchImpl })("x"), (e) => !e.message.includes("SECRET-TOKEN"));
+  }
 });

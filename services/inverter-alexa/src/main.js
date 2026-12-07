@@ -5,7 +5,7 @@ import { DessClient } from "./dess.js";
 import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
-import { voiceMonkey } from "./voicemonkey.js";
+import { telegram } from "./telegram.js";
 
 const config = configFromEnv();
 const monitor = new Monitor({
@@ -34,13 +34,13 @@ monitor.warm().then(
   (error) => console.error(JSON.stringify({ event: "warm_failed", type: error?.name ?? "Error", message: String(error?.message ?? "").slice(0, 80) })),
 );
 
-// Spoken alerts are off until both values are configured.
-const alertsOn = Boolean(config.alertToken && config.alertDevice);
+// Alerts are off until both values are configured.
+const alertsOn = Boolean(config.telegramToken && config.telegramChatId);
 console.log(JSON.stringify({ event: alertsOn ? "alerts_on" : "alerts_off" }));
 if (alertsOn) {
   startAlerts({
     monitor,
-    announce: voiceMonkey({ token: config.alertToken, device: config.alertDevice }),
+    announce: telegram({ token: config.telegramToken, chatId: config.telegramChatId }),
     log: (event) => console.log(JSON.stringify(event)),
   });
 }
