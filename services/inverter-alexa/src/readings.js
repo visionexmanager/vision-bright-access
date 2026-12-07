@@ -22,8 +22,10 @@ const FIELDS = {
   dischargeAmps: { match: [/battery.*discharg.*current/i], exclude: [/max|setting|set\b/i] },
   loadWatts: {
     match: [/output.*active.*power/i, /^load\s*power/i, /^ac\s*output\s*power/i, /^output\s*power/i],
-    exclude: [/apparent|va\b|rating|rated/i],
+    exclude: [/apparent|va\b|rating|rated|no[mn]i[mn]al/i],
   },
+  // The inverter's own limit; the platform spells it "Nonimal".
+  ratedWatts: { match: [/^(no[mn]i[mn]al|rated)\s*output\s*active\s*power/i], exclude: [] },
   loadPercent: { match: [/load\s*(percent|percentage|rate|%)/i, /output\s*load/i], exclude: [] },
   pvVolts: { match: [/^pv\d*\s*(input\s*)?voltage/i], exclude: [/max|min|rated|nominal/i] },
   outputVolts: { match: [/^(ac\s*)?output\s*voltage/i], exclude: [/rating|rated|nominal|setting/i] },
@@ -113,7 +115,7 @@ export function combine(list) {
   }
   const values = (key) => list.map((r) => r[key]).filter((v) => v !== undefined);
   const sum = (items) => items.reduce((a, b) => a + b, 0);
-  for (const key of ["pvWatts", "pvAmps", "loadWatts", "chargeAmps", "dischargeAmps"]) {
+  for (const key of ["pvWatts", "pvAmps", "loadWatts", "ratedWatts", "chargeAmps", "dischargeAmps"]) {
     if (values(key).length) out[key] = sum(values(key));
   }
   if (values("loadPercent").length) out.loadPercent = sum(values("loadPercent")) / values("loadPercent").length;

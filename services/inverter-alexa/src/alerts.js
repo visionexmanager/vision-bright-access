@@ -1,5 +1,6 @@
 // Alerts to the owner's phone. Watches the readings and says something once when something
 // changes. The sentences are the owner's: Lebanese Arabic only.
+import { arDuration, arPower, week } from "./insights.js";
 import { wallClock } from "./monitor.js";
 
 const POLL_MS = 60_000;
@@ -8,6 +9,10 @@ const BATTERY_STEPS = [50, 20, 5];
 const REARM_MARGIN = 5;
 const SUMMARY_HOUR = 19;
 const MAX_SEND_ATTEMPTS = 3;
+const NIGHT_LOAD_WATTS = 800;
+const GRID_CHARGE_WATTS = 300; // more than the panels could be giving
+const WEAK_SOLAR_WATTS = 300;
+const TIMERS = ["nightSince", "chargeSince", "weakSince"];
 
 const quiet = (hour) => hour >= 23 || hour < 7;
 const round = (n) => Math.round(n * 10) / 10;
@@ -23,12 +28,35 @@ function batteryText(step, percent) {
 const lowestStep = (percent, margin = 0) =>
   BATTERY_STEPS.filter((step) => (margin ? percent < step + margin : percent <= step)).at(-1) ?? null;
 
+// True once `condition` has held for `minutes` without a break.
+function held(state, key, condition, at, minutes) {
+  if (!condition) {
+    delete state[key];
+    return false;
+  }
+  state[key] ??= at;
+  return at - state[key] >= minutes * 60_000;
+}
+
+function morning(percent, low, today) {
+  const lines = [`صباح الخير. البطارية على ${Math.round(percent)} بالمية`];
+  if (low !== undefined) lines[0] += `، وأوطى شي بالليل وصلت ${Math.round(low)}`;
+  lines[0] += ".";
+  if (today?.seenMinutes >= 4 * 60) {
+    lines.push(
+      today.gridMinutes ? `من نص الليل كهربا الدولة إجت ${arDuration(today.gridMinutes)}.` : "من نص الليل ما إجت كهربا الدولة.",
+    );
+  }
+  return lines.join(" ");
+}
+
 /**
  * What changed since `previous` (undefined on the first look, which only records
  * how things are, apart from a battery that is already low).
+ * `history` is only needed for the morning and weekly reports.
  * @returns {{state:object, alerts:{text:string, urgent:boolean}[]}}
  */
-export function evaluate(previous, { readings: r, ageMinutes }, { day, hour }) {
+export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at = 0 }, history) {
   const first = !previous;
   const state = { ...previous };
   const alerts = [];
@@ -37,6 +65,7 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour }) {
   if (ageMinutes >= SILENT_MINUTES) {
     if (!state.silent) say(SILENT);
     state.silent = true;
+    for (const timer of TIMERS) delete state[timer];
     return { state, alerts }; // old readings say nothing about now
   }
   state.silent = false;
@@ -82,6 +111,49 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour }) {
     state.fault = fault;
   }
 
+  // Each of these is said at most once a day.
+  const once = (key, text, urgent) => {
+    if (state[key] === day) return;
+    state[key] = day;
+    say(text, urgent);
+  };
+
+  const heavyNight = hour < 6 && r.loadWatts > NIGHT_LOAD_WATTS;
+  if (held(state, "nightSince", heavyNight, at, 15)) {
+    // It rings only when the battery is what is paying for it.
+    once("nightDay", `انتبه: البيت عم يصرف ${arPower(r.loadWatts)} بالليل من أكتر من ربع ساعة. في شي تقيل شغّال؟`, r.gridOn === false);
+  }
+
+  const gridCharge = (r.chargeAmps ?? 0) * (r.batteryVolts ?? 0) - (r.pvWatts ?? 0);
+  const chargingByDay = hour >= 9 && hour < 15 && r.gridOn === true && gridCharge > GRID_CHARGE_WATTS;
+  if (held(state, "chargeSince", chargingByDay, at, 20)) {
+    once(
+      "chargeDay",
+      `كهربا الدولة عم تشحن البطارية بالنهار (حوالي ${arPower(gridCharge)}). إذا ما بدك هيك، اسأل يلي ركّب النظام عن إعداد أولوية الشحن (Charger Source Priority).`,
+    );
+  }
+
+  const weak = hour >= 11 && hour < 14 && r.pvWatts < WEAK_SOLAR_WATTS && percent < 80;
+  if (held(state, "weakSince", weak, at, 30)) {
+    once("weakDay", `الإنتاج ضعيف بنص النهار: ${arPower(r.pvWatts)}، والبطارية على ${Math.round(percent)} بالمية. يمكن غيم، أو الألواح بدها تنضيف، أو في شي فاصل.`);
+  }
+
+  if (percent !== undefined) {
+    if (hour < 7) {
+      state.low = state.lowDay === day ? Math.min(state.low, percent) : percent;
+      state.lowDay = day;
+    } else if (hour < 10 && state.morningDay !== day) {
+      if (!first) say(morning(percent, state.lowDay === day ? state.low : undefined, history?.day(day)));
+      state.morningDay = day;
+    }
+  }
+
+  const sunday = new Date(`${day}T00:00:00Z`).getUTCDay() === 0;
+  if (history && sunday && hour >= SUMMARY_HOUR && state.weekDay !== day) {
+    if (!first) say(`تقرير الأسبوع: ${week(history.days(), { day, hour })}`);
+    state.weekDay = day;
+  }
+
   if (hour >= SUMMARY_HOUR && state.summaryDay !== day && r.energyTodayKwh !== undefined) {
     if (!first) {
       say(
@@ -97,21 +169,25 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour }) {
 
 /**
  * @param {{monitor:{current:Function}, announce:(text:string, options:{silent:boolean})=>Promise<void>,
- *          timeZone?:string, now?:()=>number, log?:(event:object)=>void}} deps
+ *          timeZone?:string, now?:()=>number, log?:(event:object)=>void,
+ *          history?:object, mute?:{until:number}}} deps
  * @returns {()=>Promise<void>} one look at the inverter
  */
-export function createAlerter({ monitor, announce, timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {} }) {
+export function createAlerter({
+  monitor, announce, history, mute = { until: 0 }, timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
+}) {
   let state;
   let attempts = 0;
   let downSince = null;
 
   return async function tick() {
-    const clock = wallClock(now(), timeZone);
+    const clock = { ...wallClock(now(), timeZone), at: now() };
     let result;
     try {
       const view = await monitor.current();
       downSince = null;
-      result = evaluate(state, view, clock);
+      history?.record(view);
+      result = evaluate(state, view, clock, history);
     } catch {
       // The platform itself is unreachable: treated like a silent inverter.
       downSince ??= now();
@@ -120,8 +196,9 @@ export function createAlerter({ monitor, announce, timeZone = "Asia/Beirut", now
     }
 
     const due = result.alerts;
-    // At night only an urgent message makes the phone ring; the rest still arrive.
-    const silent = quiet(clock.hour) && !due.some((a) => a.urgent);
+    // At night, or when asked to hush, only an urgent message makes the phone
+    // ring; the rest still arrive.
+    const silent = (quiet(clock.hour) || clock.at < mute.until) && !due.some((a) => a.urgent);
     if (due.length) {
       try {
         await announce(due.map((a) => a.text).join("\n"), { silent });

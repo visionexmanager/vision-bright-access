@@ -20,6 +20,8 @@ name: Deploy inverter Alexa skill
 #                                               is set the skill refuses every call
 #   TELEGRAM_TOKEN, TELEGRAM_CHAT_ID            optional: alerts to the owner's phone.
 #                                               Without both, alerts stay off
+#   INVERTER_BATTERY_WH, INVERTER_HEATER_WATTS  optional: battery bank size and heater
+#                                               power, for the Telegram estimates
 #
 # The repository is public and these logs are world-readable. Nothing here prints
 # a secret, a reading or a serial number; `probe` prints reading TITLES only.
@@ -165,12 +167,14 @@ jobs:
           TG_TOKEN:   ${{ secrets.TELEGRAM_TOKEN }}
           TG_CHAT:    ${{ secrets.TELEGRAM_CHAT_ID }}
           PROFILE:    ${{ inputs.profile }}
+          BATTERY_WH: ${{ secrets.INVERTER_BATTERY_WH }}
+          HEATER_W:   ${{ secrets.INVERTER_HEATER_WATTS }}
         run: |
           set -uo pipefail
           # Written under `umask 077` and read by `--env-file`, so no value ever
           # appears in argv on either machine (a `--env` value is visible in `ps`).
-          printf 'DESS_USER=%s\nDESS_PASSWORD=%s\nDESS_PROFILE=%s\nALEXA_SKILL_ID=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\n' \
-            "$DESS_USER" "$DESS_PASS" "$PROFILE" "$SKILL_ID" "$TG_TOKEN" "$TG_CHAT" \
+          printf 'DESS_USER=%s\nDESS_PASSWORD=%s\nDESS_PROFILE=%s\nALEXA_SKILL_ID=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nBATTERY_WH=%s\nHEATER_WATTS=%s\n' \
+            "$DESS_USER" "$DESS_PASS" "$PROFILE" "$SKILL_ID" "$TG_TOKEN" "$TG_CHAT" "$BATTERY_WH" "$HEATER_W" \
             | ssh target 'umask 077 && cat > ~/.visionex-inverter-alexa.env'
           echo "Settings delivered."
 
@@ -199,6 +203,7 @@ jobs:
             --pids-limit 100 \
             --read-only \
             --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+            --volume visionex-inverter-alexa-data:/data \
             --cap-drop ALL \
             --security-opt no-new-privileges \
             visionex-inverter-alexa:latest >/dev/null

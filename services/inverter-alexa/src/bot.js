@@ -1,25 +1,30 @@
-// Questions from the owner's Telegram chat, answered with the same sentences the
-// Alexa skill speaks. Long polling, so nothing new is exposed to the internet.
+// Questions from the owner's Telegram chat, answered with the sentences the
+// Alexa skill speaks and a few that only the chat has. Long polling, so nothing new is exposed to the internet.
 // Only the configured chat is answered; everyone else gets silence.
+import { History } from "./history.js";
+import { gridHours, heater, runtime, week } from "./insights.js";
+import { wallClock } from "./monitor.js";
 import { answer, messages } from "./speech.js";
 import { telegram, telegramCall } from "./telegram.js";
 
-const QUESTIONS = [
-  ["battery", "البطارية"],
-  ["solar", "الإنتاج"],
-  ["load", "المصروف"],
-  ["compare", "الألواح مكفّية؟"],
-  ["today", "إنتاج اليوم"],
-  ["grid", "كهربا الدولة"],
-  ["status", "كل شي"],
+// One inner list is one row of buttons.
+const ROWS = [
+  [["battery", "البطارية"], ["runtime", "بتكفّي البطارية؟"]],
+  [["solar", "الإنتاج"], ["load", "المصروف"]],
+  [["compare", "الألواح مكفّية؟"], ["heater", "فيني شغّل السخان؟"]],
+  [["grid", "كهربا الدولة"], ["gridhours", "ساعات الدولة"]],
+  [["today", "إنتاج اليوم"], ["week", "تقرير الأسبوع"]],
+  [["status", "كل شي"]],
+  [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
 ];
+const QUESTIONS = ROWS.flat();
+const MUTE_MS = 2 * 60 * 60 * 1000;
 const TOPICS = new Set(QUESTIONS.map(([topic]) => topic));
 const LONG_POLL_SECONDS = 50;
 
 // Inline buttons: their presses reach a bot in a group even in privacy mode.
-const buttons = QUESTIONS.map(([topic, text]) => ({ text, callback_data: topic }));
 export const KEYBOARD = {
-  inline_keyboard: Array.from({ length: Math.ceil(buttons.length / 2) }, (_, i) => buttons.slice(i * 2, i * 2 + 2)),
+  inline_keyboard: ROWS.map((row) => row.map(([topic, text]) => ({ text, callback_data: topic }))),
 };
 
 const COMMANDS = [["menu", "أزرار الأسئلة"], ...QUESTIONS].map(([command, description]) => ({ command, description }));
@@ -33,12 +38,25 @@ export function readQuestion({ message, callback_query: query }, chatId) {
   return topic === "menu" || TOPICS.has(topic) ? { topic, queryId: query?.id } : null;
 }
 
-async function answerFor(topic, monitor) {
+async function answerFor(topic, { monitor, history, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
+  if (topic === "mute") {
+    mute.until = now() + MUTE_MS;
+    return "تمام، التنبيهات العادية رح توصل بلا رنّة لساعتين، للمجموعة كلها. المهمة بتضل ترن.";
+  }
+  if (topic === "unmute") {
+    mute.until = 0;
+    return "رجعت الرنّة.";
+  }
+  if (topic === "gridhours" || topic === "week") {
+    const clock = wallClock(now(), timeZone);
+    return topic === "week" ? week(history.days(), clock) : gridHours(history.day(clock.day), history.gridNow());
+  }
   try {
     const { readings, ageMinutes } = await monitor.current();
-    const text = answer(topic, readings, "ar-SA");
+    const estimate = { runtime, heater }[topic];
+    const text = estimate ? estimate(readings, settings) : answer(topic, readings, "ar-SA");
     return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
   } catch {
     return t.failed;
@@ -46,10 +64,16 @@ async function answerFor(topic, monitor) {
 }
 
 /**
- * @param {{token:string, chatId:string, monitor:{current:Function}, fetchImpl?:typeof fetch}} deps
+ * @param {{token:string, chatId:string, monitor:{current:Function}, history?:object,
+ *          settings?:{batteryWh?:number, heaterWatts?:number}, mute?:{until:number},
+ *          timeZone?:string, now?:()=>number, fetchImpl?:typeof fetch}} deps
  * @returns {()=>Promise<void>} one round of waiting for questions
  */
-export function createBot({ token, chatId, monitor, fetchImpl = fetch }) {
+export function createBot({
+  token, chatId, monitor, history = new History(), settings = {}, mute = { until: 0 },
+  timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+}) {
+  const sources = { monitor, history, settings, mute, timeZone, now };
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
   let offset;
 
@@ -75,7 +99,7 @@ export function createBot({ token, chatId, monitor, fetchImpl = fetch }) {
         await telegramCall(token, "answerCallbackQuery", { callback_query_id: question.queryId }, fetchImpl).catch(() => {});
       }
       // Quietly, so one person's question does not ring the others' phones.
-      await send(await answerFor(question.topic, monitor), { silent: true });
+      await send(await answerFor(question.topic, sources), { silent: true });
     }
   };
 }
