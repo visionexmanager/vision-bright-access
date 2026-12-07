@@ -64,7 +64,7 @@ try {
 
   let chat = await findChat(token);
   while (!chat) {
-    await ask("ضيف البوت على المجموعة (أو ابعتلو كلمة)، وبعدين ارجع هون واضغط Enter: ");
+    await ask("ضيف البوت على المجموعة (وإذا هو فيها، طلّعو ورجاع ضيفو)، وبعدين اضغط Enter هون: ");
     chat = await findChat(token);
   }
   const yes = await ask(`التنبيهات رح تروح لـ ${nameOf(chat)}. صح؟ اكتب y أو نعم: `);
