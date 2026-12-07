@@ -23,12 +23,12 @@ import {
   ISP_PENDING_MINUTES,
   ispResultText,
   ispStep,
-  notConnectedExecutor,
   parseIspCommand,
   parseIspTap,
   type IspInput,
   type IspPending,
 } from "../_shared/whatsappIspOwner.ts";
+import { ispExecutor } from "../_shared/whatsappIspBridge.ts";
 import { notifyBuyerByReference } from "../_shared/subscriptionOrderNotify.ts";
 import {
   createEmbedding,
@@ -757,7 +757,7 @@ async function handleIspOwner(
   }
 
   if (step.run) {
-    const result = await notConnectedExecutor(step.run);
+    const result = await ispExecutor(pending?.lang ?? "ar")(step.run);
     await db.from("audit_logs").insert({
       action: "owner_isp_action",
       entity_type: "owner_command",

@@ -405,10 +405,5 @@ export function ispStep(
   return idle(t(T.nothingWaiting, lang), null);
 }
 
-/** The executor the webhook uses until the ISP service is connected. */
-export const notConnectedExecutor = async (_request: IspRequest): Promise<IspResult> => ({
-  ok: false,
-  reason: "not_connected",
-});
-
+/** What runs a confirmed step; the connected one is in `whatsappIspBridge.ts`. */
 export type IspExecutor = (request: IspRequest) => Promise<IspResult>;

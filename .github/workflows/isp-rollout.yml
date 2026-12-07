@@ -1,0 +1,47 @@
+name: ISP WhatsApp status rollout
+
+# Runs once, when this file reaches main: the two manual deploys that put the
+# owner's WhatsApp "customer status" live, in order, so nobody has to be at a
+# computer. The second starts only if the first succeeds. The webhook itself is
+# deployed by the usual Deploy workflow.
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/isp-rollout.yml]
+
+permissions:
+  contents: read
+  # Only to start the two workflows below with the run's own token.
+  actions: write
+
+concurrency:
+  group: isp-rollout
+  cancel-in-progress: false
+
+jobs:
+  rollout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - name: Deploy the ISP bridge, then the media processor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          deploy() {
+            before=$(gh run list --workflow "$1" --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+            gh workflow run "$1" --ref main -f action=deploy >/dev/null
+            id=$before
+            for _ in $(seq 30); do
+              sleep 5
+              id=$(gh run list --workflow "$1" --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+              [ "$id" != "$before" ] && break
+            done
+            [ "$id" != "$before" ] || { echo "::error::$1 did not start"; exit 1; }
+            gh run watch "$id" --exit-status >/dev/null || { echo "::error::$1 failed (run $id)"; exit 1; }
+            echo "$1: deployed"
+          }
+          deploy deploy-isp-bridge.yml
+          deploy deploy-media-processor.yml

@@ -54,6 +54,8 @@ jobs:
           trap 'ssh target "rm -f $remote" || true' EXIT
           scp -q services/isp-management/deploy/write-pi-env.sh "target:$remote"
           printf "PI_BASE_URL='https://%s'\nPI_USERNAME='%s'\nPI_PASSWORD='%s'\n" "$PI_HOST" "$PI_USER" "$PI_PASS" | ssh target "sudo -n bash $remote"
+          # The bridge reads the login at start, so a changed password needs a restart.
+          ssh target 'sudo docker restart visionex-isp-bridge >/dev/null 2>&1 && echo "bridge: restarted" || echo "bridge: not running"'
 
       - name: Forget the key
         if: always()
