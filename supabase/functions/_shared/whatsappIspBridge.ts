@@ -21,6 +21,7 @@ export interface IspSubscriber {
   package?: string;
   expires?: string;
   online?: boolean;
+  daysLeft?: number;
 }
 
 export interface IspBridgeAnswer {
@@ -55,6 +56,7 @@ export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string 
     s.online === undefined ? "" : `${ar ? "متصل هلق" : "Online now"}: ${s.online ? (ar ? "أي" : "Yes") : (ar ? "لأ" : "No")}`,
     s.package ? `${ar ? "الباقة" : "Plan"}: ${s.package}` : "",
     s.expires ? `${ar ? "بتنتهي" : "Expires"}: ${s.expires}` : "",
+    s.daysLeft === undefined ? "" : `${ar ? "الأيام الباقية" : "Days left"}: ${s.daysLeft}`,
   ];
   return lines.filter(Boolean).join("\n");
 }

@@ -44,6 +44,12 @@ const iso = (v: unknown): string | undefined => {
 };
 
 export function normalizeStatus(o: Obj): Status {
+  // The list rows PI really returns: `status` is only a colour, the state is in 0/1 flags.
+  if (typeof o.expired === "number") {
+    if (o.line_cancelled) return "TERMINATED";
+    if (o.system_blocked) return "SUSPENDED";
+    return o.expired ? "EXPIRED" : "ACTIVE";
+  }
   const raw = pick(o, ["status", "state", "account_status", "user_status"]);
   if (typeof raw === "string") {
     const s = raw.toLowerCase();
@@ -67,7 +73,7 @@ export function mapCustomer(o: Obj): Customer | null {
   return {
     externalId,
     username,
-    fullName: str(pick(o, ["full_name", "fullname", "name"])) ?? ([first, last].filter(Boolean).join(" ") || undefined),
+    fullName: str(pick(o, ["full_name", "fullname", "name", "shortname"])) ?? ([first, last].filter(Boolean).join(" ") || undefined),
     phone: str(pick(o, ["phone", "mobile", "phone_number", "mobilenumber"])),
     email: str(pick(o, ["email", "mail"])),
     address: str(pick(o, ["address", "location"])),
@@ -80,11 +86,11 @@ export function mapService(o: Obj, username: string): ServiceInfo {
     externalId: str(pick(o, ["service_id", "serviceid", "srvid", "id"])) ?? username,
     username,
     serviceType: str(pick(o, ["service_type", "type"])),
-    package: str(pick(o, ["service_name", "service", "package", "plan", "srvname"])),
+    package: str(pick(o, ["service_name", "servicename", "service", "package", "plan", "srvname"])),
     speed: str(pick(o, ["speed", "bandwidth", "rate_limit", "download_speed"])),
     status: normalizeStatus(o),
     activationDate: iso(pick(o, ["activation_date", "created_at", "start_date", "registered"])),
-    expirationDate: iso(pick(o, ["expiration", "expiration_date", "expiry", "expire_date", "expires_at"])),
+    expirationDate: iso(pick(o, ["expiration", "expiration_date", "expire_datetime", "expiry", "expire_date", "expires_at"])),
     suspensionDate: iso(pick(o, ["suspension_date", "suspended_at"])),
   };
 }

@@ -12,7 +12,7 @@ BUNDLE=/usr/local/lib/isp-pi-check/pi-check.mjs
 NODE=/usr/bin/node
 ROOT_UID=0
 # Pinned by scripts/build-ci-bundle.mjs from deploy/ci-pi-check/pi-check.mjs.
-EXPECTED_SHA256=e12f92c7e1e60e7a5e22f3892ddc2c3ce0c76b396158f74b772451531a09eaf4
+EXPECTED_SHA256=3ee17bda3260506726cc14df9adfe64fa61b54c91bc6b90e75bd905663a3321b
 
 set -u
 PATH=/usr/bin:/bin

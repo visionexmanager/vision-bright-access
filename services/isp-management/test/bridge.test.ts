@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { handleStatus, readOnlyClient } from "../src/bridge.js";
 
 const rows = [
-  { id: 1, username: "cust1", name: "Test One", status: "active", expiration: "2027-01-02 10:00:00" },
-  { id: 2, username: "cust10", name: "Test Two", status: "expired" },
+  // The field names PI really returns.
+  { username: "cust1", shortname: "Test One", status: "green", expired: 0, system_blocked: 0, line_cancelled: 0, servicename: "10M", expire_datetime: "2027-01-02 10:00" },
+  { username: "cust10", shortname: "Test Two", status: "red", expired: 1, system_blocked: 0, line_cancelled: 0 },
 ];
 const seen: string[] = [];
 const pi = () =>
@@ -13,7 +14,11 @@ const pi = () =>
     password: "p",
     fetchImpl: (async (url: URL, init?: RequestInit) => {
       seen.push(`${init?.method ?? "GET"} ${new URL(String(url)).pathname}`);
-      const body = String(url).includes("/api/token/") ? { access: "t" } : { data: rows };
+      const body = String(url).includes("/api/token/")
+        ? { access: "t" }
+        : String(url).includes("/overview/")
+          ? { success: true, body: { online: true, expires_in_days: 26 } }
+          : { success: true, body: { data: rows, itemscount: 2 } };
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch,
   });
@@ -23,7 +28,7 @@ const ask = (body: unknown, offered = token) => handleStatus(pi(), token, offere
 describe("ISP bridge", () => {
   it("answers one exact username, and only that one", async () => {
     const { answer } = await ask({ kind: "username", value: "CUST1" });
-    expect(answer).toMatchObject({ ok: true, found: 1, subscriber: { username: "cust1", status: "ACTIVE", expires: "2027-01-02" } });
+    expect(answer).toMatchObject({ ok: true, found: 1, subscriber: { username: "cust1", name: "Test One", status: "ACTIVE", package: "10M", expires: "2027-01-02", online: true, daysLeft: 26 } });
   });
 
   it("counts, but does not describe, several or no matches", async () => {

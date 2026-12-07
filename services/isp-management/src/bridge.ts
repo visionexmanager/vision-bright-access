@@ -7,7 +7,8 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { PiClient, type PiClientOptions } from "./providers/pi/client.js";
-import { mapCustomer, mapService, unwrapList } from "./providers/pi/mapper.js";
+import { PI_CONTRACT } from "./providers/pi/contract.js";
+import { mapCustomer, mapService, unwrapList, unwrapObject } from "./providers/pi/mapper.js";
 
 export interface Subscriber {
   username: string;
@@ -15,15 +16,13 @@ export interface Subscriber {
   status: string;
   package?: string;
   expires?: string;
+  online?: boolean;
+  daysLeft?: number;
 }
 export type Answer = { ok: true; found: number; subscriber?: Subscriber } | { ok: false; reason: string };
 
 /** The panel's own list call, as read from its page. */
-export const LIST = {
-  path: "/api/users",
-  query: { pageIndex: 1, pageSize: 20, sortField: "username", sortOrder: "asc", usersFilter: "my", status: 0 },
-  searchParam: "search",
-} as const;
+export const LIST_QUERY = { pageIndex: 1, sortField: "username", sortOrder: "asc", usersFilter: "my", status: 0 } as const;
 
 export function readOnlyClient(o: PiClientOptions): PiClient {
   const f = o.fetchImpl ?? fetch;
@@ -39,7 +38,9 @@ export function readOnlyClient(o: PiClientOptions): PiClient {
 }
 
 export async function lookup(pi: PiClient, kind: "username" | "name", value: string): Promise<Answer> {
-  const body = await pi.get(LIST.path, { ...LIST.query, [LIST.searchParam]: value });
+  const { path, searchParam, sizeParam } = PI_CONTRACT.usersList;
+  // The panel searches by username only, so a name is matched here over the whole list.
+  const body = await pi.get(path, { ...LIST_QUERY, ...(kind === "username" ? { [searchParam]: value, [sizeParam]: 100 } : { [sizeParam]: 5000 }) });
   if (body === null) return { ok: false, reason: "unavailable" };
   const wanted = value.toLowerCase();
   const matches = unwrapList(body).filter((row) => {
@@ -51,6 +52,9 @@ export async function lookup(pi: PiClient, kind: "username" | "name", value: str
   if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
   const customer = mapCustomer(row)!;
   const service = mapService(row, customer.username);
+  const { path: overviewPath, idParam } = PI_CONTRACT.userOverview;
+  // "Online now" is a nicety: the answer stands without it.
+  const overview = unwrapObject(await pi.get(overviewPath, { [idParam]: customer.username }).catch(() => null));
   return {
     ok: true,
     found: 1,
@@ -60,6 +64,8 @@ export async function lookup(pi: PiClient, kind: "username" | "name", value: str
       status: service.status,
       package: service.package,
       expires: service.expirationDate?.slice(0, 10),
+      online: typeof overview?.online === "boolean" ? overview.online : undefined,
+      daysLeft: typeof overview?.expires_in_days === "number" ? overview.expires_in_days : undefined,
     },
   };
 }
