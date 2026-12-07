@@ -1,0 +1,118 @@
+name: Server hardening
+
+# Manual. SSH by key only, a firewall that admits 22, 80 and 443, and the old
+# deploy hook on port 9000 switched off. The steps are in
+# server/security/harden.sh.
+#
+#   status = report only; changes nothing.
+#   apply  = harden, proving after each change that the server still answers.
+#   revert = put the SSH settings back and switch the firewall off. This is the
+#            way back if password login is ever needed again; the Hetzner web
+#            console works either way.
+#
+# Lock-out protection: each SSH or firewall change is armed to undo itself in
+# five minutes, and only a NEW connection from here disarms it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [status, apply, revert]
+        default: status
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-hardening
+  cancel-in-progress: false
+
+jobs:
+  harden:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -uo pipefail
+          if [ -z "$HOST" ] || [ -z "$USER" ] || [ -z "$KEY" ]; then
+            echo "::error::SERVER_HOST, SERVER_USER and SSH_PRIVATE_KEY are all required."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            ControlMaster no
+            BatchMode yes
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh target 'echo connected' >/dev/null 2>&1 || { echo "::error::Could not connect."; exit 1; }
+          ssh target 'cat > /root/visionex-harden.sh && chmod 700 /root/visionex-harden.sh' < server/security/harden.sh
+
+      - name: Before
+        run: ssh target 'bash -l /root/visionex-harden.sh state'
+
+      - name: SSH by key only
+        if: inputs.action == 'apply'
+        run: |
+          set -euo pipefail
+          ssh target 'bash -l /root/visionex-harden.sh ssh-apply'
+          # A new connection: if this fails the timer on the server undoes it.
+          ssh target 'bash -l /root/visionex-harden.sh confirm-ssh'
+
+      - name: Firewall
+        if: inputs.action == 'apply'
+        run: |
+          set -euo pipefail
+          ssh target 'bash -l /root/visionex-harden.sh reach' | sort > before.txt
+          cat before.txt
+          ssh target 'bash -l /root/visionex-harden.sh firewall-apply'
+          ssh target 'bash -l /root/visionex-harden.sh reach' | sort > after.txt
+          cat after.txt
+          # Anything reachable before must still be reachable.
+          lost=$(comm -23 <(grep '=ok$' before.txt || true) <(grep '=ok$' after.txt || true))
+          site=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://visionex.app/)
+          media=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 https://visionex.app/internal/media/health)
+          echo "site=$site media=$media"
+          if [ -n "$lost" ] || [ "$site" != 200 ] || [ "$media" != 200 ]; then
+            ssh target 'ufw --force disable' >/dev/null
+            echo "::error::Something stopped answering; the firewall is off again: $lost"
+            exit 1
+          fi
+          ssh target 'bash -l /root/visionex-harden.sh confirm-firewall'
+
+      - name: Switch off the old deploy hook
+        if: inputs.action == 'apply'
+        run: ssh target 'bash -l /root/visionex-harden.sh hook-retire'
+
+      - name: Revert
+        if: inputs.action == 'revert'
+        run: ssh target 'bash -l /root/visionex-harden.sh revert'
+
+      - name: After
+        if: inputs.action != 'status'
+        run: ssh target 'bash -l /root/visionex-harden.sh state'
+
+      - name: Forget the key
+        if: always()
+        run: |
+          ssh target 'rm -f /root/visionex-harden.sh' >/dev/null 2>&1 || true
+          rm -f ~/.ssh/id_deploy ~/.ssh/config

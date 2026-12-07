@@ -109,7 +109,7 @@ jobs:
       - name: Confirm deployment is allowed
         run: echo "CI passed — deployment is allowed."
 
-  # ── 1. Deploy SPA to VPS (existing webhook) ───────────────────────────────────
+  # ── 1. Deploy SPA to VPS (over SSH) ───────────────────────────────────
   deploy-vps:
     needs: gate
     name: Deploy SPA → VPS
@@ -143,43 +143,61 @@ jobs:
             echo "ENTRY_BEFORE=$ENTRY"
           } >> "$GITHUB_ENV"
 
-      - name: Trigger deploy webhook
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
         run: |
-          echo "Sending deploy request to server..."
-
+          set -uo pipefail
+          if [ -z "$HOST" ] || [ -z "$USER" ] || [ -z "$KEY" ]; then
+            echo "::error::SERVER_HOST, SERVER_USER and SSH_PRIVATE_KEY are all required."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            ServerAliveInterval 30
+            BatchMode yes
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
           for i in 1 2 3; do
-            RESPONSE=$(curl -s -w "\n%{http_code}" \
-              -X POST \
-              -H "x-deploy-token: ${{ secrets.DEPLOY_TOKEN }}" \
-              --max-time 20 \
-              http://204.168.191.20:9000)
-
-            HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-            BODY=$(echo "$RESPONSE" | head -1)
-
-            echo "Attempt $i — Response: $BODY (HTTP $HTTP_CODE)"
-
-            if [ "$HTTP_CODE" = "200" ]; then
-              echo "Deploy triggered successfully"
-              break
-            fi
-
-            if [ "$i" = "3" ]; then
-              echo "Deploy webhook failed after 3 attempts (last HTTP $HTTP_CODE)"
-              exit 1
-            fi
-
-            echo "Retrying in 5 seconds..."
-            sleep 5
+            ssh target 'echo connected' >/dev/null 2>&1 && exit 0
+            sleep 10
           done
+          echo "::error::Could not connect to the server."
+          exit 1
+
+      - name: Build the site on the server
+        env:
+          SITE: ${{ secrets.SERVER_PATH }}
+        run: |
+          set -uo pipefail
+          ssh target "SITE='$SITE' bash -ls" < server/deploy/remote-build.sh
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy ~/.ssh/config
 
       # ── Wait for the build to actually land ─────────────────────────────
       #
       # This step replaces `sleep 60` followed by "does the home page return
       # 200". It had to: the *previous* bundle returns 200 perfectly well, so
       # that check passed on every deploy between 31 August and 2 September
-      # while the site did not change once. The webhook answering `deploying`
-      # only means the request was accepted — on those days `deploy.sh` was
+      # while the site did not change once. The old webhook answering `deploying`
+      # only meant the request was accepted — on those days `deploy.sh` was
       # aborting on its first real command, a `git fetch` that could not
       # authenticate, and nothing downstream ever ran.
       #
@@ -225,7 +243,7 @@ jobs:
             echo "  ${i}/48 — still the previous build"
           done
 
-          echo "::error::The site never changed. The deploy webhook was accepted but no new build reached visitors."
+          echo "::error::The site never changed. The build command succeeded but no new build reached visitors."
           echo "Run the 'SPA deploy doctor' workflow — it reads the server's checkout, runs a"
           echo "live fetch and reports its exit code. The usual cause is the checkout losing its"
           echo "SSH remote and falling back to anonymous HTTPS, which GitHub refuses."

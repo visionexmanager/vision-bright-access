@@ -4,7 +4,7 @@ name: SPA deploy doctor
 #
 # ── The gap this closes ─────────────────────────────────────────────────────
 #
-# `Deploy SPA → VPS` POSTs a webhook, sleeps 60 seconds, and then asserts that
+# `Deploy SPA → VPS` used to POST a webhook, sleep 60 seconds, and then assert that
 # the home page returns 200. That is green whether or not the build finished —
 # the old bundle answers 200 perfectly well — and the VPS build takes longer
 # than 60 seconds. On 2026-09-02 two deploys reported success while
@@ -49,7 +49,7 @@ jobs:
   doctor:
     name: Ask the server why
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
 
     steps:
       - name: Open the connection
@@ -191,39 +191,7 @@ jobs:
           grep -rhoP '^\s*root\s+\K[^;]+' /etc/nginx/sites-enabled/ 2>/dev/null | sort -u | sed 's/^/  root: /' || echo "  (could not read nginx config)"
           echo
 
-          echo "── The deploy hook ───────────────────────────────"
-          echo "listening on 9000: $(ss -tlnp 2>/dev/null | grep -c ':9000' || echo 0)"
-          # What actually answers the webhook, and what it runs. A hook that
-          # `git pull`s into a dirty tree fails and carries on, which is how a
-          # deploy reports success and changes nothing.
-          HOOKPID=$(ss -tlnp 2>/dev/null | grep ':9000' | grep -oP 'pid=\K[0-9]+' | head -1)
-          if [ -n "${HOOKPID:-}" ]; then
-            echo "hook process     : $(ps -p "$HOOKPID" -o comm= 2>/dev/null)"
-            echo "hook script      : $(tr '\0' ' ' < /proc/$HOOKPID/cmdline 2>/dev/null | awk '{print $NF}')"
-            SCRIPT=$(tr '\0' '\n' < /proc/$HOOKPID/cmdline 2>/dev/null | grep -E '\.(sh|js|cjs|mjs|py)$' | head -1)
-            if [ -n "${SCRIPT:-}" ] && [ -f "$SCRIPT" ]; then
-              echo
-              echo "── What the hook runs ────────────────────────────"
-              # Comments and blank lines dropped; any line that looks like it
-              # carries a credential is withheld rather than printed.
-              grep -vE '^\s*(#|$)' "$SCRIPT" \
-                | sed -E 's/(TOKEN|SECRET|KEY|PASSWORD)[^ ]*=.*/\1=<withheld>/I' \
-                | head -50 | sed 's/^/    /'
-            fi
-          fi
-          UNIT=$(systemctl list-units --type=service --no-legend --plain 2>/dev/null | awk '{print $1}' | grep -iE 'deploy|webhook|hook' | head -1)
-          if [ -n "$UNIT" ]; then
-            echo "unit             : $UNIT"
-            echo "active           : $(systemctl is-active "$UNIT" 2>/dev/null)"
-            echo
-            echo "── Last 60 lines of its journal ──────────────────"
-            journalctl -u "$UNIT" -n 60 --no-pager 2>/dev/null || echo "  (journal not readable)"
-          else
-            echo "no deploy/webhook service unit found by name"
-          fi
-          echo
-
-          # The hook usually shells out to a script beside the checkout. That
+          # The deploy runs a script beside the checkout. That
           # script is what decides whether anything is pulled or built, so it
           # is the last place the answer can be hiding.
           for s in "$SITE/deploy.sh" "$SITE/webhook.js" /root/deploy.sh /opt/deploy.sh; do
@@ -238,7 +206,7 @@ jobs:
           echo
 
           echo "── Any build log left behind ─────────────────────"
-          for f in /var/log/deploy.log /var/log/build.log "$SITE/deploy.log" "$SITE/build.log" /tmp/deploy.log; do
+          for f in /var/log/visionex-deploy.log /var/log/deploy.log /var/log/build.log "$SITE/deploy.log" "$SITE/build.log" /tmp/deploy.log; do
             if [ -f "$f" ]; then
               echo "--- tail of $(basename "$f") ($(stat -c %y "$f" | cut -d. -f1)) ---"
               tail -n 40 "$f"
@@ -399,40 +367,19 @@ jobs:
           REMOTE
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Ask the server to build again
+      - uses: actions/checkout@v7
         if: inputs.apply == 'reset'
-        env:
-          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-          HOST:  ${{ secrets.SERVER_HOST }}
-        run: |
-          set -uo pipefail
-          CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
-            -H "x-deploy-token: $TOKEN" --max-time 20 "http://${HOST}:9000")
-          echo "deploy webhook returned HTTP $CODE"
-          [ "$CODE" = "200" ] || { echo "::error::The deploy webhook refused the request."; exit 1; }
+        with:
+          persist-credentials: false
 
-      # A build takes longer than the deploy workflow's 60-second sleep, which
-      # is the whole reason this situation went unnoticed. So this waits for
-      # the thing that actually proves it: index.html being rewritten.
-      - name: Wait for index.html to be rewritten
+      - name: Build the site again
         if: inputs.apply == 'reset'
         env:
           SITE: ${{ secrets.SERVER_PATH }}
         run: |
           set -uo pipefail
-          BEFORE=$(ssh target "stat -c %Y '$SITE/dist/index.html' 2>/dev/null || echo 0")
-          echo "waiting for a newer dist/index.html than $BEFORE"
-          for i in $(seq 1 40); do
-            sleep 30
-            NOW=$(ssh target "stat -c %Y '$SITE/dist/index.html' 2>/dev/null || echo 0")
-            if [ "$NOW" -gt "$BEFORE" ]; then
-              echo "rebuilt after ~$((i * 30))s"
-              ssh target "grep -o 'assets/index-[A-Za-z0-9_-]*\.js' '$SITE/dist/index.html' | head -1"
-              exit 0
-            fi
-          done
-          echo "::error::index.html was not rewritten within 20 minutes."
-          exit 1
+          ssh target "SITE='$SITE' bash -ls" < server/deploy/remote-build.sh
+          ssh target "grep -o 'assets/index-[A-Za-z0-9_-]*.js' '$SITE/dist/index.html' | head -1"
 
       - name: Forget the key
         if: always()
