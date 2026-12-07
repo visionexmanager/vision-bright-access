@@ -12,10 +12,17 @@ set -uo pipefail
 cd "${SITE:?SITE is not set}" || exit 1
 [ -x ./deploy.sh ] || { echo "deploy.sh is missing or not executable"; exit 1; }
 LOG=/var/log/visionex-deploy.log
-umask 077
+# nginx reads the built files as another user, so the build must run with the
+# ordinary umask: 077 here made every file unreadable and the site answered 403
+# (2026-12-08). Only the log is private.
+umask 022
+readable() { chmod -R go+rX . ; }
+readable
+install -m 600 /dev/null "$LOG"
 # One build at a time: two writing dist together would serve a mix of both.
 flock -w 600 /run/visionex-deploy.lock ./deploy.sh >"$LOG" 2>&1 </dev/null
 code=$?
+readable
 echo "deploy.sh exit code: $code"
 [ "$code" = 0 ] || echo "The log is on the server: $LOG"
 exit "$code"
