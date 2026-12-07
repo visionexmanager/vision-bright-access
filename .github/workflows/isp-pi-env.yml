@@ -1,0 +1,60 @@
+name: ISP PI login to the server
+
+# Manual, main only. Copies the PI login into the server's root-only
+# /etc/visionex-isp/isp.env. ISP_PI_USERNAME and ISP_PI_PASSWORD are a delivery
+# step, not storage: delete both secrets once this has run. Values travel on
+# stdin and are never printed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isp-pi-env
+  cancel-in-progress: false
+
+jobs:
+  write:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the approved writer
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Open the administrator connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          ADMIN_USER: ${{ secrets.SERVER_USER }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$HOST" ] && [ -n "$ADMIN_USER" ] && [ -n "$KEY" ] || { echo "::error::Admin SSH secrets are missing"; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_admin
+          chmod 600 ~/.ssh/id_admin
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_admin\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ConnectTimeout 15\n' "$HOST" "$ADMIN_USER" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Write the file on the server
+        env:
+          PI_HOST: ${{ secrets.ISP_PI_HOST }}
+          PI_USER: ${{ secrets.ISP_PI_USERNAME }}
+          PI_PASS: ${{ secrets.ISP_PI_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$PI_HOST" ] && [ -n "$PI_USER" ] && [ -n "$PI_PASS" ] || { echo "::error::ISP_PI_HOST, ISP_PI_USERNAME or ISP_PI_PASSWORD is missing"; exit 1; }
+          remote="/tmp/visionex-isp-env-${GITHUB_RUN_ID}.sh"
+          trap 'ssh target "rm -f $remote" || true' EXIT
+          scp -q services/isp-management/deploy/write-pi-env.sh "target:$remote"
+          printf "PI_BASE_URL='https://%s'\nPI_USERNAME='%s'\nPI_PASSWORD='%s'\n" "$PI_HOST" "$PI_USER" "$PI_PASS" | ssh target "sudo -n bash $remote"
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_admin ~/.ssh/config
