@@ -31,9 +31,11 @@ const FIELDS = {
   temperature: { match: [/(inverter|heat\s*sink|radiator).*temp/i], exclude: [] },
   mode: { match: [/(work|working|operating|machine)\s*(mode|state|status)/i, /^mode$/i], exclude: [] },
   outputPriority: { match: [/^output\s*source\s*priority/i], exclude: [] },
+  // When the collector took the sample, not when it was asked for.
+  sampledAt: { match: [/^timestamp$/i], exclude: [] },
 };
 
-const TEXT_FIELDS = new Set(["mode", "outputPriority"]);
+const TEXT_FIELDS = new Set(["mode", "outputPriority", "sampledAt"]);
 
 // Solar power is the sum of every panel input the unit reports. A "total" row,
 // when there is one, already is that sum; a "charging power" row beside the input
@@ -117,6 +119,7 @@ export function combine(list) {
   if (values("loadPercent").length) out.loadPercent = sum(values("loadPercent")) / values("loadPercent").length;
   if (list.some((r) => r.pvWatts > 5 && r.pvAmps === undefined)) delete out.pvAmps;
   delete out.pvVolts; // each inverter has its own panel string
+  if (values("sampledAt").length) out.sampledAt = values("sampledAt").sort()[0]; // the oldest
   const state = batteryState(out);
   if (state) out.batteryState = state;
   return out;

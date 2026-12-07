@@ -45,7 +45,7 @@ export function createSkill({ monitor }) {
       const t = messages(locale(input));
       const { readings, ageMinutes } = await monitor.current();
       let text = answer(topic, readings, locale(input));
-      if (ageMinutes >= 3) text += ` ${t.stale(ageMinutes)}`;
+      if (ageMinutes >= 2) text += ` ${t.stale(ageMinutes)}`;
       return reply(input, text);
     },
   };

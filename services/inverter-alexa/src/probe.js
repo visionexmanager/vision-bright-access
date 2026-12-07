@@ -14,7 +14,9 @@ const monitor = new Monitor({
 });
 
 try {
-  const { readings, rows, answered } = await monitor.current();
+  const { readings, rows, answered, sampleAge } = await monitor.current();
+  // How far behind the platform is: a delay, not a reading.
+  console.log(`platform sample age in minutes: ${sampleAge ?? "unknown"}`);
   // Device types and status codes only, never serial numbers.
   for (const line of client.summary ?? []) console.log(`device ${line}`);
   console.log(`inverters added together: ${answered}`);

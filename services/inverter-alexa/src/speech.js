@@ -83,7 +83,10 @@ const TEXT = {
     mode: (v) =>
       `The inverter is in ${enMode(v.mode)} mode.` + (v.outputPriority ? ` Output priority: ${v.outputPriority}.` : ""),
     temperature: (v) => `The inverter temperature is ${r0(v.temperature)} degrees.`,
-    stale: (minutes) => `Note: this reading is about ${minutes} minutes old.`,
+    stale: (minutes) =>
+      minutes < 60
+        ? `Note: this reading is about ${minutes} minutes old.`
+        : `Warning: the inverter has not sent anything for about ${r0(minutes / 60)} hours. Check its Wi-Fi.`,
     failed: "I could not reach the inverter service right now. Please try again in a minute.",
     notConfigured: "The inverter account is not set up yet.",
     welcome: "Inverter monitor. You can ask: what is the battery level, how much power is the house using, are the panels producing, do the panels cover the house, or is the grid on.",
@@ -134,7 +137,10 @@ const TEXT = {
         : "كهربا الدولة قاطعة. البيت عم يشتغل على الشمس والبطارية.",
     mode: (v) => `الإنفيرتر بوضع ${arMode(v.mode)}.` + (v.outputPriority ? ` أولوية التغذية: ${v.outputPriority}.` : ""),
     temperature: (v) => `حرارة الإنفيرتر ${r0(v.temperature)} درجة.`,
-    stale: (minutes) => `ملاحظة: هيدي القراءة عمرها حوالي ${minutes} دقيقة.`,
+    stale: (minutes) =>
+      minutes < 60
+        ? `هيدي القراءة من قبل ${minutes === 2 ? "دقيقتين" : minutes <= 10 ? `${minutes} دقايق` : `${minutes} دقيقة`}.`
+        : `انتبه: الإنفيرتر ما بعت شي من حوالي ${r0(minutes / 60)} ساعة. تأكد من الواي فاي تبعه.`,
     failed: "ما قدرت أوصل للإنفيرتر هلق. جرّب بعد دقيقة.",
     notConfigured: "حساب الإنفيرتر لسا ما انضبط.",
     welcome: "نظام الطاقة. فيك تسأل: أديه نسبة البطارية، قديش عم يستهلك البيت، قديش عم تنتج الألواح، هل الألواح مكفية، أو هل في كهربا الدولة.",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answer, languageOf } from "../src/speech.js";
+import { answer, languageOf, messages } from "../src/speech.js";
 
 const R = { batteryPercent: 86.4, batteryVolts: 52.3, batteryState: "charging", loadWatts: 1320, loadPercent: 31, pvWatts: 2000, gridOn: true, gridVolts: 229 };
 
@@ -68,4 +68,12 @@ test("today's production and the working mode", () => {
   assert.equal(answer("mode", { mode: "Battery Mode", outputPriority: "SBU" }, "ar-SA"), "الإنفيرتر بوضع البطارية. أولوية التغذية: SBU.");
   assert.match(answer("mode", { mode: "Off-Grid Mode" }, "ar-SA"), /بلا كهربا الدولة/);
   assert.match(answer("mode", { mode: "Line Mode" }, "en-US"), /in Line mode/);
+});
+
+test("the age of a reading is said naturally, and a silent inverter is a warning", () => {
+  const { stale } = messages("ar-SA");
+  assert.match(stale(2), /دقيقتين/);
+  assert.match(stale(5), /5 دقايق/);
+  assert.match(stale(15), /15 دقيقة/);
+  assert.match(stale(180), /ما بعت شي من حوالي 3 ساعة/);
 });

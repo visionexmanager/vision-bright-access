@@ -5,15 +5,36 @@ import { combine, interpret } from "./readings.js";
 const DEVICE_TTL_MS = 60 * 60 * 1000;
 // The platform's status code for a device that is not reporting.
 const OFFLINE = 1;
-const READING_TTL_MS = 45 * 1000;
+const READING_TTL_MS = 15 * 1000;
 const STALE_LIMIT_MS = 10 * 60 * 1000;
+
+/**
+ * Minutes since a "2026-12-07 14:05:32" stamp, which is wall-clock time where the
+ * inverter is. Null when unreadable or in the future (a wrong time zone).
+ */
+export function minutesSince(stamp, now, timeZone) {
+  const then = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)/.exec(stamp ?? "");
+  if (!then) return null;
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone, hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(now).map((p) => [p.type, p.value]),
+  );
+  const utc = (y, mo, d, h, mi, s) => Date.UTC(y, mo - 1, d, h, mi, s);
+  const minutes = Math.floor(
+    (utc(parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second) - utc(...then.slice(1))) / 60_000,
+  );
+  return minutes < -2 ? null : Math.max(minutes, 0);
+}
 
 export class Monitor {
   /**
    * @param {{client:{listDevices:Function,lastData:Function}, serial?:string, now?:()=>number}} options
    *   serial picks one inverter; default is every online one, added together.
    */
-  constructor({ client, serial = "", now = () => Date.now() }) {
+  constructor({ client, serial = "", timeZone = "Asia/Beirut", now = () => Date.now() }) {
+    this.timeZone = timeZone;
     this.client = client;
     this.serial = serial;
     this.now = now;
@@ -46,7 +67,7 @@ export class Monitor {
     await this.current();
   }
 
-  /** @returns {Promise<{readings:object, rows:object[], answered:number, ageMinutes:number}>} */
+  /** @returns {Promise<{readings:object, rows:object[], answered:number, sampleAge:number|null, ageMinutes:number}>} */
   async current() {
     if (this.cache && this.now() - this.cache.at < READING_TTL_MS) return this.#view(this.cache);
     this.inflight ??= this.#refresh().finally(() => {
@@ -82,11 +103,13 @@ export class Monitor {
   }
 
   #view(entry) {
+    const sampleAge = minutesSince(entry.readings.sampledAt, this.now(), this.timeZone);
     return {
+      sampleAge,
       readings: entry.readings,
       rows: entry.rows,
       answered: entry.answered,
-      ageMinutes: Math.floor((this.now() - entry.at) / 60_000),
+      ageMinutes: Math.max(sampleAge ?? 0, Math.floor((this.now() - entry.at) / 60_000)),
     };
   }
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Monitor } from "../src/monitor.js";
+import { Monitor, minutesSince } from "../src/monitor.js";
 import { createHandler } from "../src/server.js";
 import { createSkill } from "../src/skill.js";
 
@@ -151,6 +151,18 @@ test("a refused entry is skipped, an outage never gives a partial total, energy 
   assert.equal(readings.loadWatts, 900);
   assert.equal(readings.energyTodayKwh, undefined);
   await assert.rejects(new Monitor({ client: withSecond(new Error("timeout")) }).current(), /timeout/);
+});
+
+test("the age comes from when the sample was taken, in the inverter's time zone", async () => {
+  const now = Date.parse("2026-12-07T12:10:00Z"); // 14:10 in Beirut
+  assert.equal(minutesSince("2026-12-07 14:05:00", now, "Asia/Beirut"), 5);
+  assert.equal(minutesSince("2026-12-07 14:30:00", now, "Asia/Beirut"), null, "a future stamp is not trusted");
+  assert.equal(minutesSince(undefined, now, "Asia/Beirut"), null);
+  const client = {
+    listDevices: async () => [{ sn: "s", devcode: 1 }],
+    lastData: async () => [...ROWS, { title: "Timestamp", value: "2026-12-07 14:04:00", unit: "" }],
+  };
+  assert.equal((await new Monitor({ client, now: () => now }).current()).ageMinutes, 6);
 });
 
 // ---- HTTP handler --------------------------------------------------------
