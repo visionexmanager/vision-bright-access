@@ -59,4 +59,14 @@ describe("deploying needs no public port", () => {
     expect(build).toContain('./deploy.sh >"$LOG" 2>&1 </dev/null');
     expect(build).toContain('exit "$code"');
   });
+
+  // nginx reads dist/ as another user. A private umask here took the site down
+  // with a 403 on 2026-12-08.
+  it("leaves the built site readable by the web server", () => {
+    const code = read("server/deploy/remote-build.sh").split("\n").filter((line) => !line.startsWith("#")).join("\n");
+    expect(code).toContain("umask 022");
+    expect(code).not.toMatch(/umask 0?[0-7]?[27]7\b/);
+    expect(code.indexOf("umask 022")).toBeLessThan(code.indexOf("./deploy.sh >"));
+    expect(code.lastIndexOf("\nreadable\n")).toBeGreaterThan(code.indexOf("./deploy.sh >"));
+  });
 });
