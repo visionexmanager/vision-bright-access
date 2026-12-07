@@ -1,0 +1,103 @@
+name: Server security audit
+
+# Reads how the VPS is configured (SSH, firewall, listening ports, containers,
+# pending updates, signs of intrusion). Changes nothing.
+#
+# ── This repository is PUBLIC ───────────────────────────────────────────────
+#
+# A list of a server's weaknesses must not be world-readable, so the report is
+# never printed. server/security/audit.sh masks credential values on the
+# server, and the runner encrypts the whole report to the public key given as
+# an input before uploading it. Only the holder of the private half can read it.
+#
+# To use it:
+#   openssl genrsa -out audit.key 3072
+#   openssl rsa -in audit.key -pubout | base64 -w0      # -> public_key input
+#   gh run download <run-id> -n server-security-audit
+#   openssl pkeyutl -decrypt -inkey audit.key -pkeyopt rsa_padding_mode:oaep \
+#     -in key.enc -out key.txt
+#   openssl enc -d -aes-256-cbc -pbkdf2 -pass file:key.txt -in report.enc
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_key:
+        description: "Base64 of an RSA public key (PEM) the report is encrypted to"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-security-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the public key before touching the server
+        env:
+          PUBLIC_KEY: ${{ inputs.public_key }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$PUBLIC_KEY" | base64 -d > "$RUNNER_TEMP/audit.pub"
+          openssl pkey -pubin -in "$RUNNER_TEMP/audit.pub" -noout
+
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -uo pipefail
+          if [ -z "$HOST" ] || [ -z "$USER" ] || [ -z "$KEY" ]; then
+            echo "::error::SERVER_HOST, SERVER_USER and SSH_PRIVATE_KEY are all required."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            BatchMode yes
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh target 'echo connected' >/dev/null 2>&1 || { echo "::error::Could not connect."; exit 1; }
+
+      - name: Collect and encrypt
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          # Into a file, never onto the log.
+          ssh target 'if [ "$(id -u)" -eq 0 ]; then bash -s; else sudo -n bash -s; fi' \
+            < "$GITHUB_WORKSPACE/server/security/audit.sh" > report.txt 2>/dev/null \
+            || { echo "::error::The audit script did not finish."; exit 1; }
+          echo "collected $(wc -l < report.txt) lines"
+          mkdir out
+          openssl rand -hex 32 > key.txt
+          openssl enc -aes-256-cbc -pbkdf2 -salt -pass file:key.txt -in report.txt -out out/report.enc
+          openssl pkeyutl -encrypt -pubin -inkey audit.pub -pkeyopt rsa_padding_mode:oaep -in key.txt -out out/key.enc
+          rm -f report.txt key.txt
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server-security-audit
+          path: ${{ runner.temp }}/out
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_deploy ~/.ssh/config "$RUNNER_TEMP/report.txt" "$RUNNER_TEMP/key.txt"
