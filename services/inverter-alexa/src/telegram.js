@@ -19,6 +19,27 @@ export async function telegramCall(token, method, body, fetchImpl = fetch) {
   return reply.result;
 }
 
+/**
+ * Where alerts should go, from the bot's recent updates: the group it was last
+ * added to (and is still in), otherwise the last person who wrote to it.
+ */
+export function pickChat(updates) {
+  const groups = new Map();
+  let person;
+  for (const { message, my_chat_member: change } of updates) {
+    const chat = change?.chat ?? message?.chat;
+    if (!chat || message?.left_chat_member) continue;
+    const gone = ["left", "kicked"].includes(change?.new_chat_member?.status) || message?.migrate_to_chat_id;
+    if (chat.type === "private") {
+      if (!gone) person = chat;
+    } else if (chat.type === "group" || chat.type === "supergroup") {
+      groups.delete(chat.id); // re-inserted so that the latest is last
+      if (!gone) groups.set(chat.id, chat);
+    }
+  }
+  return [...groups.values()].at(-1) ?? person;
+}
+
 /** @returns {(text:string, options?:{silent?:boolean})=>Promise<void>} */
 export function telegram({ token, chatId, fetchImpl = fetch }) {
   return async function announce(text, { silent = false } = {}) {
