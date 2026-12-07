@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAlerter, evaluate } from "../src/alerts.js";
-import { telegram } from "../src/telegram.js";
+import { pickChat, telegram } from "../src/telegram.js";
 
 const noon = { day: "2026-12-07", hour: 12 };
 const view = (readings, ageMinutes = 0) => ({ readings, ageMinutes });
@@ -143,4 +143,15 @@ test("a message goes to the owner's chat, and no failure ever shows the token", 
   ]) {
     await assert.rejects(telegram({ token: "SECRET-TOKEN", chatId: "42", fetchImpl })("x"), (e) => !e.message.includes("SECRET-TOKEN"));
   }
+});
+
+test("setup prefers the group the bot is in, and forgets one it was removed from", () => {
+  const me = { id: 1, type: "private", first_name: "A" };
+  const home = { id: -5, type: "group", title: "البيت" };
+  const joined = { my_chat_member: { chat: home, new_chat_member: { status: "member" } } };
+  const left = { my_chat_member: { chat: home, new_chat_member: { status: "left" } } };
+  assert.equal(pickChat([]), undefined);
+  assert.equal(pickChat([{ message: { chat: me } }]), me);
+  assert.equal(pickChat([{ message: { chat: me } }, joined, { message: { chat: me } }]), home);
+  assert.equal(pickChat([{ message: { chat: me } }, joined, left, { message: { chat: home, left_chat_member: {} } }]), me);
 });

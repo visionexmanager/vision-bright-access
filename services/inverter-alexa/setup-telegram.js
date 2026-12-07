@@ -1,11 +1,12 @@
 // Run once on the owner's own computer: `node setup-telegram.js`.
-// Asks for the bot token (not echoed), finds the owner's chat, stores both as
+// Asks for the bot token (not echoed), finds the group the bot was added to (or
+// else the owner's own chat), stores both as
 // GitHub secrets through `gh`, and sends a test message. Nothing is written to
 // disk, and neither value is ever passed on a command line.
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { telegram, telegramCall } from "./src/telegram.js";
+import { pickChat, telegram, telegramCall } from "./src/telegram.js";
 
 const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
 let hidden = false;
@@ -32,11 +33,8 @@ function saveSecret(name, value) {
   if (done.status !== 0) throw new Error(`ما قدرت احفظ ${name}. تأكد إنو gh مسجّل دخول.`);
 }
 
-/** The person who last wrote to the bot privately. */
-async function lastSender(token) {
-  const updates = await telegramCall(token, "getUpdates", {});
-  return updates.map((u) => u.message?.chat).filter((chat) => chat?.type === "private").at(-1);
-}
+const findChat = async (token) => pickChat(await telegramCall(token, "getUpdates", {}));
+const nameOf = (chat) => (chat.title ? `مجموعة «${chat.title}»` : (chat.first_name ?? "هالحساب"));
 
 // Pasting into a hidden prompt is awkward, more so with a screen reader, so an
 // empty Enter takes the token from the clipboard. Only a token-shaped piece of
@@ -64,12 +62,12 @@ try {
   });
   console.log(`التوكن صحيح. اسم البوت: @${bot.username}`);
 
-  let chat = await lastSender(token);
+  let chat = await findChat(token);
   while (!chat) {
-    await ask("افتح البوت بتلغرام، ابعتلو أي كلمة، وبعدين ارجع هون واضغط Enter: ");
-    chat = await lastSender(token);
+    await ask("ضيف البوت على المجموعة (أو ابعتلو كلمة)، وبعدين ارجع هون واضغط Enter: ");
+    chat = await findChat(token);
   }
-  const yes = await ask(`التنبيهات رح تروح لـ ${chat.first_name ?? "هالحساب"}. صح؟ اكتب y أو نعم: `);
+  const yes = await ask(`التنبيهات رح تروح لـ ${nameOf(chat)}. صح؟ اكتب y أو نعم: `);
   // "غ" is the Y key on an Arabic keyboard layout.
   if (!/^(y|غ|نعم|إي|اي)/i.test(yes)) throw new Error("وقفت. ما انحفظ شي.");
 
