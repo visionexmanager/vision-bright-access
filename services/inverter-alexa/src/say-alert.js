@@ -1,15 +1,15 @@
-// Speaks one fixed sentence, to check the Echo can hear us before relying on it.
+// Sends one fixed message, to check the phone receives it from the server.
 import { configFromEnv } from "./server.js";
-import { voiceMonkey } from "./voicemonkey.js";
+import { telegram } from "./telegram.js";
 
-const { alertToken: token, alertDevice: device } = configFromEnv();
-if (!token || !device) {
-  console.error("alerts are not configured: set VOICEMONKEY_TOKEN and VOICEMONKEY_DEVICE, then deploy");
+const { telegramToken: token, telegramChatId: chatId } = configFromEnv();
+if (!token || !chatId) {
+  console.error("alerts are not configured: set TELEGRAM_TOKEN and TELEGRAM_CHAT_ID, then deploy");
   process.exitCode = 1;
 } else {
   try {
-    await voiceMonkey({ token, device })("هيدي تجربة تنبيه من نظام الطاقة.");
-    console.log("test alert accepted: the speaker should have said it");
+    await telegram({ token, chatId })("هيدي تجربة تنبيه من السيرفر.");
+    console.log("test alert accepted by Telegram");
   } catch (error) {
     console.error(`test alert failed: ${error?.message ?? "error"}`);
     process.exitCode = 1;

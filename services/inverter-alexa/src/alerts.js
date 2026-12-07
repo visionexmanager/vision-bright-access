@@ -1,4 +1,4 @@
-// Spoken alerts. Watches the readings and says something once when something
+// Alerts to the owner's phone. Watches the readings and says something once when something
 // changes. The sentences are the owner's: Lebanese Arabic only.
 import { wallClock } from "./monitor.js";
 
@@ -7,8 +7,6 @@ const SILENT_MINUTES = 30;
 const BATTERY_STEPS = [50, 20, 5];
 const REARM_MARGIN = 5;
 const SUMMARY_HOUR = 19;
-// For alerts that can wait: the free Voice Monkey plan allows 200 a month.
-const DAILY_LIMIT = 6;
 const MAX_SEND_ATTEMPTS = 3;
 
 const quiet = (hour) => hour >= 23 || hour < 7;
@@ -98,14 +96,12 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour }) {
 }
 
 /**
- * @param {{monitor:{current:Function}, announce:(text:string)=>Promise<void>,
+ * @param {{monitor:{current:Function}, announce:(text:string, options:{silent:boolean})=>Promise<void>,
  *          timeZone?:string, now?:()=>number, log?:(event:object)=>void}} deps
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({ monitor, announce, timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {} }) {
   let state;
-  let sentDay = null;
-  let sent = 0;
   let attempts = 0;
   let downSince = null;
 
@@ -123,15 +119,12 @@ export function createAlerter({ monitor, announce, timeZone = "Asia/Beirut", now
       result = evaluate(state, { readings: {}, ageMinutes: SILENT_MINUTES }, clock);
     }
 
-    if (sentDay !== clock.day) {
-      sentDay = clock.day;
-      sent = 0;
-    }
-    const due = result.alerts.filter((a) => a.urgent || (!quiet(clock.hour) && sent < DAILY_LIMIT));
+    const due = result.alerts;
+    // At night only an urgent message makes the phone ring; the rest still arrive.
+    const silent = quiet(clock.hour) && !due.some((a) => a.urgent);
     if (due.length) {
       try {
-        await announce(due.map((a) => a.text).join(" "));
-        sent += 1;
+        await announce(due.map((a) => a.text).join("\n"), { silent });
         // Counts and kinds only: these logs are public, the sentences hold readings.
         log({ event: "alert_sent", count: due.length });
       } catch (error) {
