@@ -19,6 +19,7 @@
     "admin": "node dist/admin-cli.js",
     "pi:check": "tsx scripts/pi-local-check.ts",
     "pi:save": "tsx scripts/pi-save.ts",
+    "pi:read": "tsx scripts/pi-read.ts",
     "pi:probe": "tsx scripts/pi-contract-probe.ts",
     "ci-bundle": "node scripts/build-ci-bundle.mjs",
     "ci-bundle:check": "node scripts/build-ci-bundle.mjs --check"
