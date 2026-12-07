@@ -25,33 +25,100 @@ const FIELDS = {
     exclude: [/apparent|va\b|rating|rated/i],
   },
   loadPercent: { match: [/load\s*(percent|percentage|rate|%)/i, /output\s*load/i], exclude: [] },
+  pvVolts: { match: [/^pv\d*\s*(input\s*)?voltage/i], exclude: [/max|min|rated|nominal/i] },
+  outputVolts: { match: [/^(ac\s*)?output\s*voltage/i], exclude: [/rating|rated|nominal|setting/i] },
   gridVolts: { match: [/^(grid|ac\s*input|mains|utility)\s*voltage/i, /^ac\s*input\s*voltage/i], exclude: [/bus|rating/i] },
   temperature: { match: [/(inverter|heat\s*sink|radiator).*temp/i], exclude: [] },
   mode: { match: [/(work|working|operating|machine)\s*(mode|state|status)/i, /^mode$/i], exclude: [] },
+  outputPriority: { match: [/^output\s*source\s*priority/i], exclude: [] },
 };
 
-// Solar power is the sum of every panel input the unit reports.
+const TEXT_FIELDS = new Set(["mode", "outputPriority"]);
+
+// Solar power is the sum of every panel input the unit reports. A "total" row,
+// when there is one, already is that sum; a "charging power" row beside the input
+// rows is the same energy again. Neither may be added twice.
+const PV_TOTAL = /^(total\s*pv|pv\s*total).*power/i;
+const PV_INPUT = /^pv\d*\s*(input\s*)?power/i;
 const PV_POWER = { match: [/^pv\d*.*(input|charging)?.*power/i, /pv.*power/i], exclude: [/apparent|rating|rated|max/i] };
 
 const matches = (title, spec) => spec.match.some((p) => p.test(title)) && !spec.exclude.some((p) => p.test(title));
+
+const pvNumber = (title) => /pv\s*(\d*)/i.exec(title)?.[1] ?? "";
+
+function pvRows(rows) {
+  const all = rows.filter((r) => matches(r.title, PV_POWER) && num(r.value) !== null);
+  const total = all.find((r) => PV_TOTAL.test(r.title));
+  if (total) return [total];
+  const inputs = all.filter((r) => PV_INPUT.test(r.title));
+  return inputs.length ? inputs : all;
+}
+
+// Direct current on the panel side. The platform reports volts and watts for each
+// input but no current, so it is calculated; unknown if any producing input has
+// no voltage.
+function pvAmps(rows, power) {
+  let amps = 0;
+  for (const p of power) {
+    const watts = toWatts(num(p.value), p.unit);
+    if (watts <= 5) continue;
+    const volts = num(
+      rows.find((r) => matches(r.title, FIELDS.pvVolts) && pvNumber(r.title) === pvNumber(p.title))?.value,
+    );
+    if (volts === null || volts < 20) return null;
+    amps += watts / volts;
+  }
+  return amps;
+}
+
+function batteryState({ chargeAmps, dischargeAmps }) {
+  if (chargeAmps === undefined && dischargeAmps === undefined) return undefined;
+  return (chargeAmps ?? 0) > 0.5 ? "charging" : (dischargeAmps ?? 0) > 0.5 ? "discharging" : "idle";
+}
 
 /** @param {{title:string,value:unknown,unit:string}[]} rows */
 export function interpret(rows) {
   const out = {};
   for (const [key, spec] of Object.entries(FIELDS)) {
-    const row = rows.find((r) => matches(r.title, spec) && (key === "mode" || num(r.value) !== null));
+    const text = TEXT_FIELDS.has(key);
+    const row = rows.find((r) => matches(r.title, spec) && (text || num(r.value) !== null));
     if (!row) continue;
-    out[key] = key === "mode" ? String(row.value) : toWatts(num(row.value), row.unit);
+    out[key] = text ? String(row.value) : toWatts(num(row.value), row.unit);
   }
-  const pv = rows.filter((r) => matches(r.title, PV_POWER) && num(r.value) !== null);
-  if (pv.length) out.pvWatts = pv.reduce((sum, r) => sum + toWatts(num(r.value), r.unit), 0);
+  const pv = pvRows(rows);
+  if (pv.length) {
+    out.pvWatts = pv.reduce((sum, r) => sum + toWatts(num(r.value), r.unit), 0);
+    const amps = pvAmps(rows, pv);
+    if (amps !== null) out.pvAmps = amps;
+    if (pv.length > 1) delete out.pvVolts; // each input has its own voltage
+  }
 
   if (out.gridVolts !== undefined) out.gridOn = out.gridVolts >= 80;
-  if (out.chargeAmps !== undefined || out.dischargeAmps !== undefined) {
-    const charge = out.chargeAmps ?? 0;
-    const discharge = out.dischargeAmps ?? 0;
-    out.batteryState = charge > 0.5 ? "charging" : discharge > 0.5 ? "discharging" : "idle";
+  const state = batteryState(out);
+  if (state) out.batteryState = state;
+  return out;
+}
+
+/**
+ * Several inverters on one installation: power and current add up, everything
+ * else (battery, grid, voltages) is shared and taken from the first that has it.
+ */
+export function combine(list) {
+  if (list.length === 1) return list[0];
+  const out = {};
+  for (const readings of list) {
+    for (const [key, value] of Object.entries(readings)) out[key] ??= value;
   }
+  const values = (key) => list.map((r) => r[key]).filter((v) => v !== undefined);
+  const sum = (items) => items.reduce((a, b) => a + b, 0);
+  for (const key of ["pvWatts", "pvAmps", "loadWatts", "chargeAmps", "dischargeAmps"]) {
+    if (values(key).length) out[key] = sum(values(key));
+  }
+  if (values("loadPercent").length) out.loadPercent = sum(values("loadPercent")) / values("loadPercent").length;
+  if (list.some((r) => r.pvWatts > 5 && r.pvAmps === undefined)) delete out.pvAmps;
+  delete out.pvVolts; // each inverter has its own panel string
+  const state = batteryState(out);
+  if (state) out.batteryState = state;
   return out;
 }
 

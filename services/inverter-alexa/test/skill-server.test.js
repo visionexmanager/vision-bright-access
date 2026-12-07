@@ -115,6 +115,44 @@ test("monitor picks the configured serial and fails clearly if absent", async ()
   await assert.rejects(new Monitor({ client, serial: "Z" }).current(), /not found/);
 });
 
+test("every online inverter is added up; placeholders and offline ones are left out", async () => {
+  const seen = [];
+  const client = {
+    listDevices: async () => [
+      { pn: "p", sn: "A", devcode: 5, status: 0 },
+      { pn: "p", sn: "B", devcode: 5, status: 0 },
+      { pn: "p", sn: "C", devcode: 5, status: 1 },
+      { pn: "p", sn: "D", devcode: 0, status: 0 },
+    ],
+    lastData: async (d) => (seen.push(d.sn), ROWS),
+    energyToday: async () => 4.2,
+  };
+  const { readings, answered } = await new Monitor({ client }).current();
+  assert.deepEqual(seen, ["A", "B"]);
+  assert.equal(answered, 2);
+  assert.equal(readings.loadWatts, 1800);
+  assert.equal(readings.energyTodayKwh, 4.2);
+});
+
+test("a refused entry is skipped, an outage never gives a partial total, energy is optional", async () => {
+  const devices = [{ sn: "A", devcode: 5 }, { sn: "B", devcode: 5 }];
+  const withSecond = (failure) => ({
+    listDevices: async () => devices,
+    lastData: async (d) => {
+      if (d.sn === "B") throw failure;
+      return ROWS;
+    },
+    energyToday: async () => {
+      throw new Error("no energy");
+    },
+  });
+  const refused = Object.assign(new Error("ERR_FORBIDDEN"), { code: 8 });
+  const { readings } = await new Monitor({ client: withSecond(refused) }).current();
+  assert.equal(readings.loadWatts, 900);
+  assert.equal(readings.energyTodayKwh, undefined);
+  await assert.rejects(new Monitor({ client: withSecond(new Error("timeout")) }).current(), /timeout/);
+});
+
 // ---- HTTP handler --------------------------------------------------------
 
 function call(handler, { method = "POST", url = "/alexa", body = "" } = {}) {

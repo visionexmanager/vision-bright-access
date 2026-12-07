@@ -116,7 +116,11 @@ export class DessClient {
 
   async #ensureToken() {
     if (this.token && this.now() < this.tokenExpiresAt) return;
-    await this.authenticate();
+    // Parallel reads share one sign-in; a second one would void the first.
+    this.signingIn ??= this.authenticate().finally(() => {
+      this.signingIn = null;
+    });
+    await this.signingIn;
   }
 
   async authenticate() {
@@ -165,6 +169,20 @@ export class DessClient {
     devices.sort((a, b) => Number(b.devcode > 0) - Number(a.devcode > 0));
     this.summary = devices.map((d) => `devtype=${d.devtype ?? "-"} devcode=${d.devcode} devaddr=${d.devaddr} status=${d.status ?? "-"}`);
     return devices;
+  }
+
+  /** Today's production in kWh as the platform's own device list states it, or null. */
+  async energyToday(devices) {
+    let total = null;
+    for (const pn of new Set(devices.map((d) => d.pn))) {
+      const listed = (await this.#call("webQueryDeviceEs", { pn, page: 0, pagesize: 50 })).dat?.device ?? [];
+      for (const entry of listed) {
+        if (!devices.some((d) => d.pn === pn && d.sn === entry.sn && d.devaddr === entry.devaddr && d.devcode === entry.devcode)) continue;
+        const kwh = Number.parseFloat(entry.energyToday);
+        if (Number.isFinite(kwh) && kwh >= 0) total = (total ?? 0) + kwh;
+      }
+    }
+    return total;
   }
 
   // The device list the platform's own app uses; it carries the real device code.

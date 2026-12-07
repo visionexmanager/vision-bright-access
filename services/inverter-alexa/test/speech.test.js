@@ -6,8 +6,8 @@ const R = { batteryPercent: 86.4, batteryVolts: 52.3, batteryState: "charging", 
 
 test("English answers", () => {
   assert.equal(answer("battery", R, "en-US"), "The battery is at 86 percent, 52.3 volts, and it is charging.");
-  assert.match(answer("load", R, "en-US"), /1320 watts.*31 percent/);
-  assert.match(answer("solar", R, "en-GB"), /2000 watts/);
+  assert.match(answer("load", R, "en-US"), /1.3 kilowatts, about 6 amps at 220 volts.*31 percent/);
+  assert.match(answer("solar", R, "en-GB"), /2 kilowatts/);
   assert.match(answer("grid", { gridOn: false }, "en-US"), /grid power is off/);
 });
 
@@ -32,4 +32,40 @@ test("status joins what is known and skips what is not", () => {
 
 test("unknown topics fall back, unknown locales default to English", () => {
   assert.match(answer("nonsense", R, "fr-FR"), /did not understand/);
+});
+
+const PANELS = { pvWatts: 1800, pvVolts: 240, pvAmps: 7.5, loadWatts: 690, outputVolts: 230, batteryPercent: 60, batteryVolts: 52, chargeAmps: 20, batteryState: "charging" };
+
+test("solar is given in kilowatts, and each kind of amps says which side it is", () => {
+  assert.equal(
+    answer("solar", PANELS, "ar-SA"),
+    "الألواح عم تنتج 1.8 كيلو واط، يعني بتعادل حوالي 7.8 أمبير على كهربا البيت 230 فولت. والبيت عم يصرف 3 أمبير. أما على خط الألواح نفسه: 7.5 أمبير تيار مستمر على 240 فولت.",
+  );
+  assert.match(answer("solar", { pvWatts: 400 }, "ar-SA"), /400 واط/);
+  assert.match(answer("battery", PANELS, "ar-SA"), /20 أمبير على خط البطارية/);
+});
+
+test("production and consumption are compared on the house side", () => {
+  assert.match(answer("compare", PANELS, "ar-SA"), /7.8 أمبير.*3 أمبير.*في زيادة 4.8 أمبير/);
+  const short = { pvWatts: 460, loadWatts: 920, dischargeAmps: 9 };
+  assert.match(answer("compare", short, "ar-SA"), /في نقص 2.1 أمبير، عم يجو من البطارية/);
+  assert.match(answer("compare", { ...short, dischargeAmps: 0, gridOn: true }, "en-US"), /2.1 amps short, coming from the grid/);
+  assert.match(answer("compare", { pvWatts: 500, loadWatts: 520 }, "ar-SA"), /قد بعضن/);
+});
+
+test("a low figure with a full battery is explained, and only then", () => {
+  const full = { pvWatts: 380, loadWatts: 330, batteryPercent: 100, batteryVolts: 54, chargeAmps: 1 };
+  assert.match(answer("solar", full, "ar-SA"), /البطارية شبه مليانة/);
+  assert.match(answer("compare", full, "ar-SA"), /البطارية شبه مليانة/);
+  assert.doesNotMatch(answer("solar", { ...full, batteryPercent: 60 }, "ar-SA"), /شبه مليانة/);
+  assert.doesNotMatch(answer("solar", { ...full, dischargeAmps: 10 }, "ar-SA"), /شبه مليانة/);
+  assert.doesNotMatch(answer("solar", { ...full, pvWatts: 2500 }, "ar-SA"), /شبه مليانة/);
+});
+
+test("today's production and the working mode", () => {
+  assert.match(answer("today", { energyTodayKwh: 7.43 }, "ar-SA"), /7.4 كيلو واط ساعة/);
+  assert.match(answer("today", {}, "ar-SA"), /ما لقيت إنتاج اليوم/);
+  assert.equal(answer("mode", { mode: "Battery Mode", outputPriority: "SBU" }, "ar-SA"), "الإنفيرتر بوضع البطارية. أولوية التغذية: SBU.");
+  assert.match(answer("mode", { mode: "Off-Grid Mode" }, "ar-SA"), /بلا كهربا الدولة/);
+  assert.match(answer("mode", { mode: "Line Mode" }, "en-US"), /in Line mode/);
 });

@@ -36,7 +36,8 @@
             "how much power is the house using",
             "how much electricity is being used",
             "how much is the house consuming",
-            "what is the consumption"
+            "what is the consumption",
+            "how many amps is the house using"
           ]
         },
         {
@@ -50,7 +51,9 @@
             "how much solar power",
             "how much are the panels producing",
             "what is the solar production",
-            "is the sun charging"
+            "is the sun charging",
+            "how many amps are the panels producing",
+            "how many kilowatts are the panels producing"
           ]
         },
         {
@@ -79,6 +82,35 @@
             "how is everything",
             "tell me everything",
             "give me a full report"
+          ]
+        },
+        {
+          "name": "CompareIntent",
+          "slots": [],
+          "samples": [
+            "compare",
+            "compare production and consumption",
+            "are the panels enough",
+            "do the panels cover the house",
+            "how much spare power is there"
+          ]
+        },
+        {
+          "name": "TodayIntent",
+          "slots": [],
+          "samples": [
+            "today's production",
+            "how much did the panels produce today",
+            "how much energy did we make today"
+          ]
+        },
+        {
+          "name": "ModeIntent",
+          "slots": [],
+          "samples": [
+            "inverter mode",
+            "what mode is the inverter in",
+            "what is powering the house"
           ]
         }
       ],

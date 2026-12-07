@@ -14,7 +14,10 @@ const monitor = new Monitor({
 });
 
 try {
-  const { readings, rows } = await monitor.current();
+  const { readings, rows, answered } = await monitor.current();
+  // Device types and status codes only, never serial numbers.
+  for (const line of client.summary ?? []) console.log(`device ${line}`);
+  console.log(`inverters added together: ${answered}`);
   console.log(`titles reported (${rows.length}):`);
   for (const line of describeTitles(rows)) console.log(`  - ${line}`);
   console.log(`recognised: ${Object.keys(readings).join(", ") || "(none)"}`);
@@ -22,7 +25,7 @@ try {
   console.error(`probe failed: ${error?.name ?? "Error"}: ${error?.message ?? ""}`);
   // Structure only: field names and the two small device numbers, never serials.
   if (client.shape) console.error(`list shape: ${JSON.stringify(client.shape)}`);
-  const device = monitor.device;
+  const device = monitor.devices?.[0];
   if (device) console.error(`device: devcode=${JSON.stringify(device.devcode)} devaddr=${JSON.stringify(device.devaddr)} pn_len=${String(device.pn).length} sn_len=${String(device.sn).length}`);
   for (const line of client.attempts ?? []) console.error(`tried ${line}`);
   try {
