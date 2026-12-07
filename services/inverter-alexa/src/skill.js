@@ -1,4 +1,4 @@
-// The Alexa skill: five question intents plus the standard ones.
+// The Alexa skill: the question intents plus the standard ones.
 import Alexa from "ask-sdk-core";
 import { answer, messages } from "./speech.js";
 
@@ -7,6 +7,9 @@ const TOPIC_BY_INTENT = {
   LoadIntent: "load",
   SolarIntent: "solar",
   GridIntent: "grid",
+  CompareIntent: "compare",
+  TodayIntent: "today",
+  ModeIntent: "mode",
   StatusIntent: "status",
 };
 
@@ -42,7 +45,7 @@ export function createSkill({ monitor }) {
       const t = messages(locale(input));
       const { readings, ageMinutes } = await monitor.current();
       let text = answer(topic, readings, locale(input));
-      if (ageMinutes >= 3) text += ` ${t.stale(ageMinutes)}`;
+      if (ageMinutes >= 2) text += ` ${t.stale(ageMinutes)}`;
       return reply(input, text);
     },
   };

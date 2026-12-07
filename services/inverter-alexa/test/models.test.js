@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 const dir = new URL("../skill/skill-package/", import.meta.url);
 const read = (p) => JSON.parse(readFileSync(new URL(p, dir), "utf8"));
-const INTENTS = ["BatteryIntent", "LoadIntent", "SolarIntent", "GridIntent", "StatusIntent"];
+const INTENTS = ["BatteryIntent", "LoadIntent", "SolarIntent", "GridIntent", "StatusIntent", "CompareIntent", "TodayIntent", "ModeIntent"];
 
 for (const locale of ["en-US", "ar-SA"]) {
   test(`${locale} model covers every question intent with no repeated sentence`, () => {

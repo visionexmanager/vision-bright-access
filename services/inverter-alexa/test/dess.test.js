@@ -97,6 +97,38 @@ test("the older device list is used when the platform's own list is empty", asyn
   assert.deepEqual(devices.map((d) => d.sn), ["SN1"]);
 });
 
+test("today's production adds only the inverters that were read", async () => {
+  const { fetchImpl, urls } = scripted([
+    json({ err: 0, dat: { token: "T", secret: "S", expire: 3600 } }),
+    json({
+      err: 0,
+      dat: {
+        device: [
+          { sn: "A", devcode: 5, devaddr: 1, energyToday: "3.5" },
+          { sn: "B", devcode: 5, devaddr: 1, energyToday: "2.0" },
+          { sn: "A", devcode: 0, devaddr: 1, energyToday: "9" },
+        ],
+      },
+    }),
+  ]);
+  const client = new DessClient({ username: "u", password: "p", fetchImpl });
+  assert.equal(await client.energyToday([{ pn: "P", sn: "A", devcode: 5, devaddr: 1 }]), 3.5);
+  assert.match(urls[1], /action=webQueryDeviceEs/);
+});
+
+test("parallel calls share one sign-in", async () => {
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    return url.includes("action=authSource")
+      ? json({ err: 0, dat: { token: "T", secret: "S", expire: 3600 } })
+      : json({ err: 0, dat: { plant: [] } });
+  };
+  const client = new DessClient({ username: "u", password: "p", fetchImpl });
+  await Promise.all([client.listDevices(), client.listDevices()]);
+  assert.equal(urls.filter((u) => u.includes("action=authSource")).length, 1);
+});
+
 test("last data accepts both response shapes and drops unusable rows", () => {
   assert.deepEqual(normalizeLastData([{ title: " Battery Capacity ", val: "80", unit: "%" }, { val: 1 }, null]), [
     { title: "Battery Capacity", value: "80", unit: "%" },

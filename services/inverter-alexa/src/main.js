@@ -1,9 +1,11 @@
 // Entry point: wires the pieces together and starts listening.
 import { createServer } from "node:http";
+import { startAlerts } from "./alerts.js";
 import { DessClient } from "./dess.js";
 import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
+import { voiceMonkey } from "./voicemonkey.js";
 
 const config = configFromEnv();
 const monitor = new Monitor({
@@ -31,3 +33,14 @@ monitor.warm().then(
   () => console.log(JSON.stringify({ event: "warm_ok" })),
   (error) => console.error(JSON.stringify({ event: "warm_failed", type: error?.name ?? "Error", message: String(error?.message ?? "").slice(0, 80) })),
 );
+
+// Spoken alerts are off until both values are configured.
+const alertsOn = Boolean(config.alertToken && config.alertDevice);
+console.log(JSON.stringify({ event: alertsOn ? "alerts_on" : "alerts_off" }));
+if (alertsOn) {
+  startAlerts({
+    monitor,
+    announce: voiceMonkey({ token: config.alertToken, device: config.alertDevice }),
+    log: (event) => console.log(JSON.stringify(event)),
+  });
+}
