@@ -1,0 +1,36 @@
+/**
+ * The container deploy-isp-bridge.yml runs. It reads the PI login from the
+ * server's env file (mounted read-only) and serves POST /status to the media
+ * processor on the Docker bridge address. It is never published to the internet.
+ */
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { handleStatus, readOnlyClient } from "./bridge.js";
+import { parseEnv } from "./pi-check.js";
+
+const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
+const token = process.env.ISP_BRIDGE_TOKEN ?? "";
+if (!env.PI_BASE_URL || !env.PI_USERNAME || !env.PI_PASSWORD || token.length < 32) {
+  console.error("isp-bridge: configuration is incomplete");
+  process.exit(1);
+}
+const pi = readOnlyClient({ baseUrl: new URL(env.PI_BASE_URL).origin, username: env.PI_USERNAME, password: env.PI_PASSWORD });
+
+createServer((req, res) => {
+  const send = (code: number, body: unknown) => {
+    res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
+    res.end(JSON.stringify(body));
+  };
+  if (req.method === "GET" && req.url === "/health") return send(200, { ok: true });
+  if (req.method !== "POST" || req.url !== "/status") return send(404, { ok: false });
+  let raw = "";
+  req.on("data", (chunk) => {
+    raw += chunk;
+    if (raw.length > 1024) req.destroy();
+  });
+  req.on("end", async () => {
+    const { code, answer } = await handleStatus(pi, token, String(req.headers["x-isp-token"] ?? ""), raw);
+    console.log(`isp-bridge: status ${code} ${answer.ok ? "ok" : answer.reason}`);
+    send(code, answer);
+  });
+}).listen(Number(process.env.PORT ?? 8099));

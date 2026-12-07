@@ -1,0 +1,112 @@
+name: Deploy ISP bridge
+
+# Manual, main only. Builds and runs the small read-only container behind the
+# owner's WhatsApp "customer status" (services/isp-management/src/bridge.ts). It
+# listens on the Docker bridge address only, so the media processor reaches it
+# and the internet does not. The PI login is the server's own env file, mounted
+# read-only. `remove` stops it.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [deploy, remove]
+        default: deploy
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-isp-bridge
+  cancel-in-progress: false
+
+jobs:
+  bridge:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Open the administrator connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          ADMIN_USER: ${{ secrets.SERVER_USER }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$HOST" ] && [ -n "$ADMIN_USER" ] && [ -n "$KEY" ] || { echo "::error::Admin SSH secrets are missing"; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_admin
+          chmod 600 ~/.ssh/id_admin
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_admin\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ConnectTimeout 15\n' "$HOST" "$ADMIN_USER" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Remove
+        if: inputs.action == 'remove'
+        run: ssh target 'sudo docker rm -f visionex-isp-bridge >/dev/null 2>&1 || true; echo removed'
+
+      - name: Copy the source and send the token
+        if: inputs.action == 'deploy'
+        env:
+          TOKEN: ${{ secrets.ISP_BRIDGE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$TOKEN" ] || { echo "::error::ISP_BRIDGE_TOKEN is missing"; exit 1; }
+          ssh target 'sudo test -f /etc/visionex-isp/isp.env' || { echo "::error::The PI login is not on the server (isp-pi-env)"; exit 1; }
+          ssh target 'rm -rf ~/visionex-isp-bridge && mkdir -p ~/visionex-isp-bridge'
+          tar -C services/isp-management -czf - package.json package-lock.json src deploy/bridge.Dockerfile \
+            | ssh target 'tar -C ~/visionex-isp-bridge -xzf -'
+          printf 'ISP_BRIDGE_TOKEN=%s\n' "$TOKEN" | ssh target 'umask 077 && cat > ~/.visionex-isp-bridge.env'
+
+      - name: Build and run
+        if: inputs.action == 'deploy'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh target 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          trap 'rm -f ~/.visionex-isp-bridge.env' EXIT
+          cd ~/visionex-isp-bridge
+          sudo docker build -q -f deploy/bridge.Dockerfile -t visionex-isp-bridge:latest . >/dev/null
+          echo "built"
+          GW=$(sudo docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')
+          sudo docker rm -f visionex-isp-bridge >/dev/null 2>&1 || true
+          sudo docker run -d \
+            --name visionex-isp-bridge \
+            --restart unless-stopped \
+            --publish "$GW:8099:8099" \
+            --env-file ~/.visionex-isp-bridge.env \
+            --volume /etc/visionex-isp/isp.env:/run/isp.env:ro \
+            --memory 256m \
+            --cpus 0.5 \
+            --pids-limit 64 \
+            --read-only \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            visionex-isp-bridge:latest >/dev/null
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS --max-time 3 "http://$GW:8099/health" >/dev/null 2>&1; then echo "health: ok"; break; fi
+            [ "$i" = 10 ] && { echo "health: FAILED"; sudo docker logs --tail 5 visionex-isp-bridge; exit 1; }
+            sleep 2
+          done
+          # Signs in and searches for a name nobody has: proves the whole path
+          # without reading anyone. The token goes to curl on stdin.
+          answer=$(sed 's/^ISP_BRIDGE_TOKEN=\(.*\)$/header = "x-isp-token: \1"/' ~/.visionex-isp-bridge.env \
+            | curl -s --max-time 25 -K - -H 'content-type: application/json' \
+                -d '{"kind":"username","value":"zz-no-such-user-visionex"}' "http://$GW:8099/status")
+          case "$answer" in
+            '{"ok":true,"found":0}') echo "PI search: ok" ;;
+            *) echo "PI search: FAILED"; sudo docker logs --tail 5 visionex-isp-bridge; exit 1 ;;
+          esac
+          REMOTE
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_admin ~/.ssh/config
