@@ -1,0 +1,63 @@
+name: ISP PI reach from the server
+
+# Manual, main only, read-only. Asks one question on the server: does the PI panel
+# answer it directly, with no tunnel? Sends one unauthenticated GET. The panel's
+# name is the secret ISP_PI_HOST and goes to the server on stdin; only fixed
+# words and a status code are printed.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isp-pi-direct
+  cancel-in-progress: false
+
+jobs:
+  reach:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the administrator connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          ADMIN_USER: ${{ secrets.SERVER_USER }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$HOST" ] && [ -n "$ADMIN_USER" ] && [ -n "$KEY" ] || { echo "::error::Admin SSH secrets are missing"; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_admin
+          chmod 600 ~/.ssh/id_admin
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_admin\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ConnectTimeout 15\n' "$HOST" "$ADMIN_USER" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Ask from the server
+        env:
+          PI_HOST: ${{ secrets.ISP_PI_HOST }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$PI_HOST" | grep -Eq '^[A-Za-z0-9.-]+$' || { echo "::error::ISP_PI_HOST is missing or is not a plain host name"; exit 1; }
+          printf '%s\n' "$PI_HOST" | ssh target '
+            read -r h
+            ip=$(getent ahostsv4 "$h" 2>/dev/null | head -n1 | cut -d" " -f1)
+            case "$ip" in
+              "") echo "name: NOT FOUND" ;;
+              10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*) echo "name: PRIVATE ADDRESS" ;;
+              *) echo "name: PUBLIC ADDRESS" ;;
+            esac
+            code=$(curl -s -o /dev/null -m 15 -w "%{http_code}" "http://$h/api/token/" || true)
+            case "$code" in
+              405) echo "PI from the server: REACHABLE" ;;
+              000) echo "PI from the server: NOT REACHABLE" ;;
+              *) echo "PI from the server: OTHER ANSWER ($code)" ;;
+            esac
+          '
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_admin ~/.ssh/config
