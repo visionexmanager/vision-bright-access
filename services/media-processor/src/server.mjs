@@ -183,6 +183,7 @@ import {
   checkTranslateRequest,
   readTranslateAnswer,
 } from "./translate.mjs";
+import { askIspBridge, checkIspRequest, MAX_ISP_BODY_BYTES } from "./isp.mjs";
 import {
   MAX_SUMMARIZE_BODY_BYTES,
   SUMMARIZE_TIMEOUT_MS,
@@ -230,6 +231,7 @@ const HOST = process.env.HOST ?? "0.0.0.0";
  * service for whoever finds it.
  */
 const TOKEN = process.env.PROCESSOR_TOKEN ?? "";
+const ISP_BRIDGE_URL = (process.env.ISP_BRIDGE_URL ?? "").replace(/\/+$/, "");
 // The Data Hub's persistent disk, mounted read-only by the deployment. Reached only through /datahub/*.
 const DATAHUB_DIR = process.env.DATAHUB_DIR ?? "/data/visionex";
 
@@ -1638,6 +1640,27 @@ async function handleTranslate(req, res, correlation) {
   }
 }
 
+/** The owner's customer-status question, passed to the ISP bridge. */
+async function handleIspStatus(req, res, correlation) {
+  if (!ISP_BRIDGE_URL) return send(res, 200, { ok: false, reason: "not_configured" });
+  let body;
+  try {
+    body = JSON.parse((await readBody(req, MAX_ISP_BODY_BYTES)).toString("utf8"));
+  } catch (error) {
+    return send(res, error.code === "too_large" ? 413 : 400, { ok: false, reason: error.code === "too_large" ? "body_too_large" : "bad_json" });
+  }
+  const checked = checkIspRequest(body);
+  if (!checked.ok) return send(res, 422, { ok: false, reason: checked.reason });
+  try {
+    const answer = await askIspBridge({ url: ISP_BRIDGE_URL, token: String(req.headers["x-isp-token"] ?? ""), request: checked });
+    log("isp_status", { correlation, ok: answer.ok === true });
+    return send(res, 200, answer);
+  } catch (error) {
+    log("isp_status_failed", { correlation, reason: error.name });
+    return send(res, 200, { ok: false, reason: "unreachable" });
+  }
+}
+
 /**
  * Answer a conversation with the local chat model.
  *
@@ -2274,6 +2297,10 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && url.pathname === "/ocr") {
       return await handleOcr(req, res, correlation);
+    }
+
+    if (req.method === "POST" && url.pathname === "/isp/status") {
+      return await handleIspStatus(req, res, correlation);
     }
 
     if (req.method === "POST" && url.pathname === "/translate") {
