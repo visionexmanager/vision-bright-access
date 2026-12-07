@@ -8,6 +8,22 @@ const OFFLINE = 1;
 const READING_TTL_MS = 15 * 1000;
 const STALE_LIMIT_MS = 10 * 60 * 1000;
 
+/** The date and time on a wall clock in `timeZone`. */
+export function wallClock(now, timeZone) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone, hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(now).map((p) => [p.type, p.value]),
+  );
+  return {
+    ...parts,
+    day: `${parts.year}-${parts.month}-${parts.day}`,
+    dayOfMonth: parts.day,
+    hour: Number(parts.hour),
+  };
+}
+
 /**
  * Minutes since a "2026-12-07 14:05:32" stamp, which is wall-clock time where the
  * inverter is. Null when unreadable or in the future (a wrong time zone).
@@ -15,15 +31,10 @@ const STALE_LIMIT_MS = 10 * 60 * 1000;
 export function minutesSince(stamp, now, timeZone) {
   const then = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)/.exec(stamp ?? "");
   if (!then) return null;
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone, hourCycle: "h23",
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
-    }).formatToParts(now).map((p) => [p.type, p.value]),
-  );
+  const parts = wallClock(now, timeZone);
   const utc = (y, mo, d, h, mi, s) => Date.UTC(y, mo - 1, d, h, mi, s);
   const minutes = Math.floor(
-    (utc(parts.year, parts.month, parts.day, parts.hour, parts.minute, parts.second) - utc(...then.slice(1))) / 60_000,
+    (utc(parts.year, parts.month, parts.dayOfMonth, parts.hour, parts.minute, parts.second) - utc(...then.slice(1))) / 60_000,
   );
   return minutes < -2 ? null : Math.max(minutes, 0);
 }

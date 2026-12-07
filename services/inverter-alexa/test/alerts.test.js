@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createAlerter, evaluate } from "../src/alerts.js";
+import { voiceMonkey } from "../src/voicemonkey.js";
+
+const noon = { day: "2026-12-07", hour: 12 };
+const view = (readings, ageMinutes = 0) => ({ readings, ageMinutes });
+const texts = (result) => result.alerts.map((a) => a.text).join(" ");
+
+// Feed readings one after another, collecting what was said at each step.
+function run(sequence, clock = noon) {
+  let state;
+  return sequence.map((readings) => {
+    const result = evaluate(state, view(readings), clock);
+    state = result.state;
+    return texts(result);
+  });
+}
+
+test("grid changes are said once, and starting up says nothing", () => {
+  const said = run([{ gridOn: false }, { gridOn: true }, { gridOn: true }, { gridOn: false }]);
+  assert.deepEqual(said, ["", "إجت كهربا الدولة.", "", "قطعت كهربا الدولة."]);
+});
+
+test("battery steps are said once each, and again only after recovering", () => {
+  const said = run([60, 50, 49, 20, 22, 19, 5, 4, 30, 18].map((batteryPercent) => ({ batteryPercent })));
+  assert.equal(said[0], "");
+  assert.match(said[1], /صارت على 50/);
+  assert.equal(said[2], "");
+  assert.match(said[3], /انتبه: البطارية على 20/);
+  assert.equal(said[4], "");
+  assert.equal(said[5], "", "a small wobble does not repeat it");
+  assert.match(said[6], /تحذير: البطارية على 5/);
+  assert.equal(said[7], "");
+  assert.equal(said[8], "");
+  assert.match(said[9], /البطارية على 18/);
+});
+
+test("a battery already low at start-up is said", () => {
+  assert.match(run([{ batteryPercent: 12 }])[0], /البطارية على 12/);
+});
+
+test("full battery, heavy load, fault and the evening summary", () => {
+  const full = run([{ batteryPercent: 80, pvWatts: 900 }, { batteryPercent: 100, pvWatts: 300 }, { batteryPercent: 100, pvWatts: 300 }]);
+  assert.match(full[1], /السخان/);
+  assert.equal(full[2], "");
+  const load = run([{ loadPercent: 20 }, { loadPercent: 90 }, { loadPercent: 80 }, { loadPercent: 50 }, { loadPercent: 88 }]);
+  assert.deepEqual(load.map(Boolean), [false, true, false, false, true]);
+  assert.match(run([{ mode: "Line Mode" }, { mode: "Fault Mode" }])[1], /عطل/);
+
+  const before = evaluate(undefined, view({ energyTodayKwh: 5 }), noon).state;
+  const evening = evaluate(before, view({ energyTodayKwh: 7.44, batteryPercent: 70 }), { day: noon.day, hour: 19 });
+  assert.match(texts(evening), /7\.4 كيلو واط ساعة، والبطارية على 70/);
+});
+
+test("old readings raise only the silent-inverter alert", () => {
+  const start = evaluate(undefined, view({ gridOn: false }), noon).state;
+  const silent = evaluate(start, view({ gridOn: true }, 45), noon);
+  assert.match(texts(silent), /بطّل يبعت/);
+  assert.doesNotMatch(texts(silent), /إجت/);
+  assert.equal(texts(evaluate(silent.state, view({ gridOn: true }, 50), noon)), "");
+});
+
+function harness(at = "2026-12-07T10:00:00Z") {
+  const said = [];
+  const box = { readings: { gridOn: false, batteryPercent: 60 }, now: Date.parse(at), fail: false, down: false };
+  const tick = createAlerter({
+    monitor: {
+      current: async () => {
+        if (box.down) throw new Error("down");
+        return view(box.readings);
+      },
+    },
+    announce: async (text) => {
+      if (box.fail) throw new Error("refused");
+      said.push(text);
+    },
+    now: () => box.now,
+  });
+  return { box, said, tick };
+}
+
+test("at night only urgent alerts are spoken", async () => {
+  const { box, said, tick } = harness("2026-12-07T01:00:00Z"); // 03:00 in Beirut
+  await tick();
+  box.readings = { gridOn: true, batteryPercent: 18 };
+  await tick();
+  assert.equal(said.length, 1);
+  assert.match(said[0], /البطارية على 18/);
+  assert.doesNotMatch(said[0], /إجت/);
+});
+
+test("alerts that can wait stop at the daily limit; a low battery does not", async () => {
+  const { box, said, tick } = harness();
+  await tick();
+  for (let i = 0; i < 12; i += 1) {
+    box.readings = { gridOn: i % 2 === 0, batteryPercent: 60 };
+    await tick();
+  }
+  assert.equal(said.length, 6);
+  box.readings = { gridOn: false, batteryPercent: 15 };
+  await tick();
+  assert.equal(said.length, 7);
+});
+
+test("a failed announcement is tried again, three times at most", async () => {
+  const { box, said, tick } = harness();
+  await tick();
+  box.readings = { gridOn: true };
+  box.fail = true;
+  await tick();
+  box.fail = false;
+  await tick();
+  assert.deepEqual(said, ["إجت كهربا الدولة."]);
+  box.readings = { gridOn: false };
+  box.fail = true;
+  await tick();
+  await tick();
+  await tick();
+  box.fail = false;
+  await tick();
+  assert.equal(said.length, 1, "given up on");
+});
+
+test("an unreachable platform is announced after half an hour", async () => {
+  const { box, said, tick } = harness();
+  await tick();
+  box.down = true;
+  await tick();
+  assert.equal(said.length, 0);
+  box.now += 31 * 60_000;
+  await tick();
+  await tick();
+  assert.equal(said.length, 1);
+  assert.match(said[0], /بطّل يبعت/);
+});
+
+test("the token goes in a header, and refusals surface without it", async () => {
+  const calls = [];
+  const ok = voiceMonkey({
+    token: "SECRET-TOKEN",
+    device: "kitchen",
+    fetchImpl: async (url, init) => (calls.push({ url, init }), { ok: true, status: 200, json: async () => ({ success: true }) }),
+  });
+  await ok("مرحبا");
+  assert.ok(!calls[0].url.includes("SECRET-TOKEN"));
+  assert.equal(calls[0].init.headers.authorization, "Bearer SECRET-TOKEN");
+  assert.deepEqual(JSON.parse(calls[0].init.body), { device: "kitchen", speech: "مرحبا" });
+
+  const refused = voiceMonkey({ token: "SECRET-TOKEN", device: "x", fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }) });
+  await assert.rejects(refused("x"), (e) => /401/.test(e.message) && !e.message.includes("SECRET-TOKEN"));
+});

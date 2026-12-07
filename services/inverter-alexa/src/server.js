@@ -77,6 +77,8 @@ export function configFromEnv(env = process.env) {
     profile: env.DESS_PROFILE || "dessmonitor_ess",
     serial: env.DESS_SN || "",
     skillId: env.ALEXA_SKILL_ID || "",
+    alertToken: env.VOICEMONKEY_TOKEN || "",
+    alertDevice: env.VOICEMONKEY_DEVICE || "",
     port: Number.parseInt(env.PORT || "8787", 10),
     host: env.HOST || "127.0.0.1",
   };
