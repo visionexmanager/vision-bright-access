@@ -11,6 +11,9 @@ RUN npm ci --omit=dev --ignore-scripts
 
 COPY src ./src
 
+# The one writable place: the last days' history, kept on a named volume.
+RUN mkdir -p /data && chown node:node /data
+
 # The image's own unprivileged user; the container also runs read-only.
 USER node
 EXPOSE 8787

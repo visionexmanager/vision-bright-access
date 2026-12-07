@@ -1,8 +1,10 @@
 // Entry point: wires the pieces together and starts listening.
 import { createServer } from "node:http";
+import { join } from "node:path";
 import { startAlerts } from "./alerts.js";
 import { KEYBOARD, startBot } from "./bot.js";
 import { DessClient } from "./dess.js";
+import { History } from "./history.js";
 import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
@@ -41,6 +43,9 @@ console.log(JSON.stringify({ event: alertsOn ? "alerts_on" : "alerts_off" }));
 if (alertsOn) {
   const chat = { token: config.telegramToken, chatId: config.telegramChatId };
   const log = (event) => console.log(JSON.stringify(event));
-  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), log });
-  startBot({ ...chat, monitor, log });
+  const history = new History({ file: join(config.stateDir, "history.json"), log });
+  const mute = { until: 0 }; // set from the chat, read by the alerts
+  const settings = { batteryWh: config.batteryWh, heaterWatts: config.heaterWatts };
+  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), history, mute, log });
+  startBot({ ...chat, monitor, history, mute, settings, log });
 }
