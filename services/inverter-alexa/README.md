@@ -83,7 +83,7 @@ adjust the patterns if a value is missing.
 node setup-telegram.js
 ```
 
-   بيطلب التوكن، بيحفظ المفتاحين بأسرار GitHub، وبيبعتلك رسالة تجربة.
+   انسخ التوكن قبلها واضغط Enter لما يطلبو. بيحفظ المفتاحين بأسرار GitHub، وبيبعتلك رسالة تجربة.
 4. شغّل `deploy` من الـ workflow. وفيك تشغّل `test-alert` لتتأكد من السيرفر.
 
 ## الإعداد خطوة بخطوة (للمالك)

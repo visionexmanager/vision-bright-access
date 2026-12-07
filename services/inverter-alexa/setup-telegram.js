@@ -38,8 +38,27 @@ async function lastSender(token) {
   return updates.map((u) => u.message?.chat).filter((chat) => chat?.type === "private").at(-1);
 }
 
+// Pasting into a hidden prompt is awkward, more so with a screen reader, so an
+// empty Enter takes the token from the clipboard. Only a token-shaped piece of
+// either is used.
+const TOKEN = /\d{6,}:[A-Za-z0-9_-]{30,}/;
+const clipboard = () =>
+  process.platform === "win32"
+    ? (spawnSync("powershell", ["-NoProfile", "-Command", "Get-Clipboard -Raw"], { encoding: "utf8" }).stdout ?? "")
+    : "";
+
+async function readToken() {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const typed = await ask("انسخ التوكن من BotFather، وبعدين اضغط Enter: ", { secret: true });
+    const found = (TOKEN.exec(typed) ?? TOKEN.exec(clipboard()))?.[0];
+    if (found) return found;
+    console.log("ما لقيت توكن. انسخ سطر التوكن بس، وجرّب مرة تانية.");
+  }
+  throw new Error("وقفت. ما انحفظ شي.");
+}
+
 try {
-  const token = await ask("الصق توكن البوت واضغط Enter (ما رح يبين على الشاشة): ", { secret: true });
+  const token = await readToken();
   const bot = await telegramCall(token, "getMe").catch((error) => {
     throw new Error(`التوكن ما مشي. انسخو من BotFather وجرّب مرة تانية. (${error.message})`);
   });
@@ -50,8 +69,9 @@ try {
     await ask("افتح البوت بتلغرام، ابعتلو أي كلمة، وبعدين ارجع هون واضغط Enter: ");
     chat = await lastSender(token);
   }
-  const yes = await ask(`التنبيهات رح تروح لـ ${chat.first_name ?? "هالحساب"}. صح؟ اكتب y أو n: `);
-  if (!/^y/i.test(yes)) throw new Error("وقفت. ما انحفظ شي.");
+  const yes = await ask(`التنبيهات رح تروح لـ ${chat.first_name ?? "هالحساب"}. صح؟ اكتب y أو نعم: `);
+  // "غ" is the Y key on an Arabic keyboard layout.
+  if (!/^(y|غ|نعم|إي|اي)/i.test(yes)) throw new Error("وقفت. ما انحفظ شي.");
 
   saveSecret("TELEGRAM_TOKEN", token);
   saveSecret("TELEGRAM_CHAT_ID", String(chat.id));
