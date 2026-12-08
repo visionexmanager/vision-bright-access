@@ -802,7 +802,8 @@ export interface Due {
   expires: string;
   stage: "soon" | "tomorrow" | "ended";
 }
-export type DueAnswer = { ok: true; due: Due[]; partial: boolean } | { ok: false; reason: string };
+export type Account = Omit<Due, "stage">;
+export type DueAnswer = { ok: true; due: Due[]; accounts: Account[]; partial: boolean } | { ok: false; reason: string };
 
 /** Read only. Suspended and cancelled accounts are never listed, nor ones long ended. */
 export async function due(pi: PiClient, now: Date = new Date()): Promise<DueAnswer> {
@@ -812,21 +813,24 @@ export async function due(pi: PiClient, now: Date = new Date()): Promise<DueAnsw
   if (body === null || !rows.length) return { ok: false, reason: "unavailable" };
   const today = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now));
   const out: Due[] = [];
+  const accounts: Account[] = [];
   for (const row of rows) {
     const customer = mapCustomer(row);
     if (!customer || row.status === "grey") continue;
     const expires = String(row.expire_datetime ?? "").slice(0, 10);
     const days = (Date.parse(expires) - today) / DAY_MS;
+    if (!Number.isFinite(days) || (customer.status !== "ACTIVE" && customer.status !== "EXPIRED")) continue;
+    const who = whoIs(row);
+    const account = { username: who.username, name: who.name, phone: text(row.phone, 60), expires };
+    accounts.push(account);
     const stage =
       customer.status === "ACTIVE"
         ? days === 2 || days === 3 ? "soon" : days === 0 || days === 1 ? "tomorrow" : null
         : customer.status === "EXPIRED" && (days === 0 || days === -1) ? "ended" : null;
-    if (!stage) continue;
-    const who = whoIs(row);
-    out.push({ username: who.username, name: who.name, phone: text(row.phone, 60), expires, stage });
+    if (stage) out.push({ ...account, stage });
   }
   const held = Number(unwrapObject(body)?.itemscount);
-  return { ok: true, due: out.slice(0, 1000), partial: Number.isFinite(held) && held > rows.length };
+  return { ok: true, due: out.slice(0, 1000), accounts: accounts.slice(0, 5000), partial: Number.isFinite(held) && held > rows.length };
 }
 
 type Handled<A> = { code: number; answer: A | { ok: false; reason: string } };

@@ -775,7 +775,7 @@ async function handleIspOwner(
     const lang = step.lang ?? pending?.lang ?? "ar";
     // The reminders are this side's: PI only says who is due.
     const reminding = step.run.action === "reminders" || step.run.action === "remindon" || step.run.action === "remindoff";
-    const result: IspResult & { enabled?: boolean } = reminding ? await ispReminderDesk(db, step.run.action, lang) : await ispExecutor(lang)(step.run);
+    const result: IspResult & { enabled?: boolean } = reminding ? await ispReminderDesk(db, step.run.action, step.run.value, lang) : await ispExecutor(lang)(step.run);
     await db.from("audit_logs").insert({
       action: "owner_isp_action",
       entity_type: "owner_command",
@@ -814,11 +814,13 @@ async function handleIspOwner(
 async function ispReminderDesk(
   db: ReturnType<typeof service>,
   action: string,
+  value: string,
   lang: "ar" | "en",
 ): Promise<IspResult & { enabled?: boolean }> {
   const store = ispReminderStore(db);
   if (action === "reminders") return { ok: true, ...(await ispReminderStatus(lang, store, ispDue)) };
-  return (await store.setEnabled(action === "remindon")) ? { ok: true } : { ok: false, reason: "failed" };
+  const saved = action === "remindon" ? await store.setEnabled(true, value) : await store.setEnabled(false);
+  return saved ? { ok: true } : { ok: false, reason: "failed" };
 }
 
 /** Read the configured owner number. Never hard-coded, never in the client. */

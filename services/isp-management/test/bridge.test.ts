@@ -516,6 +516,8 @@ describe("ISP bridge: who is due a reminder", () => {
       ["gone1", "ended"],
     ]);
     expect(answer.due[0]).toMatchObject({ name: "A", phone: "70 123456", expires: "2026-12-11" });
+    // Every running or ended account's date, for noticing renewals; never a suspended one.
+    expect(answer.accounts.map((a) => a.username)).toEqual(["in3", "in2", "in1", "gone0", "gone1", "longgone", "later"]);
   });
 
   it("answers nobody without the token", async () => {

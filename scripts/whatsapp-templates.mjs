@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { PLAN_REMINDER_TEMPLATE } from "../supabase/functions/_shared/whatsappPlanReminder.ts";
 import { OWNER_CONTENT_TEMPLATE } from "../supabase/functions/_shared/ownerContent.ts";
 import { ORDER_TEMPLATES } from "../supabase/functions/_shared/subscriptionOrderNotices.ts";
+import { ISP_REMINDER_TEMPLATES } from "../supabase/functions/_shared/whatsappIspReminder.ts";
 
 const create = process.argv.includes("--create");
 const token = process.env.WHATSAPP_TOKEN;
@@ -162,7 +163,7 @@ try {
   if (inActions) console.log(`::add-mask::${waba}`);
 
   let problems = 0;
-  for (const template of [PLAN_REMINDER_TEMPLATE, OWNER_CONTENT_TEMPLATE, ...ORDER_TEMPLATES]) {
+  for (const template of [PLAN_REMINDER_TEMPLATE, OWNER_CONTENT_TEMPLATE, ...ORDER_TEMPLATES, ISP_REMINDER_TEMPLATES.ending, ISP_REMINDER_TEMPLATES.ended]) {
     const listed = await call(
       `${waba}/message_templates?name=${encodeURIComponent(template.name)}&fields=name,language,status,category,rejected_reason&limit=50`,
     );
