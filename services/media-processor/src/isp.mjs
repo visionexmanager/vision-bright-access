@@ -13,6 +13,7 @@ export const ISP_ROUTES = {
   "/isp/status": { bridge: "/status", kinds: ["username", "name"] },
   "/isp/ping": { bridge: "/ping", kinds: ["username", "name"] },
   "/isp/summary": { bridge: "/summary", kinds: [] },
+  "/isp/due": { bridge: "/due", kinds: [] },
   "/isp/resetmac": { bridge: "/resetmac", kinds: ["username"] },
   "/isp/disconnect": { bridge: "/disconnect", kinds: ["username"] },
   "/isp/resetfup": { bridge: "/resetfup", kinds: ["username"] },

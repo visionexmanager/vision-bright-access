@@ -10,6 +10,7 @@
 // The name asked about and the answer are never logged.
 
 import { processorConfig } from "./whatsappProcessor.ts";
+import type { IspDue } from "./whatsappIspReminder.ts";
 import type { IspExecutor, IspLang, IspResult } from "./whatsappIspOwner.ts";
 
 type EnvReader = (name: string) => string | undefined;
@@ -239,6 +240,30 @@ const AFTER_CHANGE: Record<string, Record<IspLang, string>> = {
 function changeDetail(action: string, answer: IspBridgeAnswer, lang: IspLang): string {
   const said = lang === "ar" ? "PI قبل الطلب." : "PI accepted the request.";
   return [...whoLines(answer, lang), `${said} ${AFTER_CHANGE[action][lang]}`].join("\n");
+}
+
+/** Who is due a reminder today, or null when PI could not be read. */
+export async function ispDue(deps: { read?: EnvReader; fetchImpl?: typeof fetch } = {}): Promise<IspDue[] | null> {
+  const read = deps.read ?? ((name: string) => Deno.env.get(name));
+  const processor = processorConfig(read);
+  const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
+  if (!processor || !token) return null;
+  const controller = new AbortController();
+  const deadline = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const response = await (deps.fetchImpl ?? fetch)(`${processor.url}/isp/due`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${processor.token}`, "x-isp-token": token },
+      body: "{}",
+      signal: controller.signal,
+    });
+    const answer = (await response.json()) as { ok?: boolean; due?: IspDue[] };
+    return response.ok && answer.ok === true && Array.isArray(answer.due) ? answer.due : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(deadline);
+  }
 }
 
 export function ispExecutor(
