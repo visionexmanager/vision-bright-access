@@ -65,6 +65,26 @@ jobs:
           rm -f response.json
           test "$status" = "200"
 
+      # The ISP customers whose internet is ending. Nothing goes out unless the
+      # owner turned it on from WhatsApp, and only in daytime. Counts only.
+      - name: Remind the ISP customers who are due
+        if: always()
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          status=$(curl -sS -o response.json -w '%{http_code}' -X POST \
+            "$SUPABASE_URL/functions/v1/trial-billing" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"task":"isp_reminders"}')
+          echo "HTTP $status"
+          # On or off, and how many: nothing about who.
+          jq -c '{enabled, sent, failed, reason}' response.json || echo "unreadable response"
+          rm -f response.json
+          test "$status" = "200"
+
       # Account deletions whose 14-day window is over. Counts only: this
       # repository is public and the response is about people.
       - name: Delete the accounts whose 14 days are over

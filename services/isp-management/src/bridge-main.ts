@@ -7,7 +7,7 @@
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { charge, handlePing, handleNewUser, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleSummary, handleSwitch, handleWrite, quote, readOnlyClient, writeClient, type Drafts, type Quotes } from "./bridge.js";
+import { charge, handlePing, handleNewUser, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleDue, handleSummary, handleSwitch, handleWrite, quote, readOnlyClient, writeClient, type Drafts, type Quotes } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -30,6 +30,7 @@ const routes = {
   "/status": { handler: handleStatus, pi: reader },
   "/ping": { handler: handlePing, pi: reader },
   "/summary": { handler: handleSummary, pi: reader },
+  "/due": { handler: handleDue, pi: reader },
   "/plans": { handler: handlePlans, pi: reader },
   "/sessions": { handler: handleSessions, pi: reader },
   "/inactivequote": { handler: handleSwitch("inactive"), pi: reader },

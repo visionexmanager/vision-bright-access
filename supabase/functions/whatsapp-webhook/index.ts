@@ -23,6 +23,8 @@ import {
   ISP_PENDING_MINUTES,
   ispAwaitsPassword,
   ispConfirmMessage,
+  ispReminderMessage,
+  type IspResult,
   ispResultText,
   ispSpeedsMessage,
   ispStep,
@@ -31,7 +33,8 @@ import {
   type IspInput,
   type IspPending,
 } from "../_shared/whatsappIspOwner.ts";
-import { ispExecutor } from "../_shared/whatsappIspBridge.ts";
+import { ispDue, ispExecutor } from "../_shared/whatsappIspBridge.ts";
+import { ispReminderStatus, ispReminderStore } from "../_shared/whatsappIspReminder.ts";
 import { notifyBuyerByReference } from "../_shared/subscriptionOrderNotify.ts";
 import {
   createEmbedding,
@@ -770,13 +773,19 @@ async function handleIspOwner(
 
   if (step.run) {
     const lang = step.lang ?? pending?.lang ?? "ar";
-    const result = await ispExecutor(lang)(step.run);
+    // The reminders are this side's: PI only says who is due.
+    const reminding = step.run.action === "reminders" || step.run.action === "remindon" || step.run.action === "remindoff";
+    const result: IspResult & { enabled?: boolean } = reminding ? await ispReminderDesk(db, step.run.action, lang) : await ispExecutor(lang)(step.run);
     await db.from("audit_logs").insert({
       action: "owner_isp_action",
       entity_type: "owner_command",
       entity_id: null,
       metadata: { action: step.run.action, kind: step.run.kind, ok: !("reason" in result), reason: "reason" in result ? result.reason : null },
     });
+    if (step.run.action === "reminders" && !("reason" in result) && result.detail) {
+      if (canSend) await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, ispReminderMessage(result.detail, result.enabled === true, lang));
+      return true;
+    }
     // Plans to choose from: the step keeps waiting for the choice.
     if (step.pending && !("reason" in result) && result.speeds) {
       if (canSend) await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, ispSpeedsMessage(step.pending, result.speeds, step.run.page));
@@ -800,6 +809,16 @@ async function handleIspOwner(
     }
   }
   return true;
+}
+
+async function ispReminderDesk(
+  db: ReturnType<typeof service>,
+  action: string,
+  lang: "ar" | "en",
+): Promise<IspResult & { enabled?: boolean }> {
+  const store = ispReminderStore(db);
+  if (action === "reminders") return { ok: true, ...(await ispReminderStatus(lang, store, ispDue)) };
+  return (await store.setEnabled(action === "remindon")) ? { ok: true } : { ok: false, reason: "failed" };
 }
 
 /** Read the configured owner number. Never hard-coded, never in the client. */

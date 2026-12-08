@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charge, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, createUser, newUserDraft, newUserPlans, type Drafts, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
+import { charge, due, handleDue, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, createUser, newUserDraft, newUserPlans, type Drafts, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -480,6 +480,46 @@ describe("ISP bridge: adding days", () => {
       await expect(client().request("POST", "/api/user/bulk/actions/", { body: { op: "adddays", ids: [{ username: "cust1", days }] } })).rejects.toThrow();
     }
     expect(changes()).toEqual([]);
+  });
+});
+
+describe("ISP bridge: who is due a reminder", () => {
+  const on = (days: number) => new Date(Date.parse("2026-12-08") + days * 86_400_000).toISOString().slice(0, 10) + " 12:00";
+  const listed = [
+    { username: "in3", shortname: "A", status: "green", phone: "70 123456", expire_datetime: on(3) },
+    { username: "in2", status: "red", expire_datetime: on(2) },
+    { username: "in1", status: "green", expire_datetime: on(1) },
+    { username: "gone0", status: "yellow", expire_datetime: on(0) },
+    { username: "gone1", status: "yellow", expire_datetime: on(-1) },
+    { username: "longgone", status: "yellow", expire_datetime: on(-9) },
+    { username: "later", status: "green", expire_datetime: on(7) },
+    { username: "off", status: "grey", expire_datetime: on(1) },
+  ].map((row) => ({ ...row, expired: row.status === "yellow" ? 1 : 0, system_blocked: row.status === "grey" ? 1 : 0, line_cancelled: 0 }));
+  const client = () =>
+    readOnlyClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL) =>
+        new Response(JSON.stringify(new URL(String(url)).pathname === "/api/token/" ? { access: "t" } : { success: true, body: { data: listed, itemscount: listed.length } }))) as typeof fetch,
+    });
+
+  it("lists those ending soon or just ended, and nobody suspended or long gone", async () => {
+    const answer = await due(client(), new Date("2026-12-08T09:00:00Z"));
+    expect(answer).toMatchObject({ ok: true, partial: false });
+    if (!answer.ok) return;
+    expect(answer.due.map((d) => [d.username, d.stage])).toEqual([
+      ["in3", "soon"],
+      ["in2", "soon"],
+      ["in1", "tomorrow"],
+      ["gone0", "ended"],
+      ["gone1", "ended"],
+    ]);
+    expect(answer.due[0]).toMatchObject({ name: "A", phone: "70 123456", expires: "2026-12-11" });
+  });
+
+  it("answers nobody without the token", async () => {
+    expect((await handleDue(client(), "right", "wrong")).code).toBe(401);
   });
 });
 

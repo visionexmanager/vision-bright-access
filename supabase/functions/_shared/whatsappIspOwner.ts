@@ -23,20 +23,24 @@
 
 import type { Tappable } from "./whatsappInteractive.ts";
 
+import { ISP_REMINDER_TEMPLATES } from "./whatsappIspReminder.ts";
+
 export type IspLang = "ar" | "en";
 
 // A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
 const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser", "refill", "addon"] as const;
+const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
+/** The two buttons under the reminders' status. */
+const REMINDER_SWITCHES = ["remindon", "remindoff"] as const;
 /** "changeservice" is reached from a renewal's "change speed", not from the menu. */
-export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice";
+export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice" | (typeof REMINDER_SWITCHES)[number];
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
 const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions"]);
 
 /** Reads about the whole list: there is no customer to ask for. */
-const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
+const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring", "reminders", "remindoff"]);
 
 /** These ask for the exact username: a name can fit someone else. */
 const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
@@ -130,6 +134,9 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   changeservice: { ar: "تغيير السرعة", en: "Change speed" },
   refill: { ar: "تعبئة كوتا (Refill)", en: "Refill quota" },
   addon: { ar: "إضافة (Add-on)", en: "Add-on" },
+  reminders: { ar: "تذكير الزباين", en: "Customer reminders" },
+  remindon: { ar: "تشغيل التذكير", en: "Turn reminders on" },
+  remindoff: { ar: "إيقاف التذكير", en: "Turn reminders off" },
   disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
   inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
   activate: { ar: "تفعيل الحساب", en: "Activate account" },
@@ -151,6 +158,9 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   changeservice: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   refill: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   addon: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
+  reminders: { ar: "رسائل قبل ما يخلص الاشتراك", en: "Messages before an account ends" },
+  remindon: { ar: "بدها تأكيد", en: "Asks to confirm" },
+  remindoff: { ar: "فورًا", en: "At once" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
   activate: { ar: "يرجّع حساب موقوف", en: "Brings a suspended account back" },
@@ -229,6 +239,10 @@ const T = {
   noAddons: { ar: "PI ما عرض ولا إضافة لهالزبون، فما نفّذت شي.", en: "PI offers no add-on for this customer, so nothing was done." },
   morePicks: { ar: "المزيد", en: "More" },
   itemPrice: { ar: "السعر", en: "Price" },
+  reminds: {
+    ar: "بعد التأكيد، بينبعت للزباين أوتوماتيك من رقم Visionex: قبل ٣ أيام، وقبل يوم، ولما يخلص. النصين ({{1}} الاسم، {{2}} اسم المستخدم، {{3}} التاريخ):",
+    en: "Once confirmed, customers are messaged automatically from the Visionex number: 3 days before, 1 day before, and at the end. The two texts ({{1}} name, {{2}} username, {{3}} date):",
+  },
   moreSpeeds: { ar: "سرعات أكتر", en: "More speeds" },
   speedPrice: { ar: "سعر الباقة", en: "Plan price" },
   suspends: { ar: "إذا أكّدت، بينقطع الإنترنت عنه وبيضل موقوف لحتى تفعّله.", en: "Confirming cuts the customer off until you activate the account." },
@@ -310,7 +324,7 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   if (!value.startsWith(ID_PREFIX)) return null;
   if (value === ISP_CANCEL_ID) return { type: "cancel" };
   const action = /^isp:a:([a-z]+):(ar|en)$/.exec(value);
-  if (action && (ISP_ACTIONS as readonly string[]).includes(action[1])) {
+  if (action && ([...ISP_ACTIONS, ...REMINDER_SWITCHES] as readonly string[]).includes(action[1])) {
     return { type: "action", action: action[1] as IspAction, lang: action[2] as IspLang };
   }
   const more = /^isp:more:(ar|en)$/.exec(value);
@@ -458,7 +472,12 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   const kind = pending.kind ?? "username";
   const lines = [`*${t(T.action, lang)}:* ${t(ACTION_LABEL[pending.action], lang)}`];
   // A quote names the customer itself, as PI spells it: what was typed would only repeat it.
-  if (!quoted) lines.push(`*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`);
+  // Turning reminders on is about everyone: the confirm shows what they will get.
+  const everyone = pending.action === "remindon";
+  if (!quoted && !everyone) lines.push(`*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`);
+  if (everyone) {
+    lines.push(t(T.reminds, lang), ISP_REMINDER_TEMPLATES.ending.body, "—", ISP_REMINDER_TEMPLATES.ended.body);
+  }
   if (PRICED.has(pending.action)) {
     lines.push(quoted ?? t(T.priceAbove, lang), t(pending.action === "changeservice" ? T.changesNow : T.charges, lang));
   } else if (SWITCHES.has(pending.action)) {
@@ -519,6 +538,21 @@ export function ispSpeedsMessage(pending: IspPending, speeds: IspSpeeds, page = 
       action: { button, sections: [{ title: button, rows }] },
     },
     text: [body, ...rows.map((row) => row.title)].join("\n"),
+  };
+}
+
+/** The reminders' status, with the one button that changes it. */
+export function ispReminderMessage(detail: string, enabled: boolean, lang: IspLang): Tappable {
+  const action: IspAction = enabled ? "remindoff" : "remindon";
+  const body = clip(detail, 1024);
+  const title = t(ACTION_LABEL[action], lang);
+  return {
+    interactive: {
+      type: "button",
+      body: { text: body },
+      action: { buttons: [{ type: "reply", reply: { id: `${ID_PREFIX}a:${action}:${lang}`, title } }] },
+    },
+    text: body,
   };
 }
 
@@ -662,6 +696,10 @@ export function ispStep(
     if (tap.type === "more") return idle(ispMenuMessage(tap.lang, true), null);
 
     if (tap.type === "action") {
+      if (tap.action === "remindon") {
+        const next: IspPending = { action: "remindon", kind: "username", value: "all", stage: "await_confirm", lang: tap.lang, nonce: newNonce() };
+        return idle(ispConfirmMessage(next), next);
+      }
       // A list can be tapped with nothing waiting: the menu itself is the start.
       if (WHOLE_LIST.has(tap.action)) {
         return { pending: null, reply: null, run: { action: tap.action, kind: null, value: "" }, lang: tap.lang };

@@ -794,11 +794,56 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
   };
 }
 
+/** Who is to be reminded today: ending in two or three days, in a day or less, or just ended. */
+export interface Due {
+  username: string;
+  name?: string;
+  phone?: string;
+  expires: string;
+  stage: "soon" | "tomorrow" | "ended";
+}
+export type DueAnswer = { ok: true; due: Due[]; partial: boolean } | { ok: false; reason: string };
+
+/** Read only. Suspended and cancelled accounts are never listed, nor ones long ended. */
+export async function due(pi: PiClient, now: Date = new Date()): Promise<DueAnswer> {
+  const { path, sizeParam } = PI_CONTRACT.usersList;
+  const body = await pi.get(path, { ...LIST_QUERY, [sizeParam]: 5000 });
+  const rows = unwrapList(body);
+  if (body === null || !rows.length) return { ok: false, reason: "unavailable" };
+  const today = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now));
+  const out: Due[] = [];
+  for (const row of rows) {
+    const customer = mapCustomer(row);
+    if (!customer || row.status === "grey") continue;
+    const expires = String(row.expire_datetime ?? "").slice(0, 10);
+    const days = (Date.parse(expires) - today) / DAY_MS;
+    const stage =
+      customer.status === "ACTIVE"
+        ? days === 2 || days === 3 ? "soon" : days === 0 || days === 1 ? "tomorrow" : null
+        : customer.status === "EXPIRED" && (days === 0 || days === -1) ? "ended" : null;
+    if (!stage) continue;
+    const who = whoIs(row);
+    out.push({ username: who.username, name: who.name, phone: text(row.phone, 60), expires, stage });
+  }
+  const held = Number(unwrapObject(body)?.itemscount);
+  return { ok: true, due: out.slice(0, 1000), partial: Number.isFinite(held) && held > rows.length };
+}
+
 type Handled<A> = { code: number; answer: A | { ok: false; reason: string } };
 
 const tokenMatches = (expected: string, offered: string) => !!expected && timingSafeEqual(digest(expected), digest(offered));
 
 /** POST /summary: no question to ask, so only the token. */
+/** POST /due. */
+export async function handleDue(pi: PiClient, expectedToken: string, offeredToken: string): Promise<Handled<DueAnswer>> {
+  if (!tokenMatches(expectedToken, offeredToken)) return { code: 401, answer: { ok: false, reason: "unauthorised" } };
+  try {
+    return { code: 200, answer: await due(pi) };
+  } catch {
+    return { code: 200, answer: { ok: false, reason: "pi_failed" } };
+  }
+}
+
 export async function handleSummary(pi: PiClient, expectedToken: string, offeredToken: string): Promise<Handled<Summary>> {
   if (!tokenMatches(expectedToken, offeredToken)) return { code: 401, answer: { ok: false, reason: "unauthorised" } };
   try {

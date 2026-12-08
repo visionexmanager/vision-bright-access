@@ -28,6 +28,8 @@ import { installUsageMetering } from "../_shared/usageMeter.ts";
 
 installUsageMetering("trial-billing");
 import { sendWhatsAppTemplate, sendWhatsAppText } from "../_shared/whatsapp.ts";
+import { ispDue } from "../_shared/whatsappIspBridge.ts";
+import { ispReminderStore, runIspReminders } from "../_shared/whatsappIspReminder.ts";
 import {
   formatEndsAt,
   planLabel,
@@ -93,6 +95,22 @@ Deno.serve(async (req) => {
 
   // The hourly run asks for the reminders only; the daily run sends no body.
   const task = typeof parsed?.task === "string" ? parsed.task : "";
+
+  // The owner's ISP customers whose internet is ending. Off unless the owner
+  // turned it on; the answer is counts only.
+  if (task === "isp_reminders") {
+    const token = Deno.env.get("WHATSAPP_TOKEN") ?? "";
+    const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") ?? "";
+    const run = await runIspReminders({
+      store: ispReminderStore(supabase),
+      fetchDue: ispDue,
+      send: (to, template, variables) =>
+        token && phoneNumberId
+          ? sendWhatsAppTemplate({ phoneNumberId, token, to, template, language: "ar", variables, attempts: 1 })
+          : Promise.resolve(false),
+    });
+    return new Response(JSON.stringify(run), { headers: { "Content-Type": "application/json" } });
+  }
 
   // The sweep for subscription-order notices that did not go out the first time.
   if (task === "order_notices") {
