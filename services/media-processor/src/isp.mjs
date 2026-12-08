@@ -22,6 +22,8 @@ export const ISP_ROUTES = {
   "/isp/speeds": { bridge: "/speeds", kinds: ["username"] },
   "/isp/changeservicequote": { bridge: "/changeservicequote", kinds: ["username"] },
   "/isp/changeservice": { bridge: "/changeservice", kinds: ["username"] },
+  "/isp/adddaysquote": { bridge: "/adddaysquote", kinds: ["username"] },
+  "/isp/adddays": { bridge: "/adddays", kinds: ["username"] },
   "/isp/inactivequote": { bridge: "/inactivequote", kinds: ["username"] },
   "/isp/inactive": { bridge: "/inactive", kinds: ["username"] },
   "/isp/activatequote": { bridge: "/activatequote", kinds: ["username"] },
@@ -38,18 +40,22 @@ export function checkIspRequest(body, kinds = ISP_ROUTES["/isp/status"].kinds) {
   const value = typeof body?.value === "string" ? body.value.trim() : "";
   if (!kinds.includes(kind)) return { ok: false, reason: "bad_kind" };
   if (!value || value.length > 80) return { ok: false, reason: "bad_value" };
-  // A chosen plan's number, when there is one.
-  const service = body.service;
-  if (service === undefined) return { ok: true, kind, value };
-  if (!Number.isInteger(service) || service <= 0 || service >= 1e9) return { ok: false, reason: "bad_value" };
-  return { ok: true, kind, value, service };
+  // A chosen plan's number, or how many days to add, when there is one.
+  const out = { ok: true, kind, value };
+  for (const [key, below] of [["service", 1e9], ["days", 366]]) {
+    const n = body[key];
+    if (n === undefined) continue;
+    if (!Number.isInteger(n) || n <= 0 || n >= below) return { ok: false, reason: "bad_value" };
+    out[key] = n;
+  }
+  return out;
 }
 
 export async function askIspBridge({ url, token, request, path = "/status", fetchImpl = fetch }) {
   const response = await fetchImpl(`${url}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-isp-token": token },
-    body: JSON.stringify({ kind: request.kind, value: request.value, service: request.service }),
+    body: JSON.stringify({ kind: request.kind, value: request.value, service: request.service, days: request.days }),
     signal: AbortSignal.timeout(ISP_TIMEOUT_MS),
   });
   const answer = await response.json().catch(() => null);

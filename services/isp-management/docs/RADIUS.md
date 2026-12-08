@@ -67,6 +67,9 @@ none of these has been sent by us unless the desk says it works. All go to
   such list: its plans come from `GET /api/user/services/` and are changed with
   `changeservice`. The panel sends `service` as text in `checkchangeservice` and as a
   number in `changeservice`.
+- Add days: the desk sends the list form with one account (`ids:[{username, days}]`),
+  whose check answers `body.data[]` and `body.total`. It is called done only when the
+  account's end date has moved.
 - `checkchangeservice` answers `body` with `price, freetime_price, pending_refills,
   current_period_price, pending_refills_price`; a negative total is refunded to the reseller.
 - `inactive` is a **toggle**: an active user is blocked and disconnected, a blocked one is

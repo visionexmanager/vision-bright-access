@@ -160,6 +160,18 @@ describe("the ISP desk's connected executor", () => {
     expect(await ispExecutor("en", { read, fetchImpl: none })({ ...renew, speeds: true })).toEqual({ ok: false, reason: "no_speeds" });
   });
 
+  it("prices days on their own route and says when the account then ends", async () => {
+    const quoting = answer({ ...offer, plan: undefined, days: 7, expires: "2027-01-02" });
+    const result = await ispExecutor("en", { read, fetchImpl: quoting })({ ...renew, action: "adddays", quote: true, days: 7 });
+    expect((result as { detail: string }).detail).toContain("Days added: 7\nEnds: 2027-01-02\nPrice: 17 USD");
+    const [url, init] = quoting.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://visionex.app/internal/media/isp/adddaysquote");
+    expect(JSON.parse(String(init.body))).toEqual({ kind: "username", value: "cust1", days: 7 });
+    expect(checkIspRequest({ kind: "username", value: "a", days: 7 })).toEqual({ ok: true, kind: "username", value: "a", days: 7 });
+    expect(checkIspRequest({ kind: "username", value: "a", days: 400 }).ok).toBe(false);
+    expect(await ispExecutor("en", { read, fetchImpl: answer({}, 502) })({ ...renew, action: "adddays" })).toEqual({ ok: false, reason: "unsure" });
+  });
+
   it("says first that a renewal check renewed nothing", async () => {
     const fetchImpl = answer(offer);
     const result = await ispExecutor("en", { read, fetchImpl })({ action: "renewcheck", kind: "username", value: "cust1" });
