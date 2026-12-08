@@ -27,7 +27,7 @@ export type IspLang = "ar" | "en";
 
 // A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
 const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renewcheck", "inactive"] as const;
+const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
 /** "changeservice" is reached from a renewal's "change speed", not from the menu. */
 export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice";
@@ -39,10 +39,13 @@ const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", 
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
 /** These ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
 
 /** Charged for by PI: the price is asked first and shown with the confirm. */
 const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice"]);
+
+/** Suspend and activate: who it is, and that it would change something, is asked before the confirm. */
+const SWITCHES: ReadonlySet<IspAction> = new Set<IspAction>(["inactive", "activate"]);
 
 /** Their confirm also offers another plan. */
 const HAS_SPEEDS: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "changeservice"]);
@@ -88,7 +91,7 @@ export type IspResult =
   | { ok: true; detail?: string; speeds?: IspSpeeds }
   | {
       ok: false;
-      reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "stale" | "unsure";
+      reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "already" | "stale" | "unsure";
       detail?: string;
     };
 
@@ -109,6 +112,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   changeservice: { ar: "تغيير السرعة", en: "Change speed" },
   disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
   inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
+  activate: { ar: "تفعيل الحساب", en: "Activate account" },
   resetfup: { ar: "تصفير الاستهلاك", en: "Reset FUP" },
   status: { ar: "حالة الزبون", en: "Customer status" },
 };
@@ -125,6 +129,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   changeservice: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
+  activate: { ar: "يرجّع حساب موقوف", en: "Brings a suspended account back" },
   resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   status: { ar: "قراءة فقط", en: "Read only" },
 };
@@ -190,6 +195,10 @@ const T = {
   speedsButton: { ar: "السرعات", en: "Speeds" },
   moreSpeeds: { ar: "سرعات أكتر", en: "More speeds" },
   speedPrice: { ar: "سعر الباقة", en: "Plan price" },
+  suspends: { ar: "إذا أكّدت، بينقطع الإنترنت عنه وبيضل موقوف لحتى تفعّله.", en: "Confirming cuts the customer off until you activate the account." },
+  activates: { ar: "إذا أكّدت، بيرجع فيه يتصل.", en: "Confirming lets the customer connect again." },
+  alreadyOff: { ar: "الحساب موقوف من قبل، فما نفّذت شي.", en: "The account is already suspended, so nothing was done." },
+  alreadyOn: { ar: "الحساب مش موقوف، فما نفّذت شي.", en: "The account is not suspended, so nothing was done." },
   noSpeeds: { ar: "PI ما عرض سرعات تانية لهالزبون.", en: "PI offers this account no other speed." },
   stale: {
     ar: "السعر تغيّر أو مرق عليه أكتر من 10 دقايق، فما نفّذت شي. ابدأ من /isp.",
@@ -350,6 +359,9 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   if (!quoted) lines.push(`*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`);
   if (PRICED.has(pending.action)) {
     lines.push(quoted ?? t(T.priceAbove, lang), t(pending.action === "changeservice" ? T.changesNow : T.charges, lang));
+  } else if (SWITCHES.has(pending.action)) {
+    if (quoted) lines.push(quoted);
+    lines.push(t(pending.action === "inactive" ? T.suspends : T.activates, lang));
   }
   const body = clip(lines.join("\n"), 1024);
   const speeds = HAS_SPEEDS.has(pending.action);
@@ -406,6 +418,7 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   if (result.reason === "not_connected") return t(T.notConnected, lang);
   if (result.reason === "unsupported") return t(T.unsupported, lang);
   if (result.reason === "not_found") return t(T.notFound, lang);
+  if (result.reason === "already") return t(request.action === "inactive" ? T.alreadyOff : T.alreadyOn, lang);
   const known = { refused: T.refused, no_speeds: T.noSpeeds, stale: T.stale, unsure: T.unsure } as const;
   const said = t(known[result.reason as keyof typeof known] ?? T.failed, lang);
   return result.detail ? `${said}\n${clip(result.detail, 300)}` : said;
@@ -528,7 +541,7 @@ export function ispStep(
       return { pending: null, reply: null, run: { action: pending.action, kind: pending.kind, value } };
     }
     const next: IspPending = { ...pending, stage: "await_confirm", value, nonce: newNonce() };
-    if (PRICED.has(next.action)) return { pending: next, reply: null, run: { action: next.action, kind: next.kind, value, quote: true } };
+    if (PRICED.has(next.action) || SWITCHES.has(next.action)) return { pending: next, reply: null, run: { action: next.action, kind: next.kind, value, quote: true } };
     return idle(ispConfirmMessage(next), next);
   }
 

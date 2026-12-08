@@ -1,13 +1,13 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
  * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
- * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /plans and
+ * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /inactive, /activate (and their quotes), /plans and
  * /sessions to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { charge, handlePing, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleSummary, handleWrite, quote, readOnlyClient, writeClient, type Quotes } from "./bridge.js";
+import { charge, handlePing, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleSummary, handleSwitch, handleWrite, quote, readOnlyClient, writeClient, type Quotes } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -21,12 +21,17 @@ const login = { baseUrl: new URL(env.PI_BASE_URL).origin, username: env.PI_USERN
 const reader = readOnlyClient({ ...login, timeoutMs: 20_000 });
 const writer = writeClient(login);
 const quotes: Quotes = new Map();
+const switching = new Set<string>();
 const routes = {
   "/status": { handler: handleStatus, pi: reader },
   "/ping": { handler: handlePing, pi: reader },
   "/summary": { handler: handleSummary, pi: reader },
   "/plans": { handler: handlePlans, pi: reader },
   "/sessions": { handler: handleSessions, pi: reader },
+  "/inactivequote": { handler: handleSwitch("inactive"), pi: reader },
+  "/activatequote": { handler: handleSwitch("activate"), pi: reader },
+  "/inactive": { handler: handleSwitch("inactive", switching), pi: writer },
+  "/activate": { handler: handleSwitch("activate", switching), pi: writer },
   "/resetmac": { handler: handleWrite("resetmac"), pi: writer },
   "/disconnect": { handler: handleWrite("disconnect"), pi: writer },
   // A quote is a POST to PI too, so it needs the writer, though it changes nothing.

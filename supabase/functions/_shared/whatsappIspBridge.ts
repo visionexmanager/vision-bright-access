@@ -210,6 +210,7 @@ const NOTHING_SENT = new Set(["pi_failed", "unavailable", "unauthorised", "bad_j
 /** Why a charged change, or its price, did not come back. Nothing was sent except for "unsure". */
 function pricedFailure(answer: IspBridgeAnswer, charging: boolean): IspResult {
   if (answer.reason === "pi_refused") return { ok: false, reason: "refused", detail: answer.message };
+  if (answer.reason === "already") return { ok: false, reason: "already" };
   if (answer.reason === "no_price" || answer.reason === "bad_service") return { ok: false, reason: "refused" };
   if (answer.reason === "quote_expired" || answer.reason === "price_changed") return { ok: false, reason: "stale" };
   // A processor that lost the bridge ("unreachable", "bridge_500") cannot say what happened.
@@ -236,14 +237,15 @@ export function ispExecutor(
   return async (request) => {
     const { action, kind } = request;
     const priced = (action === "renew" || action === "resetfup" || action === "changeservice") && kind === "username";
-    // Once a charge has gone out, silence is not a failure: it may have happened.
-    const charging = priced && !request.quote && !request.speeds;
+    const switching = (action === "inactive" || action === "activate") && kind === "username";
+    // Once a charge or a switch has gone out, silence is not a failure: it may have happened.
+    const charging = (priced || switching) && !request.quote && !request.speeds;
     const list = action === "summary" || action === "expiring";
     const reads = list || action === "status" || action === "ping";
     const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
     // Asked by exact username only.
     const one = (action === "renewcheck" || action === "plans" || action === "sessions") && kind === "username";
-    if (!reads && !change && !one && !priced) return { ok: false, reason: "unsupported" };
+    if (!reads && !change && !one && !priced && !switching) return { ok: false, reason: "unsupported" };
     // The renewal check is the renewal's quote, and nothing after it.
     const route = list
       ? "summary"
@@ -251,7 +253,7 @@ export function ispExecutor(
         ? "speeds"
         : action === "renewcheck"
           ? "renewquote"
-          : priced && request.quote
+          : (priced || switching) && request.quote
             ? `${action}quote`
             : action;
     const processor = processorConfig(read);
@@ -271,7 +273,7 @@ export function ispExecutor(
         signal: controller.signal,
       });
       const answer = (await response.json()) as IspBridgeAnswer;
-      if (priced || action === "renewcheck") {
+      if (priced || switching || action === "renewcheck") {
         if (!response.ok) return { ok: false, reason: charging ? "unsure" : "failed" };
         if (answer.ok !== true) return pricedFailure(answer, charging);
         if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
@@ -281,6 +283,11 @@ export function ispExecutor(
           if (action !== "renewcheck") return { ok: true, speeds: { mode: answer.mode, list: answer.speeds } };
           const head = lang === "ar" ? "اشتراكه خالص ولازم تختار السرعة من «تجديد الاشتراك»." : "This account has expired: choose the speed under Renew.";
           return { ok: true, detail: [...whoLines(answer, lang), head, ...answer.speeds.map((p) => p.name)].join("\n") };
+        }
+        if (switching) {
+          const off = action === "inactive";
+          const done = lang === "ar" ? (off ? "الحساب صار موقوف." : "الحساب صار شغّال.") : off ? "The account is now suspended." : "The account is active again.";
+          return { ok: true, detail: [...whoLines(answer, lang), ...(request.quote ? [] : [done])].join("\n") };
         }
         const quoted = ispPriceDetail(answer, lang);
         if (action !== "renewcheck") return { ok: true, detail: quoted };

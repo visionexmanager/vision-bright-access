@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charge, handlePing, handlePlans, handleSessions, quote, speeds, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
+import { charge, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -101,7 +101,7 @@ describe("ISP bridge: reset MAC", () => {
     writes.length = 0;
     for (const body of [
       { op: "renew", ids: [{ username: "cust1" }] },
-      { op: "inactive", ids: [{ username: "cust1" }] },
+      { op: "inactive", ids: [{ username: "cust1" }], force: true },
       { op: "delete", ids: [{ username: "cust1" }] },
       { op: "resetmac", ids: [{ username: "cust1" }, { username: "cust10" }] },
       { op: "resetmac", ids: [{ username: "cust1" }], all: true },
@@ -364,6 +364,63 @@ describe("ISP bridge: changing a running account's speed", () => {
     await quote(client(), quotes, "changeservice", "cust1", Date.now(), 9);
     result = {};
     expect(await charge(client(), quotes, "changeservice", "cust1")).toEqual({ ok: false, reason: "unsure" });
+  });
+});
+
+describe("ISP bridge: suspend and activate", () => {
+  const sent: string[] = [];
+  let suspended: boolean;
+  let moves: boolean;
+  const client = () =>
+    writeClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL, init?: RequestInit) => {
+        const at = new URL(String(url));
+        if (at.pathname === "/api/token/") return new Response(JSON.stringify({ access: "t" }));
+        if (init?.method === "POST") {
+          sent.push(String(init.body));
+          if (moves) suspended = !suspended;
+          return new Response(JSON.stringify({ success: true }));
+        }
+        const data = at.searchParams.get("status") === "4" ? (suspended ? [rows[0]] : []) : rows;
+        return new Response(JSON.stringify({ success: true, body: { data, itemscount: data.length } }));
+      }) as typeof fetch,
+    });
+  const reset = (off = false) => {
+    sent.length = 0;
+    suspended = off;
+    moves = true;
+  };
+
+  it("suspends, then activates, with PI's one toggle, checking the state first", async () => {
+    reset();
+    const who = { ok: true, found: 1, username: "cust1", name: "Test One" };
+    expect(await switchPreview(client(), "inactive", "cust1")).toEqual(who);
+    expect(sent).toEqual([]);
+    expect(await switchAccount(client(), new Set(), "inactive", "CUST1")).toEqual(who);
+    expect(await switchAccount(client(), new Set(), "activate", "cust1")).toEqual(who);
+    expect(sent).toEqual(Array(2).fill('{"op":"inactive","ids":[{"username":"cust1"}]}'));
+  });
+
+  it("sends nothing when the account is already there, so a toggle never goes the wrong way", async () => {
+    reset(true);
+    expect(await switchAccount(client(), new Set(), "inactive", "cust1")).toEqual({ ok: false, reason: "already" });
+    reset(false);
+    expect(await switchAccount(client(), new Set(), "activate", "cust1")).toEqual({ ok: false, reason: "already" });
+    expect(sent).toEqual([]);
+  });
+
+  it("toggles once when confirmed twice, and is unsure when the state does not move", async () => {
+    reset();
+    const busy = new Set<string>();
+    const both = await Promise.all([switchAccount(client(), busy, "inactive", "cust1"), switchAccount(client(), busy, "inactive", "cust1")]);
+    expect(both.map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(sent).toHaveLength(1);
+    reset();
+    moves = false;
+    expect(await switchAccount(client(), busy, "inactive", "cust1")).toEqual({ ok: false, reason: "unsure" });
   });
 });
 
