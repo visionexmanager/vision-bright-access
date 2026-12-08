@@ -1,17 +1,21 @@
 // Questions from the owner's Telegram chat, answered with the sentences the
 // Alexa skill speaks and a few that only the chat has. Long polling, so nothing new is exposed to the internet.
-// Only the configured chat is answered; everyone else gets silence.
+// Only the owner's chat and, for grid questions alone, the grid group are
+// answered; everyone else gets silence.
+import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
 import { gridHours, heater, runtime, week } from "./insights.js";
 import { wallClock } from "./monitor.js";
 import { answer, messages } from "./speech.js";
 import { telegram, telegramCall } from "./telegram.js";
+import { forecast, headroom, NOT_SET } from "./weather.js";
 
 // One inner list is one row of buttons.
 const ROWS = [
   [["battery", "البطارية"], ["runtime", "بتكفّي البطارية؟"]],
   [["solar", "الإنتاج"], ["load", "المصروف"]],
   [["compare", "الألواح مكفّية؟"], ["heater", "فيني شغّل السخان؟"]],
+  [["weather", "الطقس والإنتاج"], ["headroom", "قديش فيني حمّل؟"]],
   [["grid", "كهربا الدولة"], ["gridhours", "ساعات الدولة"]],
   [["today", "إنتاج اليوم"], ["week", "تقرير الأسبوع"]],
   [["status", "كل شي"]],
@@ -23,22 +27,40 @@ const TOPICS = new Set(QUESTIONS.map(([topic]) => topic));
 const LONG_POLL_SECONDS = 50;
 
 // Inline buttons: their presses reach a bot in a group even in privacy mode.
-export const KEYBOARD = {
-  inline_keyboard: ROWS.map((row) => row.map(([topic, text]) => ({ text, callback_data: topic }))),
-};
+const keyboard = (rows) => ({
+  inline_keyboard: rows.map((row) => row.map(([topic, text]) => ({ text, callback_data: topic }))),
+});
+export const KEYBOARD = keyboard(ROWS);
+
+// Everything the grid group can ask. Nothing about the house.
+const GRID_QUESTIONS = [["grid", "كهربا الدولة"], ["gridhours", "ساعات الدولة اليوم"]];
+const GRID_TOPICS = new Set(GRID_QUESTIONS.map(([topic]) => topic));
+export const GRID_KEYBOARD = keyboard([GRID_QUESTIONS]);
 
 const COMMANDS = [["menu", "أزرار الأسئلة"], ...QUESTIONS].map(([command, description]) => ({ command, description }));
 
-/** What an update asks, or null if it is not a question from our chat. */
-export function readQuestion({ message, callback_query: query }, chatId) {
+/** What an update asks, or null if it is not a question from `chatId`. */
+export function readQuestion({ message, callback_query: query }, chatId, topics = TOPICS) {
   const chat = query ? query.message?.chat : message?.chat;
   if (!chat || String(chat.id) !== String(chatId)) return null;
   const asked = query ? query.data : /^\/(\w+)/.exec(message.text ?? "")?.[1];
   const topic = asked === "start" ? "menu" : asked;
-  return topic === "menu" || TOPICS.has(topic) ? { topic, queryId: query?.id } : null;
+  return topic === "menu" || topics.has(topic) ? { topic, queryId: query?.id } : null;
 }
 
-async function answerFor(topic, { monitor, history, settings, mute, timeZone, now }) {
+const isGroup = (chat) => chat?.type === "group" || chat?.type === "supergroup";
+
+/** A group asking to become the grid group: the bot was added, or /grid was sent. */
+export function readNewGroup({ message, my_chat_member: change }, chatId) {
+  const chat = change?.chat ?? message?.chat;
+  if (!isGroup(chat) || String(chat.id) === String(chatId)) return null;
+  const added = change && ["member", "administrator"].includes(change.new_chat_member?.status) &&
+    ["left", "kicked"].includes(change.old_chat_member?.status);
+  const asked = /^\/grid(@\w+)?\b/.test(message?.text ?? "");
+  return added || asked ? { id: String(chat.id), title: String(chat.title ?? "").slice(0, 60) } : null;
+}
+
+async function answerFor(topic, { monitor, history, weather, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
   if (topic === "mute") {
@@ -53,10 +75,34 @@ async function answerFor(topic, { monitor, history, settings, mute, timeZone, no
     const clock = wallClock(now(), timeZone);
     return topic === "week" ? week(history.days(), clock) : gridHours(history.day(clock.day), history.gridNow());
   }
+  const clock = wallClock(now(), timeZone);
+  if (topic === "weather") return weather ? forecast(await weather.get(), clock) : NOT_SET;
   try {
     const { readings, ageMinutes } = await monitor.current();
     const estimate = { runtime, heater }[topic];
-    const text = estimate ? estimate(readings, settings) : answer(topic, readings, "ar-SA");
+    const text =
+      topic === "headroom"
+        ? headroom(readings, await weather?.get(), settings, clock)
+        : estimate
+          ? estimate(readings, settings)
+          : answer(topic, readings, "ar-SA");
+    return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
+  } catch {
+    return t.failed;
+  }
+}
+
+// The grid group gets the state of the grid and not a word about the house.
+async function gridAnswer(topic, { monitor, history, timeZone, now }) {
+  if (topic === "menu") return "شو بدك تعرف عن كهربا الدولة؟";
+  if (topic === "gridhours") {
+    return gridHours(history.day(wallClock(now(), timeZone).day), history.gridNow());
+  }
+  const t = messages("ar-SA");
+  try {
+    const { readings, ageMinutes } = await monitor.current();
+    if (readings.gridOn === undefined) return t.failed;
+    const text = readings.gridOn ? "كهربا الدولة موجودة." : "كهربا الدولة قاطعة.";
     return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
   } catch {
     return t.failed;
@@ -65,17 +111,75 @@ async function answerFor(topic, { monitor, history, settings, mute, timeZone, no
 
 /**
  * @param {{token:string, chatId:string, monitor:{current:Function}, history?:object,
+ *          gridChat?:GridChat, weather?:{get:Function},
  *          settings?:{batteryWh?:number, heaterWatts?:number}, mute?:{until:number},
  *          timeZone?:string, now?:()=>number, fetchImpl?:typeof fetch}} deps
  * @returns {()=>Promise<void>} one round of waiting for questions
  */
 export function createBot({
   token, chatId, monitor, history = new History(), settings = {}, mute = { until: 0 },
-  timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  gridChat = new GridChat(), weather, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
 }) {
-  const sources = { monitor, history, settings, mute, timeZone, now };
+  const sources = { monitor, history, weather, settings, mute, timeZone, now };
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
+  const sendGrid = (text, options) =>
+    telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);
   let offset;
+  let candidate = null;
+
+  // The owner is asked in their own chat; nothing is shared until they say yes.
+  async function offer(group) {
+    if (group.id === gridChat.id) return;
+    candidate = group;
+    await telegramCall(token, "sendMessage", {
+      chat_id: chatId,
+      text: `البوت صار بمجموعة «${group.title}». بدك تصير مجموعة كهربا الدولة؟ رح يوصلها بس إمتى بتجي وإمتى بتقطع.`,
+      reply_markup: keyboard([[[`gridyes:${group.id}`, "إي"], ["gridno", "لأ"]]]),
+    }, fetchImpl);
+  }
+
+  /** True when the update was about setting up the grid group. */
+  async function setUp({ callback_query: query, message, my_chat_member: change }) {
+    const data = query?.data ?? "";
+    if ((data === "gridno" || data.startsWith("gridyes:")) && String(query.message?.chat?.id) === String(chatId)) {
+      await telegramCall(token, "answerCallbackQuery", { callback_query_id: query.id }, fetchImpl).catch(() => {});
+      const wanted = data.slice("gridyes:".length);
+      if (data === "gridno") {
+        candidate = null;
+        await send("تمام، ما غيّرت شي.", { silent: true });
+      } else if (candidate?.id === wanted) {
+        gridChat.set(wanted);
+        candidate = null;
+        await telegramCall(token, "setMyCommands", {
+          commands: [["menu", "أزرار الأسئلة"], ...GRID_QUESTIONS].map(([command, description]) => ({ command, description })),
+          scope: { type: "chat", chat_id: wanted },
+        }, fetchImpl).catch(() => {});
+        await sendGrid("من هلق بيوصلكن هون خبر لما تجي كهربا الدولة أو تقطع.");
+        await send("تمام، صارت مجموعة كهربا الدولة. لتوقّفها، طلّع البوت منها.", { silent: true });
+      } else {
+        await send("هالطلب صار قديم. ابعت /grid بالمجموعة التانية من جديد.", { silent: true });
+      }
+      return true;
+    }
+
+    if (gridChat.id) {
+      // Telegram gives a group a new id when it becomes a "supergroup".
+      if (String(message?.chat?.id) === gridChat.id && message.migrate_to_chat_id) {
+        gridChat.set(message.migrate_to_chat_id);
+        return true;
+      }
+      if (String(change?.chat?.id) === gridChat.id && ["left", "kicked"].includes(change.new_chat_member?.status)) {
+        gridChat.set("");
+        await send("البوت طلع من مجموعة كهربا الدولة، فوقفت الإرسال إلها.", { silent: true });
+        return true;
+      }
+    }
+
+    const group = readNewGroup({ message, my_chat_member: change }, chatId);
+    if (!group || group.id === gridChat.id) return false;
+    await offer(group);
+    return true;
+  }
 
   return async function poll() {
     const first = offset === undefined;
@@ -92,14 +196,18 @@ export function createBot({
     if (first) return; // what was asked while we were down is not answered now
 
     for (const update of updates) {
-      const question = readQuestion(update, chatId);
+      if (await setUp(update)) continue;
+      let question = readQuestion(update, chatId);
+      const fromGrid = !question && Boolean(gridChat.id);
+      if (fromGrid) question = readQuestion(update, gridChat.id, GRID_TOPICS);
       if (!question) continue;
       // Stops the button's spinner; an expired press is still worth answering.
       if (question.queryId) {
         await telegramCall(token, "answerCallbackQuery", { callback_query_id: question.queryId }, fetchImpl).catch(() => {});
       }
       // Quietly, so one person's question does not ring the others' phones.
-      await send(await answerFor(question.topic, sources), { silent: true });
+      if (fromGrid) await sendGrid(await gridAnswer(question.topic, sources), { silent: true });
+      else await send(await answerFor(question.topic, sources), { silent: true });
     }
   };
 }

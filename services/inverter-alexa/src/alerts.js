@@ -2,6 +2,8 @@
 // changes. The sentences are the owner's: Lebanese Arabic only.
 import { arDuration, arPower, week } from "./insights.js";
 import { wallClock } from "./monitor.js";
+import { heldBack } from "./speech.js";
+import { eveningSky, morningSky } from "./weather.js";
 
 const POLL_MS = 60_000;
 const SILENT_MINUTES = 30;
@@ -12,7 +14,14 @@ const MAX_SEND_ATTEMPTS = 3;
 const NIGHT_LOAD_WATTS = 800;
 const GRID_CHARGE_WATTS = 300; // more than the panels could be giving
 const WEAK_SOLAR_WATTS = 300;
-const TIMERS = ["nightSince", "chargeSince", "weakSince"];
+// "Heavy load against the panels": only loads worth switching off, and only
+// while the sun is the thing meant to carry them.
+const HEAVY_LOAD_WATTS = 800;
+const CLOSE_TO_PRODUCTION = 0.85;
+const DRAIN_WATTS = 150; // less than this out of the battery is noise
+const SHORT_MINUTES = 4;
+const CLEAR_MINUTES = 15;
+const TIMERS = ["nightSince", "chargeSince", "weakSince", "shortSince", "clearSince"];
 
 const quiet = (hour) => hour >= 23 || hour < 7;
 const round = (n) => Math.round(n * 10) / 10;
@@ -50,13 +59,31 @@ function morning(percent, low, today) {
   return lines.join(" ");
 }
 
+/** Where the load stands against the panels, or null when there is nothing to say. */
+export function overPanels(r, hour) {
+  if (hour < 8 || hour >= 17 || r.pvWatts === undefined || !(r.loadWatts >= HEAVY_LOAD_WATTS)) return null;
+  const draining = (r.dischargeAmps ?? 0) * (r.batteryVolts ?? 0) > DRAIN_WATTS;
+  // With a full battery the panels give only what is used, so "close" means nothing.
+  const close = !heldBack(r) && r.loadWatts >= r.pvWatts * CLOSE_TO_PRODUCTION;
+  if (!draining && !close) return null;
+  const over = draining || r.loadWatts > r.pvWatts;
+  const source = draining ? " الفرق عم يجي من البطارية." : over && r.gridOn ? " الفرق عم يجي من كهربا الدولة." : "";
+  return {
+    text:
+      `انتبه: المصروف ${over ? "أعلى من" : "قرّب من"} إنتاج الألواح. البيت عم يصرف ${arPower(r.loadWatts)}، ` +
+      `والألواح عم تعطي ${arPower(r.pvWatts)}.${source} طفّي الحمل التقيل.`,
+    urgent: draining,
+  };
+}
+
 /**
  * What changed since `previous` (undefined on the first look, which only records
  * how things are, apart from a battery that is already low).
- * `history` is only needed for the morning and weekly reports.
- * @returns {{state:object, alerts:{text:string, urgent:boolean}[]}}
+ * `history` is only needed for the morning and weekly reports, and `sky` (the
+ * forecast, when there is one) only adds to those.
+ * @returns {{state:object, alerts:{text:string, urgent:boolean, grid?:boolean}[]}}
  */
-export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at = 0 }, history) {
+export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at = 0 }, history, sky) {
   const first = !previous;
   const state = { ...previous };
   const alerts = [];
@@ -72,7 +99,8 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
 
   if (r.gridOn !== undefined) {
     if (state.gridOn !== undefined && state.gridOn !== r.gridOn) {
-      say(r.gridOn ? "إجت كهربا الدولة." : "قطعت كهربا الدولة.");
+      // Marked: these are also what the grid-only group is told.
+      alerts.push({ text: r.gridOn ? "إجت كهربا الدولة." : "قطعت كهربا الدولة.", urgent: false, grid: true });
     }
     state.gridOn = r.gridOn;
   }
@@ -124,6 +152,14 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
     once("nightDay", `انتبه: البيت عم يصرف ${arPower(r.loadWatts)} بالليل من أكتر من ربع ساعة. في شي تقيل شغّال؟`, r.gridOn === false);
   }
 
+  // Said once, then again only after the load has stayed clear for a while.
+  const short = overPanels(r, hour);
+  if (held(state, "shortSince", Boolean(short), at, SHORT_MINUTES) && !state.shortSaid) {
+    say(short.text, short.urgent);
+    state.shortSaid = true;
+  }
+  if (held(state, "clearSince", !short, at, CLEAR_MINUTES)) state.shortSaid = false;
+
   const gridCharge = (r.chargeAmps ?? 0) * (r.batteryVolts ?? 0) - (r.pvWatts ?? 0);
   const chargingByDay = hour >= 9 && hour < 15 && r.gridOn === true && gridCharge > GRID_CHARGE_WATTS;
   if (held(state, "chargeSince", chargingByDay, at, 20)) {
@@ -143,7 +179,8 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
       state.low = state.lowDay === day ? Math.min(state.low, percent) : percent;
       state.lowDay = day;
     } else if (hour < 10 && state.morningDay !== day) {
-      if (!first) say(morning(percent, state.lowDay === day ? state.low : undefined, history?.day(day)));
+      const report = morning(percent, state.lowDay === day ? state.low : undefined, history?.day(day));
+      if (!first) say([report, morningSky(sky, { day })].filter(Boolean).join("\n"));
       state.morningDay = day;
     }
   }
@@ -156,10 +193,10 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
 
   if (hour >= SUMMARY_HOUR && state.summaryDay !== day && r.energyTodayKwh !== undefined) {
     if (!first) {
-      say(
+      const summary =
         `ملخص اليوم: الألواح أنتجت ${round(r.energyTodayKwh)} كيلو واط ساعة` +
-          (percent !== undefined ? `، والبطارية على ${Math.round(percent)} بالمية.` : "."),
-      );
+        (percent !== undefined ? `، والبطارية على ${Math.round(percent)} بالمية.` : ".");
+      say([summary, eveningSky(sky, { day })].filter(Boolean).join("\n"));
     }
     state.summaryDay = day;
   }
@@ -169,12 +206,14 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
 
 /**
  * @param {{monitor:{current:Function}, announce:(text:string, options:{silent:boolean})=>Promise<void>,
+ *          announceGrid?:(text:string, options:{silent:boolean})=>Promise<void>, weather?:{get:Function},
  *          timeZone?:string, now?:()=>number, log?:(event:object)=>void,
  *          history?:object, mute?:{until:number}}} deps
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({
-  monitor, announce, history, mute = { until: 0 }, timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
+  monitor, announce, announceGrid, weather, history, mute = { until: 0 },
+  timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
 }) {
   let state;
   let attempts = 0;
@@ -183,11 +222,13 @@ export function createAlerter({
   return async function tick() {
     const clock = { ...wallClock(now(), timeZone), at: now() };
     let result;
+    // The forecast only decorates the reports; it never delays or stops an alert.
+    const sky = await weather?.get().catch(() => null);
     try {
       const view = await monitor.current();
       downSince = null;
       history?.record(view);
-      result = evaluate(state, view, clock, history);
+      result = evaluate(state, view, clock, history, sky);
     } catch {
       // The platform itself is unreachable: treated like a silent inverter.
       downSince ??= now();
@@ -213,6 +254,16 @@ export function createAlerter({
     }
     attempts = 0;
     state = result.state;
+
+    // Sent after the owner's own, once: its failure must not repeat theirs.
+    const grid = due.filter((a) => a.grid);
+    if (grid.length && announceGrid) {
+      try {
+        await announceGrid(grid.map((a) => a.text).join("\n"), { silent: quiet(clock.hour) });
+      } catch (error) {
+        log({ event: "grid_alert_failed", message: String(error?.message ?? "").slice(0, 80) });
+      }
+    }
   };
 }
 

@@ -13,7 +13,7 @@ const producing = (v) => v.pvWatts > 5;
 
 // With a full battery the inverter takes from the panels only what is being used,
 // so a small number does not mean the panels cannot give more.
-const heldBack = (v) =>
+export const heldBack = (v) =>
   producing(v) &&
   v.batteryPercent >= 95 &&
   v.loadWatts !== undefined &&
