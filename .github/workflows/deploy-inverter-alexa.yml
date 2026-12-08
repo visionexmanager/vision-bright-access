@@ -139,6 +139,10 @@ jobs:
           echo "nginx site : $( [ -n "$SITE" ] && basename "$SITE" || echo 'no TLS site found')"
           echo "route      : $( [ -n "$SITE" ] && (grep -q 'visionex-inverter-alexa' "$SITE" && echo installed || echo 'not installed') )"
           echo "config ok  : $(sudo nginx -t >/dev/null 2>&1 && echo yes || echo 'NO')"
+          # What the running service has had to say, counted by kind. Its events
+          # carry no reading, credential or address, and no time is printed.
+          echo "events     :"
+          sudo docker logs visionex-inverter-alexa 2>&1 | grep -E '^\{"event"' | sort | uniq -c | sed 's/^/ /' || true
           REMOTE
           say '```'
 
