@@ -45,7 +45,7 @@ describe("the ISP desk's connected executor", () => {
   });
 
   it("shows what PI answered to a ping", async () => {
-    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", lines: ["time: 3 ms"] });
+    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", lines: ["ping: time: 3 ms"] });
     const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
     expect(await run({ ...status, action: "ping" })).toEqual({ ok: true, detail: "Username: cust1\ntime: 3 ms" });
     expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/ping");
