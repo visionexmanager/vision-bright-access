@@ -51,8 +51,8 @@ export function checkIspRequest(body, kinds = ISP_ROUTES["/isp/status"].kinds) {
     if (!Number.isInteger(n) || n <= 0 || n >= below) return { ok: false, reason: "bad_value" };
     out[key] = n;
   }
-  // A new account's name and password, bounded; the bridge checks them again.
-  for (const [key, most] of [["name", 80], ["password", 32]]) {
+  // A new account's details, bounded; the bridge checks them again.
+  for (const [key, most] of [["name", 80], ["password", 32], ["phone", 20], ["address", 80]]) {
     const given = body[key];
     if (given === undefined) continue;
     if (typeof given !== "string" || !given || given.length > most) return { ok: false, reason: "bad_value" };
@@ -65,7 +65,7 @@ export async function askIspBridge({ url, token, request, path = "/status", fetc
   const response = await fetchImpl(`${url}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-isp-token": token },
-    body: JSON.stringify({ kind: request.kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password }),
+    body: JSON.stringify({ kind: request.kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password, phone: request.phone, address: request.address }),
     signal: AbortSignal.timeout(ISP_TIMEOUT_MS),
   });
   const answer = await response.json().catch(() => null);

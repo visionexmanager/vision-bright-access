@@ -65,6 +65,8 @@ export interface IspBridgeAnswer {
   /** Adding days: how many, and when the account ends (now on a quote, after on a charge). */
   days?: number;
   expires?: string;
+  phone?: string;
+  address?: string;
   speeds?: { id: number; name: string; price?: string }[];
   sessions?: { start: string; duration?: string; total?: string }[];
 }
@@ -199,6 +201,8 @@ export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const total = answer.total ?? 0;
   return [
     ...whoLines(answer, lang),
+    answer.phone ? `${ar ? "التلفون" : "Phone"}: ${answer.phone}` : "",
+    answer.address ? `${ar ? "العنوان" : "Address"}: ${answer.address}` : "",
     answer.plan ? `${ar ? "الباقة" : "Plan"}: ${answer.plan}` : "",
     answer.days ? `${ar ? "الأيام المضافة" : "Days added"}: ${answer.days}` : "",
     answer.expires ? `${ar ? "بتنتهي" : "Ends"}: ${answer.expires}` : "",
@@ -277,7 +281,7 @@ export function ispExecutor(
           "x-isp-token": token,
         },
         body: JSON.stringify(
-          list ? {} : { kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password },
+          list ? {} : { kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password, phone: request.phone, address: request.address },
         ),
         signal: controller.signal,
       });

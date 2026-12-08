@@ -69,12 +69,18 @@ const isServiceId = (v: unknown) => (typeof v === "number" && Number.isInteger(v
 const NEW_USER_PATH = "/api/user/";
 const NEW_USERNAME = /^[A-Za-z0-9._@-]{3,64}$/;
 const PASSWORD = /^[!-~]{4,32}$/;
-const newUserBody = (username: unknown, password: unknown, name: unknown, service: unknown) => ({
+const PHONE = /^\+?[0-9 ()-]{6,20}$/;
+/** Both may be left empty, as in the panel's form. */
+const isContact = (phone: unknown, address: unknown) =>
+  typeof phone === "string" && (phone === "" || PHONE.test(phone)) && typeof address === "string" && address.length <= 80;
+const newUserBody = (username: unknown, password: unknown, name: unknown, service: unknown, phone: unknown, address: unknown) => ({
   username,
   password,
   "confirm-password": password,
   name,
   service,
+  phone,
+  address,
   "due-date": "1",
   email: "",
   landline: "",
@@ -95,9 +101,10 @@ export function writeClient(o: PiClientOptions): PiClient {
       if (method === "GET" || (method === "POST" && pathname === "/api/token/")) return f(url, init);
       if (method === "POST" && pathname === NEW_USER_PATH) {
         const sent = String(init?.body ?? "");
-        const u = JSON.parse(sent) as { username?: unknown; password?: unknown; name?: unknown; service?: unknown };
-        const exact = JSON.stringify(newUserBody(u.username, u.password, u.name, u.service));
-        if (isUserFields(u.username, u.password, u.name) && typeof u.service === "number" && isServiceId(u.service) && sent === exact) {
+        const u = JSON.parse(sent) as { username?: unknown; password?: unknown; name?: unknown; service?: unknown; phone?: unknown; address?: unknown };
+        const exact = JSON.stringify(newUserBody(u.username, u.password, u.name, u.service, u.phone, u.address));
+        const sound = isUserFields(u.username, u.password, u.name) && isContact(u.phone, u.address);
+        if (sound && typeof u.service === "number" && isServiceId(u.service) && sent === exact) {
           return f(url, init);
         }
       }
@@ -247,7 +254,7 @@ export async function switchAccount(pi: PiClient, busy: Set<string>, op: SwitchO
 }
 
 /** A new account waiting for the confirm. In memory only: the password is written nowhere. */
-export type Drafts = Map<string, { password: string; name: string; service: number; plan: string; total: number; at: number }>;
+export type Drafts = Map<string, { password: string; name: string; phone: string; address: string; service: number; plan: string; total: number; at: number }>;
 
 /** The plans a new account can have, if the username is free. Only the plan list is read from the form. */
 export async function newUserPlans(pi: PiClient, value: string): Promise<PricedAnswer> {
@@ -264,14 +271,16 @@ export interface NewUser {
   name?: unknown;
   password?: unknown;
   service?: number;
+  phone?: unknown;
+  address?: unknown;
 }
 
 /** Holds a new account until the confirm, and says what it would be. Sends PI nothing. */
 export async function newUserDraft(pi: PiClient, drafts: Drafts, value: string, asked: NewUser, now = Date.now()): Promise<PricedAnswer> {
   const key = value.toLowerCase();
   drafts.delete(key);
-  const { name, password, service } = asked;
-  if (!isUserFields(value, password, name)) return { ok: false, reason: "bad_user" };
+  const { name, password, service, phone = "", address = "" } = asked;
+  if (!isUserFields(value, password, name) || !isContact(phone, address)) return { ok: false, reason: "bad_user" };
   const open = await newUserPlans(pi, value);
   if (!open.ok) return open;
   const plan = open.speeds?.find((p) => p.id === service);
@@ -279,9 +288,11 @@ export async function newUserDraft(pi: PiClient, drafts: Drafts, value: string, 
   if (!plan || !Number.isFinite(total)) return { ok: false, reason: "bad_service" };
   // Drafts nobody confirmed are dropped, password and all.
   for (const [other, draft] of drafts) if (now - draft.at > QUOTE_MINUTES * 60_000) drafts.delete(other);
-  drafts.set(key, { password: password as string, name: name as string, service: plan.id, plan: plan.name, total, at: now });
+  const contact = { phone: phone as string, address: address as string };
+  drafts.set(key, { password: password as string, name: name as string, ...contact, service: plan.id, plan: plan.name, total, at: now });
   const wallet = unwrapObject(await pi.get(MONEY_PATH).catch(() => null));
-  return { ok: true, found: 1, username: value, name: name as string, plan: plan.name, total, currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
+  const shown = { username: value, name: name as string, phone: contact.phone || undefined, address: contact.address || undefined };
+  return { ok: true, found: 1, ...shown, plan: plan.name, total, currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
 }
 
 /** Creates the drafted account, once. It is done only when the account is then in the list. */
@@ -296,7 +307,8 @@ export async function createUser(pi: PiClient, drafts: Drafts, value: string, no
   if (Number(open.speeds?.find((p) => p.id === draft.service)?.price) !== draft.total) return { ok: false, reason: "price_changed" };
   let reply: Reply = null;
   try {
-    reply = (await pi.request("POST", NEW_USER_PATH, { body: newUserBody(value, draft.password, draft.name, draft.service) })) as Reply;
+    const body = newUserBody(value, draft.password, draft.name, draft.service, draft.phone, draft.address);
+    reply = (await pi.request("POST", NEW_USER_PATH, { body })) as Reply;
   } catch (error) {
     // A 4xx is PI saying no. Anything else may have gone through.
     if (/-> 4\d\d$/.test((error as Error).message)) return { ok: false, reason: "pi_refused" };
@@ -370,6 +382,9 @@ export type PricedAnswer =
       mode?: SpeedMode;
       speeds?: Speed[];
       days?: number;
+      /** A new account's. */
+      phone?: string;
+      address?: string;
       /** When the account ends: now on a quote, after the change on a charge. */
       expires?: string;
     } & Partial<Who>)
@@ -785,7 +800,7 @@ export const handleNewUser =
       step === "plans"
         ? newUserPlans(pi, value)
         : step === "draft"
-          ? newUserDraft(pi, drafts, value, { name: body.name, password: body.password, service })
+          ? newUserDraft(pi, drafts, value, { name: body.name, password: body.password, service, phone: body.phone, address: body.address })
           : createUser(pi, drafts, value),
     );
 

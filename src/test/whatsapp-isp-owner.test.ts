@@ -279,6 +279,15 @@ describe("the flow", () => {
     step = say(step.pending, "fresh1");
     expect(step.reply).toBe("أرسل اسم الزبون.");
     step = say(step.pending, "علي خضر");
+    expect(step.run).toBeNull();
+    expect(step.reply).toContain("تلفون");
+    expect(say(step.pending, "abc").pending?.extra?.phone).toBeUndefined();
+    step = say(step.pending, "٠٣ ١٢٣٤٥٦");
+    expect(step.reply).toContain("عنوان");
+    // Either of the two can be skipped.
+    expect(say({ ...step.pending!, extra: { name: "علي خضر" } }, "-").pending?.extra?.phone).toBe("");
+    expect(say(step.pending, "-").pending?.extra?.address).toBe("");
+    step = say(step.pending, "صيدا، الحارة");
     expect(step.run).toEqual({ action: "newuser", kind: "username", value: "fresh1", quote: true, speeds: true, page: 0 });
 
     const list = ispSpeedsMessage(step.pending!, { mode: "n", list: [{ id: 7, name: "10M", price: "15" }] });
@@ -289,7 +298,10 @@ describe("the flow", () => {
     for (const bad of ["abc", "two words", "تمام", "yes"]) expect(say(step.pending, bad).run).toBeNull();
 
     step = say(step.pending, "s3cret!");
-    expect(step.run).toEqual({ action: "newuser", kind: "username", value: "fresh1", quote: true, name: "علي خضر", service: 7, password: "s3cret!" });
+    expect(step.run).toEqual({
+      action: "newuser", kind: "username", value: "fresh1", quote: true,
+      name: "علي خضر", phone: "03 123456", address: "صيدا، الحارة", service: 7, password: "s3cret!",
+    });
     expect(JSON.stringify(step.pending)).not.toContain("s3cret");
     const shown = ispConfirmMessage(step.pending!, "Plan: 10M");
     expect(shown.text).not.toContain("s3cret");

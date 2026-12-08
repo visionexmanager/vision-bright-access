@@ -512,7 +512,7 @@ describe("ISP bridge: new user", () => {
       }) as typeof fetch,
     });
   const drafts: Drafts = new Map();
-  const asked = { name: "علي خضر", password: "s3cret!", service: 7 };
+  const asked = { name: "علي خضر", password: "s3cret!", service: 7, phone: "03 123456", address: "صيدا" };
   const reset = () => {
     sent.length = 0;
     drafts.clear();
@@ -532,13 +532,13 @@ describe("ISP bridge: new user", () => {
   it("drafts without sending anything or answering with the password, then creates once", async () => {
     reset();
     const draft = await newUserDraft(client(), drafts, "fresh1", asked);
-    expect(draft).toMatchObject({ ok: true, username: "fresh1", name: "علي خضر", plan: "10M", total: 15 });
+    expect(draft).toMatchObject({ ok: true, username: "fresh1", name: "علي خضر", phone: "03 123456", address: "صيدا", plan: "10M", total: 15 });
     expect(JSON.stringify(draft)).not.toContain("s3cret");
     expect(sent).toEqual([]);
     expect(await createUser(client(), drafts, "fresh1")).toMatchObject({ ok: true, username: "fresh1" });
     expect(await createUser(client(), drafts, "fresh1")).toEqual({ ok: false, reason: "quote_expired" });
     expect(sent).toEqual([
-      '{"username":"fresh1","password":"s3cret!","confirm-password":"s3cret!","name":"علي خضر","service":7,"due-date":"1","email":"","landline":"","line_type":"","line_id":""}',
+      '{"username":"fresh1","password":"s3cret!","confirm-password":"s3cret!","name":"علي خضر","service":7,"phone":"03 123456","address":"صيدا","due-date":"1","email":"","landline":"","line_type":"","line_id":""}',
     ]);
   });
 
@@ -557,6 +557,15 @@ describe("ISP bridge: new user", () => {
     await newUserDraft(client(), drafts, "fresh1", asked);
     appears = false;
     expect(await createUser(client(), drafts, "fresh1")).toEqual({ ok: false, reason: "unsure" });
+  });
+
+  it("leaves phone and address empty when skipped, and refuses a phone that is not one", async () => {
+    reset();
+    expect(await newUserDraft(client(), drafts, "fresh1", { ...asked, phone: "call me" })).toEqual({ ok: false, reason: "bad_user" });
+    const { name, password, service } = asked;
+    await newUserDraft(client(), drafts, "fresh1", { name, password, service });
+    await createUser(client(), drafts, "fresh1");
+    expect(sent[0]).toContain('"phone":"","address":""');
   });
 
   it("cannot post a user with any other field", async () => {

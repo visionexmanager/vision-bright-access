@@ -174,6 +174,10 @@ describe("the ISP desk's connected executor", () => {
 
   it("drafts a new user on one route and creates on another, never echoing the password", async () => {
     const made = { ok: true, found: 1, username: "fresh1", name: "Test One", plan: "10M", total: 15 };
+    const contact = answer({ ...made, phone: "03 123456", address: "Saida" });
+    const shown = await ispExecutor("en", { read, fetchImpl: contact })({ action: "newuser", kind: "username", value: "fresh1", quote: true });
+    expect((shown as { detail: string }).detail).toContain("Phone: 03 123456\nAddress: Saida\nPlan: 10M");
+    expect(checkIspRequest({ kind: "username", value: "a", phone: "1".repeat(21) }, ["username"]).ok).toBe(false);
     const create = { action: "newuser", kind: "username", value: "fresh1" } as const;
     const quoting = answer(made);
     const drafted = await ispExecutor("en", { read, fetchImpl: quoting })({ ...create, quote: true, name: "Test One", service: 7, password: "s3cret!" });

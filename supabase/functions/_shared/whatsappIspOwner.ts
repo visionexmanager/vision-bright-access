@@ -74,7 +74,7 @@ export interface IspPending {
   nonce: string;
   lang: IspLang;
   /** A new account's answers so far. Never its password. */
-  extra?: { name?: string; service?: number; ready?: boolean } | null;
+  extra?: { name?: string; phone?: string; address?: string; service?: number; ready?: boolean } | null;
 }
 
 /** The password is asked for last and is never part of the waiting step. */
@@ -97,6 +97,8 @@ export interface IspRequest {
   days?: number;
   /** A new account, on the question that drafts it. */
   name?: string;
+  phone?: string;
+  address?: string;
   password?: string;
 }
 
@@ -224,6 +226,13 @@ const T = {
     en: "Send the new username (account): letters, digits and . _ - @, at least 3 characters.",
   },
   askNewName: { ar: "أرسل اسم الزبون.", en: "Send the customer's name." },
+  askPhone: { ar: "أرسل رقم تلفون الزبون، أو اكتب - لتتخطّى.", en: "Send the customer's phone number, or type - to skip." },
+  badPhone: {
+    ar: "رقم التلفون غير صالح (من 6 إلى 20 رقمًا). أرسله مرة ثانية، أو - لتتخطّى.",
+    en: "That phone number is not valid (6 to 20 digits). Send it again, or - to skip.",
+  },
+  askAddress: { ar: "أرسل عنوان الزبون، أو اكتب - لتتخطّى.", en: "Send the customer's address, or type - to skip." },
+  badAddress: { ar: "العنوان طويل أو غير صالح (حتى 80 حرفًا). أرسله مرة ثانية، أو - لتتخطّى.", en: "That address is not valid (up to 80 characters). Send it again, or - to skip." },
   askPassword: {
     ar: "أرسل كلمة السر: من 4 إلى 32، حروف إنكليزية وأرقام ورموز، بلا فراغ، وما تبدأ بـ / . أو اكتب إلغاء.",
     en: "Send the password: 4 to 32 English letters, digits or symbols, no spaces, not starting with /. Or type cancel.",
@@ -545,7 +554,10 @@ const askPlans = (pending: IspPending, page = 0): IspStep => ({
   run: { action: "newuser", kind: pending.kind, value: pending.value ?? "", quote: true, speeds: true, page },
 });
 
-/** "New user", one typed answer at a time: username, name, (a plan is tapped), password. */
+/** "-" or the word for it leaves an optional field empty. */
+const SKIP = /^(-|ـ|تخطي|تخطّي|skip)$/i;
+
+/** "New user", one typed answer at a time: username, name, phone, address, (a plan is tapped), password. */
 function newUserText(pending: IspPending, text: string, newNonce: () => string): IspStep {
   const { lang, extra } = pending;
   if (pending.stage === "await_confirm") {
@@ -562,10 +574,21 @@ function newUserText(pending: IspPending, text: string, newNonce: () => string):
     if (!value || value.length < 3) return idle(t(T.askNewUsername, lang), pending);
     return idle(t(T.askNewName, lang), { ...pending, value, extra: {} });
   }
-  if (extra?.service === undefined) {
+  if (extra?.name === undefined) {
     const name = cleanIdentifier("name", text);
     if (!name) return idle(t(T.badName, lang), pending);
-    return askPlans({ ...pending, stage: "await_confirm", extra: { name }, nonce: newNonce() });
+    return idle(t(T.askPhone, lang), { ...pending, extra: { name } });
+  }
+  if (extra.phone === undefined) {
+    const digits = text.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+    const phone = SKIP.test(digits) ? "" : /^\+?[0-9 ()-]{6,20}$/.test(digits) ? digits : null;
+    if (phone === null) return idle(t(T.badPhone, lang), pending);
+    return idle(t(T.askAddress, lang), { ...pending, extra: { ...extra, phone } });
+  }
+  if (extra.service === undefined) {
+    const address = SKIP.test(text.trim()) ? "" : cleanIdentifier("name", text);
+    if (address === null) return idle(t(T.badAddress, lang), pending);
+    return askPlans({ ...pending, stage: "await_confirm", extra: { ...extra, address }, nonce: newNonce() });
   }
   const password = text.trim();
   // A yes or a no is an answer to something, not a password.
@@ -574,7 +597,18 @@ function newUserText(pending: IspPending, text: string, newNonce: () => string):
   return {
     pending: next,
     reply: null,
-    run: { action: "newuser", kind: next.kind, value: next.value ?? "", quote: true, name: extra.name, service: extra.service, password },
+    run: {
+      action: "newuser",
+      kind: next.kind,
+      value: next.value ?? "",
+      quote: true,
+      name: extra.name,
+      // Empty ones are left out.
+      phone: extra.phone || undefined,
+      address: extra.address || undefined,
+      service: extra.service,
+      password,
+    },
   };
 }
 
