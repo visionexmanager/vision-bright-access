@@ -27,7 +27,7 @@ export type IspLang = "ar" | "en";
 
 // A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
 const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays"] as const;
+const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
 /** "changeservice" is reached from a renewal's "change speed", not from the menu. */
 export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice";
@@ -53,8 +53,8 @@ const SWITCHES: ReadonlySet<IspAction> = new Set<IspAction>(["inactive", "activa
 /** Their confirm also offers another plan. */
 const HAS_SPEEDS: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "changeservice"]);
 
-/** "r": the plan is part of the renewal. "c": a running account changes plan, without renewing. */
-export type IspSpeedMode = "r" | "c";
+/** "r": the plan is part of the renewal. "c": a running account changes plan, without renewing. "n": a new account's. */
+export type IspSpeedMode = "r" | "c" | "n";
 export interface IspSpeeds {
   mode: IspSpeedMode;
   list: { id: number; name: string; price?: string }[];
@@ -73,7 +73,13 @@ export interface IspPending {
   value: string | null;
   nonce: string;
   lang: IspLang;
+  /** A new account's answers so far. Never its password. */
+  extra?: { name?: string; service?: number; ready?: boolean } | null;
 }
+
+/** The password is asked for last and is never part of the waiting step. */
+export const ispAwaitsPassword = (pending: IspPending): boolean =>
+  pending.action === "newuser" && pending.stage === "await_value" && pending.extra?.service !== undefined;
 
 /** What to run once the owner has confirmed. */
 export interface IspRequest {
@@ -89,13 +95,16 @@ export interface IspRequest {
   /** The plan chosen, or the days to add, on the question that prices it. */
   service?: number;
   days?: number;
+  /** A new account, on the question that drafts it. */
+  name?: string;
+  password?: string;
 }
 
 export type IspResult =
   | { ok: true; detail?: string; speeds?: IspSpeeds }
   | {
       ok: false;
-      reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "already" | "stale" | "unsure";
+      reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "already" | "taken" | "stale" | "unsure";
       detail?: string;
     };
 
@@ -118,6 +127,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
   activate: { ar: "تفعيل الحساب", en: "Activate account" },
   adddays: { ar: "إضافة أيام", en: "Add days" },
+  newuser: { ar: "مستخدم جديد", en: "New user" },
   resetfup: { ar: "تصفير الاستهلاك", en: "Reset FUP" },
   status: { ar: "حالة الزبون", en: "Customer status" },
 };
@@ -136,6 +146,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
   activate: { ar: "يرجّع حساب موقوف", en: "Brings a suspended account back" },
   adddays: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
+  newuser: { ar: "إنشاء حساب لزبون", en: "Create a customer's account" },
   resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   status: { ar: "قراءة فقط", en: "Read only" },
 };
@@ -208,6 +219,25 @@ const T = {
   howManyDays: { ar: "كم يوم بدك تضيف؟ اختار من اللائحة أو اكتب الرقم.", en: "How many days? Choose from the list or type the number." },
   daysButton: { ar: "عدد الأيام", en: "Days" },
   otherDays: { ar: "تغيير الأيام", en: "Other days" },
+  askNewUsername: {
+    ar: "أرسل اسم المستخدم الجديد (account): حروف إنكليزية وأرقام و . _ - @ ، من 3 أحرف وطالع.",
+    en: "Send the new username (account): letters, digits and . _ - @, at least 3 characters.",
+  },
+  askNewName: { ar: "أرسل اسم الزبون.", en: "Send the customer's name." },
+  askPassword: {
+    ar: "أرسل كلمة السر: من 4 إلى 32، حروف إنكليزية وأرقام ورموز، بلا فراغ، وما تبدأ بـ / . أو اكتب إلغاء.",
+    en: "Send the password: 4 to 32 English letters, digits or symbols, no spaces, not starting with /. Or type cancel.",
+  },
+  badPassword: {
+    ar: "كلمة السر غير صالحة: من 4 إلى 32، بلا فراغ ولا حروف عربية. أرسلها مرة ثانية أو اكتب إلغاء.",
+    en: "That password is not valid: 4 to 32, no spaces. Send it again, or type cancel.",
+  },
+  creates: {
+    ar: "إذا أكّدت، بينعمل الحساب، وبينسحب سعر الباقة من رصيدك إذا PI بيحسبه.",
+    en: "Confirming creates the account, and PI may charge the plan's price to your balance.",
+  },
+  speedsNew: { ar: "اختر سرعة الزبون الجديد:", en: "Choose the new customer's speed:" },
+  taken: { ar: "اسم المستخدم هذا مستعمل، فما نفّذت شي. ابدأ من /isp.", en: "That username is taken, so nothing was done. Start from /isp." },
   noSpeeds: { ar: "PI ما عرض سرعات تانية لهالزبون.", en: "PI offers this account no other speed." },
   stale: {
     ar: "السعر تغيّر أو مرق عليه أكتر من 10 دقايق، فما نفّذت شي. ابدأ من /isp.",
@@ -268,7 +298,7 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   if (no) return { type: "reject", nonce: no[1] };
   const list = /^isp:v:([A-Za-z0-9]{6,32}):(\d)$/.exec(value);
   if (list) return { type: "speeds", nonce: list[1], page: Number(list[2]) };
-  const one = /^isp:s:([A-Za-z0-9]{6,32}):([rc]):([1-9]\d{0,8})$/.exec(value);
+  const one = /^isp:s:([A-Za-z0-9]{6,32}):([rcn]):([1-9]\d{0,8})$/.exec(value);
   if (one) return { type: "speed", nonce: one[1], mode: one[2] as IspSpeedMode, service: Number(one[3]) };
   const days = /^isp:d:([A-Za-z0-9]{6,32}):([1-9]\d{0,2})$/.exec(value);
   if (days && Number(days[2]) <= 365) return { type: "days", nonce: days[1], days: Number(days[2]) };
@@ -407,6 +437,9 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   } else if (SWITCHES.has(pending.action)) {
     if (quoted) lines.push(quoted);
     lines.push(t(pending.action === "inactive" ? T.suspends : T.activates, lang));
+  } else if (pending.action === "newuser") {
+    if (quoted) lines.push(quoted);
+    lines.push(t(T.creates, lang));
   }
   const body = clip(lines.join("\n"), 1024);
   const speeds = HAS_SPEEDS.has(pending.action);
@@ -424,7 +457,7 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
         buttons: [
           { type: "reply", reply: { id: ispConfirmId(pending.nonce), title: t(T.confirm, lang) } },
           ...(other ? [{ type: "reply" as const, reply: other }] : []),
-          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(other ? T.cancel : T.reject, lang) } },
+          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(other || pending.action === "newuser" ? T.cancel : T.reject, lang) } },
         ],
       },
     },
@@ -445,11 +478,11 @@ export function ispSpeedsMessage(pending: IspPending, speeds: IspSpeeds, page = 
   });
   if (pages > 1) rows.push({ id: ispSpeedsId(nonce, ((page % pages) + 1) % pages), title: t(T.moreSpeeds, lang) });
   rows.push({ id: ispRejectId(nonce), title: t(T.cancel, lang) });
-  const body = t(speeds.mode === "r" ? T.speedsRenew : T.speedsChange, lang);
+  const body = t({ r: T.speedsRenew, c: T.speedsChange, n: T.speedsNew }[speeds.mode], lang);
   return {
     interactive: {
       type: "list",
-      header: { type: "text", text: t(T.changeSpeed, lang) },
+      header: { type: "text", text: speeds.mode === "n" ? t(ACTION_LABEL.newuser, lang) : t(T.changeSpeed, lang) },
       body: { text: body },
       action: { button: t(T.speedsButton, lang), sections: [{ title: t(T.speedsButton, lang), rows }] },
     },
@@ -470,7 +503,7 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   if (result.reason === "unsupported") return t(T.unsupported, lang);
   if (result.reason === "not_found") return t(T.notFound, lang);
   if (result.reason === "already") return t(request.action === "inactive" ? T.alreadyOff : T.alreadyOn, lang);
-  const known = { refused: T.refused, no_speeds: T.noSpeeds, stale: T.stale, unsure: T.unsure } as const;
+  const known = { refused: T.refused, taken: T.taken, no_speeds: T.noSpeeds, stale: T.stale, unsure: T.unsure } as const;
   const said = t(known[result.reason as keyof typeof known] ?? T.failed, lang);
   return result.detail ? `${said}\n${clip(result.detail, 300)}` : said;
 }
@@ -505,6 +538,46 @@ function priceDays(pending: IspPending, days: number, newNonce: () => string): I
   return { pending: next, reply: null, run: { action: "adddays", kind: next.kind, value: next.value ?? "", quote: true, days } };
 }
 
+/** The plans for the account being drafted. An error ends the step. */
+const askPlans = (pending: IspPending, page = 0): IspStep => ({
+  pending,
+  reply: null,
+  run: { action: "newuser", kind: pending.kind, value: pending.value ?? "", quote: true, speeds: true, page },
+});
+
+/** "New user", one typed answer at a time: username, name, (a plan is tapped), password. */
+function newUserText(pending: IspPending, text: string, newNonce: () => string): IspStep {
+  const { lang, extra } = pending;
+  if (pending.stage === "await_confirm") {
+    if (extra?.ready) {
+      const answer = parseIspAnswer(text);
+      if (answer === "reject") return idle(t(T.cancelled, lang), null);
+      if (answer === "confirm") return { pending: null, reply: null, run: { action: "newuser", kind: pending.kind, value: pending.value ?? "" } };
+      return idle(ispConfirmMessage(pending), pending);
+    }
+    return parseIspAnswer(text) === "reject" ? idle(t(T.cancelled, lang), null) : askPlans(pending);
+  }
+  if (!pending.value) {
+    const value = cleanIdentifier("username", text);
+    if (!value || value.length < 3) return idle(t(T.askNewUsername, lang), pending);
+    return idle(t(T.askNewName, lang), { ...pending, value, extra: {} });
+  }
+  if (extra?.service === undefined) {
+    const name = cleanIdentifier("name", text);
+    if (!name) return idle(t(T.badName, lang), pending);
+    return askPlans({ ...pending, stage: "await_confirm", extra: { name }, nonce: newNonce() });
+  }
+  const password = text.trim();
+  // A yes or a no is an answer to something, not a password.
+  if (!/^[!-~]{4,32}$/.test(password) || parseIspAnswer(password)) return idle(t(T.badPassword, lang), pending);
+  const next: IspPending = { ...pending, stage: "await_confirm", extra: { ...extra, ready: true }, nonce: newNonce() };
+  return {
+    pending: next,
+    reply: null,
+    run: { action: "newuser", kind: next.kind, value: next.value ?? "", quote: true, name: extra.name, service: extra.service, password },
+  };
+}
+
 /**
  * One move of the desk.
  *
@@ -533,6 +606,17 @@ export function ispStep(
       // A list can be tapped with nothing waiting: the menu itself is the start.
       if (WHOLE_LIST.has(tap.action)) {
         return { pending: null, reply: null, run: { action: tap.action, kind: null, value: "" }, lang: tap.lang };
+      }
+      if (tap.action === "newuser") {
+        return idle(`*${t(ACTION_LABEL.newuser, tap.lang)}*\n${t(T.askNewUsername, tap.lang)}`, {
+          action: "newuser",
+          kind: "username",
+          stage: "await_value",
+          value: null,
+          extra: null,
+          nonce: newNonce(),
+          lang: tap.lang,
+        });
       }
       if (USERNAME_ONLY.has(tap.action)) {
         return idle(`*${t(ACTION_LABEL[tap.action], tap.lang)}*\n${ispAskValue("username", tap.lang)}`, {
@@ -569,6 +653,17 @@ export function ispStep(
     }
     if (tap.type === "reject") return idle(t(T.cancelled, lang), null);
     if (!pending.kind || !pending.value) return idle(t(T.expired, lang), null);
+    if (pending.action === "newuser" && (tap.type === "speeds" || tap.type === "speed")) {
+      if (pending.extra?.ready) return idle(t(T.expired, lang), pending);
+      if (tap.type === "speeds") return askPlans(pending, tap.page);
+      if (tap.mode !== "n") return idle(t(T.expired, lang), pending);
+      return idle(t(T.askPassword, lang), {
+        ...pending,
+        stage: "await_value",
+        extra: { ...pending.extra, service: tap.service },
+        nonce: newNonce(),
+      });
+    }
     if (tap.type === "days" || tap.type === "daylist") {
       if (pending.action !== "adddays") return idle(t(T.expired, lang), pending);
       if (tap.type === "daylist") return idle(ispDaysMessage(pending), pending);
@@ -595,6 +690,7 @@ export function ispStep(
   const answer = parseIspAnswer(input.text);
   if (!pending) return idle(t(wasExpired ? T.expired : T.nothingWaiting, lang), null);
   if (answer === "cancel") return idle(t(T.cancelled, lang), null);
+  if (pending.action === "newuser") return newUserText(pending, input.text, newNonce);
 
   if (pending.stage === "await_value" && pending.kind) {
     const value = cleanIdentifier(pending.kind, input.text);

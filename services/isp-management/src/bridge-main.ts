@@ -1,13 +1,13 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
  * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
- * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /adddaysquote, /adddays, /inactive, /activate (and their quotes), /plans and
+ * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /adddaysquote, /adddays, /newuser (and its plans and quote), /inactive, /activate (and their quotes), /plans and
  * /sessions to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { charge, handlePing, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleSummary, handleSwitch, handleWrite, quote, readOnlyClient, writeClient, type Quotes } from "./bridge.js";
+import { charge, handlePing, handleNewUser, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleSummary, handleSwitch, handleWrite, quote, readOnlyClient, writeClient, type Drafts, type Quotes } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -22,7 +22,11 @@ const reader = readOnlyClient({ ...login, timeoutMs: 20_000 });
 const writer = writeClient(login);
 const quotes: Quotes = new Map();
 const switching = new Set<string>();
+const drafts: Drafts = new Map();
 const routes = {
+  "/newuserplans": { handler: handleNewUser("plans", drafts), pi: reader },
+  "/newuserquote": { handler: handleNewUser("draft", drafts), pi: reader },
+  "/newuser": { handler: handleNewUser("create", drafts), pi: writer },
   "/status": { handler: handleStatus, pi: reader },
   "/ping": { handler: handlePing, pi: reader },
   "/summary": { handler: handleSummary, pi: reader },

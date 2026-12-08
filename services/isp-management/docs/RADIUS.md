@@ -67,6 +67,8 @@ none of these has been sent by us unless the desk says it works. All go to
   such list: its plans come from `GET /api/user/services/` and are changed with
   `changeservice`. The panel sends `service` as text in `checkchangeservice` and as a
   number in `changeservice`.
+- New user: the desk reads only `services[]` from `GET /api/user/` asked with no
+  username, and posts the required fields with the form's defaults. A 4xx is a refusal.
 - Add days: the desk sends the list form with one account (`ids:[{username, days}]`),
   whose check answers `body.data[]` and `body.total`. It is called done only when the
   account's end date has moved.

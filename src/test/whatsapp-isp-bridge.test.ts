@@ -172,6 +172,24 @@ describe("the ISP desk's connected executor", () => {
     expect(await ispExecutor("en", { read, fetchImpl: answer({}, 502) })({ ...renew, action: "adddays" })).toEqual({ ok: false, reason: "unsure" });
   });
 
+  it("drafts a new user on one route and creates on another, never echoing the password", async () => {
+    const made = { ok: true, found: 1, username: "fresh1", name: "Test One", plan: "10M", total: 15 };
+    const create = { action: "newuser", kind: "username", value: "fresh1" } as const;
+    const quoting = answer(made);
+    const drafted = await ispExecutor("en", { read, fetchImpl: quoting })({ ...create, quote: true, name: "Test One", service: 7, password: "s3cret!" });
+    const [url, init] = quoting.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://visionex.app/internal/media/isp/newuserquote");
+    expect(JSON.parse(String(init.body))).toEqual({ kind: "username", value: "fresh1", name: "Test One", service: 7, password: "s3cret!" });
+    expect(JSON.stringify(drafted)).not.toContain("s3cret");
+    expect(checkIspRequest(JSON.parse(String(init.body)), ["username"])).toMatchObject({ ok: true, password: "s3cret!", name: "Test One" });
+
+    expect(await ispExecutor("en", { read, fetchImpl: answer(made) })(create)).toEqual({
+      ok: true, detail: "Username: fresh1\nName: Test One\nPlan: 10M\nThe account was created.",
+    });
+    expect(await ispExecutor("en", { read, fetchImpl: answer({}, 502) })(create)).toEqual({ ok: false, reason: "unsure" });
+    expect(await ispExecutor("en", { read, fetchImpl: answer({ ok: false, reason: "taken" }) })(create)).toEqual({ ok: false, reason: "taken" });
+  });
+
   it("says first that a renewal check renewed nothing", async () => {
     const fetchImpl = answer(offer);
     const result = await ispExecutor("en", { read, fetchImpl })({ action: "renewcheck", kind: "username", value: "cust1" });
