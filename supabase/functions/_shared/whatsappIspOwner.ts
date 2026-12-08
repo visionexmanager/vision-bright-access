@@ -23,7 +23,7 @@
 
 import type { Tappable } from "./whatsappInteractive.ts";
 
-import { ISP_REMINDER_TEMPLATES } from "./whatsappIspReminder.ts";
+import { ispPayNumber, ispReminderPreview } from "./whatsappIspReminder.ts";
 
 export type IspLang = "ar" | "en";
 
@@ -240,9 +240,11 @@ const T = {
   morePicks: { ar: "المزيد", en: "More" },
   itemPrice: { ar: "السعر", en: "Price" },
   reminds: {
-    ar: "بعد التأكيد، بينبعت للزباين أوتوماتيك من رقم Visionex: قبل ٣ أيام، وقبل يوم، ولما يخلص. النصين ({{1}} الاسم، {{2}} اسم المستخدم، {{3}} التاريخ):",
-    en: "Once confirmed, customers are messaged automatically from the Visionex number: 3 days before, 1 day before, and at the end. The two texts ({{1}} name, {{2}} username, {{3}} date):",
+    ar: "بعد التأكيد، بينبعت للزباين أوتوماتيك من رقم Visionex: قبل ٣ أيام، وقبل يوم، ولما يخلص، وبعد التجديد. الرسائل:",
+    en: "Once confirmed, customers are messaged automatically from the Visionex number: 3 days before, 1 day before, at the end, and on renewal. The messages:",
   },
+  askPayNumber: { ar: "أرسل رقم Whish اللي بدك ينكتب بالرسائل.", en: "Send the Whish number to write in the messages." },
+  badPayNumber: { ar: "الرقم غير صالح (من 7 إلى 15 رقم). أرسله مرة ثانية.", en: "That number is not valid (7 to 15 digits). Send it again." },
   moreSpeeds: { ar: "سرعات أكتر", en: "More speeds" },
   speedPrice: { ar: "سعر الباقة", en: "Plan price" },
   suspends: { ar: "إذا أكّدت، بينقطع الإنترنت عنه وبيضل موقوف لحتى تفعّله.", en: "Confirming cuts the customer off until you activate the account." },
@@ -476,7 +478,8 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   const everyone = pending.action === "remindon";
   if (!quoted && !everyone) lines.push(`*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`);
   if (everyone) {
-    lines.push(t(T.reminds, lang), ISP_REMINDER_TEMPLATES.ending.body, "—", ISP_REMINDER_TEMPLATES.ended.body);
+    const pay = pending.value ?? "";
+    lines.push(t(T.reminds, lang), ispReminderPreview("ending", pay), "—", ispReminderPreview("ended", pay), "—", ispReminderPreview("renewed", pay));
   }
   if (PRICED.has(pending.action)) {
     lines.push(quoted ?? t(T.priceAbove, lang), t(pending.action === "changeservice" ? T.changesNow : T.charges, lang));
@@ -697,8 +700,7 @@ export function ispStep(
 
     if (tap.type === "action") {
       if (tap.action === "remindon") {
-        const next: IspPending = { action: "remindon", kind: "username", value: "all", stage: "await_confirm", lang: tap.lang, nonce: newNonce() };
-        return idle(ispConfirmMessage(next), next);
+        return idle(t(T.askPayNumber, tap.lang), { action: "remindon", kind: "username", value: null, stage: "await_value", lang: tap.lang, nonce: newNonce() });
       }
       // A list can be tapped with nothing waiting: the menu itself is the start.
       if (WHOLE_LIST.has(tap.action)) {
@@ -798,6 +800,12 @@ export function ispStep(
   if (!pending) return idle(t(wasExpired ? T.expired : T.nothingWaiting, lang), null);
   if (answer === "cancel") return idle(t(T.cancelled, lang), null);
   if (pending.action === "newuser") return newUserText(pending, input.text, newNonce);
+  if (pending.action === "remindon" && pending.stage === "await_value") {
+    const pay = ispPayNumber(input.text);
+    if (!pay) return idle(t(T.badPayNumber, lang), pending);
+    const next: IspPending = { ...pending, stage: "await_confirm", value: pay, nonce: newNonce() };
+    return idle(ispConfirmMessage(next), next);
+  }
 
   if (pending.stage === "await_value" && pending.kind) {
     const value = cleanIdentifier(pending.kind, input.text);

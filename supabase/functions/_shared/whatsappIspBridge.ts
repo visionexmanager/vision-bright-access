@@ -10,7 +10,7 @@
 // The name asked about and the answer are never logged.
 
 import { processorConfig } from "./whatsappProcessor.ts";
-import type { IspDue } from "./whatsappIspReminder.ts";
+import type { IspList } from "./whatsappIspReminder.ts";
 import type { IspExecutor, IspLang, IspResult } from "./whatsappIspOwner.ts";
 
 type EnvReader = (name: string) => string | undefined;
@@ -242,8 +242,8 @@ function changeDetail(action: string, answer: IspBridgeAnswer, lang: IspLang): s
   return [...whoLines(answer, lang), `${said} ${AFTER_CHANGE[action][lang]}`].join("\n");
 }
 
-/** Who is due a reminder today, or null when PI could not be read. */
-export async function ispDue(deps: { read?: EnvReader; fetchImpl?: typeof fetch } = {}): Promise<IspDue[] | null> {
+/** Who is due a reminder today and every account's end date, or null when PI could not be read. */
+export async function ispDue(deps: { read?: EnvReader; fetchImpl?: typeof fetch } = {}): Promise<IspList | null> {
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   const processor = processorConfig(read);
   const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
@@ -257,8 +257,9 @@ export async function ispDue(deps: { read?: EnvReader; fetchImpl?: typeof fetch 
       body: "{}",
       signal: controller.signal,
     });
-    const answer = (await response.json()) as { ok?: boolean; due?: IspDue[] };
-    return response.ok && answer.ok === true && Array.isArray(answer.due) ? answer.due : null;
+    const answer = (await response.json()) as { ok?: boolean } & Partial<IspList>;
+    if (!response.ok || answer.ok !== true || !Array.isArray(answer.due)) return null;
+    return { due: answer.due, accounts: Array.isArray(answer.accounts) ? answer.accounts : [] };
   } catch {
     return null;
   } finally {

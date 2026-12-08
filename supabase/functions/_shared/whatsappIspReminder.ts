@@ -1,5 +1,5 @@
-// Reminding the owner's ISP customers that their internet is ending: two or three
-// days before, a day or less before, and once it has ended.
+// Messaging the owner's ISP customers about their internet: two or three days
+// before it ends, a day or less before, once it has ended, and when renewed.
 //
 // Off until the owner turns it on from the desk. PI is the list of who is due
 // (through the bridge, read only); the database only remembers what was sent, by
@@ -18,23 +18,70 @@ export interface IspDue {
   stage: IspStage;
 }
 
+/** The name, the username and the date, in every template; the payment number in two. */
+const EXAMPLE = ["علي", "ali120", "الجمعة، 11 كانون الأول"];
+
+const template = (name: string, example: string[], ...lines: string[]) => ({
+  name,
+  category: "UTILITY" as const,
+  translations: { ar: { body: lines.join("\n"), example } },
+});
+
 /** Arabic only, and nothing that sells: Meta keeps a plain notice as "utility". */
 export const ISP_REMINDER_TEMPLATES = {
-  ending: {
-    name: "isp_internet_ending",
-    category: "UTILITY",
-    body: "مرحبًا {{1}}\nاشتراك الإنترنت لحسابك {{2}} ينتهي بتاريخ {{3}}.\nللتجديد تواصل مع مزوّد الإنترنت.",
-    example: ["علي", "ali120", "الجمعة، 11 كانون الأول"],
-  },
-  ended: {
-    name: "isp_internet_ended",
-    category: "UTILITY",
-    body: "مرحبًا {{1}}\nانتهى اشتراك الإنترنت لحسابك {{2}} بتاريخ {{3}}.\nللتجديد تواصل مع مزوّد الإنترنت.",
-    example: ["علي", "ali120", "الجمعة، 11 كانون الأول"],
-  },
-} as const;
+  ending: template(
+    "isp_internet_ending",
+    [...EXAMPLE, "70000000"],
+    "مرحبًا {{1}}،",
+    "نودّ تذكيركم بأن اشتراك الإنترنت لحسابكم {{2}} سينتهي بتاريخ {{3}}.",
+    "لتجديد الاشتراك وتفادي انقطاع الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{4}}.",
+    "مع تحيات فريق Ankoun Net.",
+  ),
+  ended: template(
+    "isp_internet_ended",
+    [...EXAMPLE, "70000000"],
+    "مرحبًا {{1}}،",
+    "نعلمكم بأن اشتراك الإنترنت لحسابكم {{2}} انتهى بتاريخ {{3}}.",
+    "لإعادة تفعيل الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{4}}.",
+    "مع تحيات فريق Ankoun Net.",
+  ),
+  renewed: template(
+    "isp_internet_renewed",
+    EXAMPLE,
+    "مرحبًا {{1}}،",
+    "تم تجديد اشتراك الإنترنت لحسابكم {{2}} بنجاح، وهو صالح حتى تاريخ {{3}}.",
+    "شكرًا لثقتكم.",
+    "مع تحيات فريق Ankoun Net.",
+  ),
+};
 
-const templateFor = (stage: IspStage) => ISP_REMINDER_TEMPLATES[stage === "ended" ? "ended" : "ending"];
+export type IspNotice = IspStage | "renewed";
+const templateFor = (stage: IspNotice) => ISP_REMINDER_TEMPLATES[stage === "ended" || stage === "renewed" ? stage : "ending"];
+
+/** A message as it will read, with the places that differ per customer named. */
+export function ispReminderPreview(which: keyof typeof ISP_REMINDER_TEMPLATES, payNumber: string): string {
+  return ISP_REMINDER_TEMPLATES[which].translations.ar.body
+    .replace("{{1}}", "[الاسم]")
+    .replace("{{2}}", "[اسم المستخدم]")
+    .replace("{{3}}", "[التاريخ]")
+    .replace("{{4}}", payNumber);
+}
+
+/** The owner's payment number as typed, or null when it is not one. */
+export function ispPayNumber(text: string): string | null {
+  const digits = text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[\s()-]/g, "");
+  return /^\+?\d{7,15}$/.test(digits) ? digits : null;
+}
+
+/** An account as listed: what a renewal is noticed from. */
+export type IspAccount = Omit<IspDue, "stage">;
+export interface IspList {
+  due: IspDue[];
+  accounts: IspAccount[];
+}
+
+/** An end date moving this far forward is a renewal; a few added days are not. */
+const RENEWED_BY_DAYS = 7;
 
 /**
  * A number as PI's free-text field holds it, as WhatsApp wants it, or null.
@@ -65,8 +112,9 @@ export function ispReminderDay(date: string): string {
   return new Intl.DateTimeFormat("ar-LB", { timeZone: "Asia/Beirut", weekday: "long", day: "numeric", month: "long", numberingSystem: "latn" }).format(at);
 }
 
-export function ispReminderParams(row: IspDue): [string, string, string] {
-  return [row.name?.trim() || "عزيزي المشترك", row.username, ispReminderDay(row.expires)];
+export function ispReminderParams(row: IspAccount, stage: IspNotice, payNumber: string): string[] {
+  const three = [row.name?.trim() || "عزيزي المشترك", row.username, ispReminderDay(row.expires)];
+  return stage === "renewed" ? three : [...three, payNumber];
 }
 
 /** Nobody is messaged at night: nine in the morning to eight in the evening, Beirut. */
@@ -75,26 +123,48 @@ export function inSendingHours(now: Date): boolean {
   return hour >= 9 && hour < 20;
 }
 
+type Sent = { username: string; expires: string; stage: IspNotice };
+
 export interface IspReminderStore {
-  enabled(): Promise<boolean>;
-  setEnabled(on: boolean): Promise<boolean>;
+  /** On only with a payment number to put in the messages. */
+  settings(): Promise<{ enabled: boolean; payNumber: string }>;
+  setEnabled(on: boolean, payNumber?: string): Promise<boolean>;
   /** False when this was already sent, or it could not be recorded: then nothing goes out. */
-  claim(row: IspDue): Promise<boolean>;
-  release(row: IspDue): Promise<void>;
+  claim(row: Sent): Promise<boolean>;
+  release(row: Sent): Promise<void>;
   sentSince(iso: string): Promise<number>;
+  /** The last end date seen per username, or null when it could not be read. */
+  knownEnds(): Promise<Map<string, string> | null>;
+  saveEnds(rows: { username: string; expires: string }[]): Promise<void>;
 }
 
 // deno-lint-ignore no-explicit-any
 export function ispReminderStore(db: any): IspReminderStore {
-  const key = (row: IspDue) => ({ username: row.username, expires: row.expires, stage: row.stage });
+  const key = (row: Sent) => ({ username: row.username, expires: row.expires, stage: row.stage });
   return {
-    async enabled() {
-      const { data } = await db.from("isp_reminder_settings").select("enabled").eq("id", true).maybeSingle();
-      return data?.enabled === true;
+    async settings() {
+      const { data } = await db.from("isp_reminder_settings").select("enabled, pay_number").eq("id", true).maybeSingle();
+      const payNumber = typeof data?.pay_number === "string" ? data.pay_number : "";
+      return { enabled: data?.enabled === true && !!payNumber, payNumber };
     },
-    async setEnabled(on) {
-      const { error } = await db.from("isp_reminder_settings").upsert({ id: true, enabled: on, updated_at: new Date().toISOString() });
+    async setEnabled(on, payNumber) {
+      // Renewals made while it was off are old news: start from today's dates.
+      if (on) {
+        const { error } = await db.from("isp_reminder_ends").delete().neq("username", "");
+        if (error) return false;
+      }
+      const { error } = await db
+        .from("isp_reminder_settings")
+        .upsert({ id: true, enabled: on, updated_at: new Date().toISOString(), ...(payNumber ? { pay_number: payNumber } : {}) });
       return !error;
+    },
+    async knownEnds() {
+      const { data, error } = await db.from("isp_reminder_ends").select("username, expires").range(0, 4999);
+      if (error) return null;
+      return new Map((data ?? []).map((row: { username: string; expires: string }) => [row.username, row.expires]));
+    },
+    async saveEnds(rows) {
+      if (rows.length) await db.from("isp_reminder_ends").upsert(rows.map(({ username, expires }) => ({ username, expires })));
     },
     async claim(row) {
       const { error } = await db.from("isp_reminder_sends").insert(key(row));
@@ -126,40 +196,64 @@ const MOST_PER_RUN = 200;
 
 export async function runIspReminders(deps: {
   store: IspReminderStore;
-  fetchDue: () => Promise<IspDue[] | null>;
+  fetchDue: () => Promise<IspList | null>;
   send: (to: string, template: string, variables: string[]) => Promise<boolean>;
   now?: Date;
 }): Promise<IspReminderRun> {
   const out: IspReminderRun = { enabled: false, due: 0, sent: 0, already: 0, noPhone: 0, failed: 0 };
-  if (!(await deps.store.enabled())) return { ...out, reason: "off" };
+  const { enabled, payNumber } = await deps.store.settings();
+  if (!enabled) return { ...out, reason: "off" };
   out.enabled = true;
   if (!inSendingHours(deps.now ?? new Date())) return { ...out, reason: "night" };
-  const due = await deps.fetchDue();
-  if (!due) return { ...out, reason: "no_list" };
-  out.due = due.length;
+  const list = await deps.fetchDue();
+  if (!list) return { ...out, reason: "no_list" };
+  out.due = list.due.length;
+
   let refusedInARow = 0;
-  for (const row of due) {
-    if (out.sent >= MOST_PER_RUN) break;
-    const to = ispPhone(row.phone);
-    if (!to) {
-      out.noPhone++;
-      continue;
-    }
-    if (!(await deps.store.claim(row))) {
+  /** True once the message is dealt with: sent now or before. */
+  const notify = async (row: IspAccount, stage: IspNotice, to: string): Promise<boolean> => {
+    const sentAs = { username: row.username, expires: row.expires, stage };
+    if (!(await deps.store.claim(sentAs))) {
       out.already++;
-      continue;
+      return true;
     }
     // Claimed first, so a run that dies midway cannot send twice.
-    const sent = await deps.send(to, templateFor(row.stage).name, ispReminderParams(row)).catch(() => false);
+    const sent = await deps.send(to, templateFor(stage).name, ispReminderParams(row, stage, payNumber)).catch(() => false);
     if (sent) {
       out.sent++;
       refusedInARow = 0;
-      continue;
+      return true;
     }
-    await deps.store.release(row);
+    await deps.store.release(sentAs);
     out.failed++;
-    if (++refusedInARow >= GIVE_UP_AFTER) return { ...out, reason: "stopped" };
+    refusedInARow++;
+    return false;
+  };
+  const spent = () => out.sent >= MOST_PER_RUN || refusedInARow >= GIVE_UP_AFTER;
+
+  for (const row of list.due) {
+    if (spent()) break;
+    const to = ispPhone(row.phone);
+    if (to) await notify(row, row.stage, to);
+    else out.noPhone++;
   }
+  if (refusedInARow >= GIVE_UP_AFTER) return { ...out, reason: "stopped" };
+
+  // Renewals. A date is remembered only once its renewal has been dealt with,
+  // so one that could not be sent is tried again.
+  const known = await deps.store.knownEnds();
+  if (!known) return out;
+  refusedInARow = 0;
+  const seen: { username: string; expires: string }[] = [];
+  for (const row of list.accounts) {
+    const before = known.get(row.username);
+    if (before === row.expires) continue;
+    const renewed = !!before && (Date.parse(row.expires) - Date.parse(before)) / 86_400_000 >= RENEWED_BY_DAYS;
+    const to = renewed ? ispPhone(row.phone) : null;
+    if (to && (spent() || !(await notify(row, "renewed", to)))) continue;
+    seen.push({ username: row.username, expires: row.expires });
+  }
+  await deps.store.saveEnds(seen);
   return out;
 }
 
@@ -173,13 +267,14 @@ const COUNTS: Record<IspStage, Record<IspLang, string>> = {
 export async function ispReminderStatus(
   lang: IspLang,
   store: IspReminderStore,
-  fetchDue: () => Promise<IspDue[] | null>,
+  fetchDue: () => Promise<IspList | null>,
   now = new Date(),
 ): Promise<{ enabled: boolean; detail: string }> {
   const ar = lang === "ar";
-  const enabled = await store.enabled();
+  const { enabled, payNumber } = await store.settings();
   const lines = [ar ? `التذكير الأوتوماتيك: ${enabled ? "شغّال" : "مطفي"}` : `Automatic reminders: ${enabled ? "on" : "off"}`];
-  const due = await fetchDue();
+  if (enabled) lines.push(`${ar ? "رقم الدفع" : "Payment number"}: ${payNumber}`);
+  const due = (await fetchDue())?.due;
   if (!due) {
     lines.push(ar ? "ما قدرت جيب اللائحة من PI." : "I could not get the list from PI.");
     return { enabled, detail: lines.join("\n") };
