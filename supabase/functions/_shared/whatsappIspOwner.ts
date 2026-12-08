@@ -45,7 +45,7 @@ const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping"])
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
 /** Actions that change a subscriber ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup"]);
 
 export const ISP_ID_KINDS = ["username", "name"] as const;
 export type IspIdKind = (typeof ISP_ID_KINDS)[number];

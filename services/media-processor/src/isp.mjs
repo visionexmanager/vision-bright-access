@@ -14,6 +14,8 @@ export const ISP_ROUTES = {
   "/isp/ping": { bridge: "/ping", kinds: ["username", "name"] },
   "/isp/summary": { bridge: "/summary", kinds: [] },
   "/isp/resetmac": { bridge: "/resetmac", kinds: ["username"] },
+  "/isp/disconnect": { bridge: "/disconnect", kinds: ["username"] },
+  "/isp/resetfup": { bridge: "/resetfup", kinds: ["username"] },
 };
 
 /** The request, or the reason it is refused. */

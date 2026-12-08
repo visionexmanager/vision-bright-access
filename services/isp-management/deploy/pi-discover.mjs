@@ -147,3 +147,33 @@ if (subject) {
   }
   report("GET /api/user/ping/ ?username (online)", { status: r.status, body: JSON.parse(text) });
 }
+
+// How the panel builds its bulk changes. Its script is public and fetched without
+// the login; the host name and any address are masked.
+const page = async (path) => {
+  try {
+    const res = await fetch(new URL(path, base), { signal: AbortSignal.timeout(20_000) });
+    return res.ok ? await res.text() : "";
+  } catch {
+    return "";
+  }
+};
+const CHUNK = /static\/[A-Za-z0-9_\-./\[\]()%]+?\.js/g;
+const files = new Set([...((await page("/")).match(CHUNK) ?? []), ...((await page("/users")).match(CHUNK) ?? [])]);
+for (const manifest of [...files].filter((f) => f.endsWith("_buildManifest.js"))) {
+  for (const f of (await page(`/_next/${manifest}`)).match(CHUNK) ?? []) files.add(f);
+}
+const WANTED = /user\/bulk\/actions|bulkActions?\s*[:(]|\.(INACTIVE|ACTIVE|ACTIVATE|DISCONNECT|RESET_FUP)\b/g;
+const places = [];
+for (const file of [...files].slice(0, 250)) {
+  const code = await page(`/_next/${file}`);
+  let end = 0;
+  for (const found of code.matchAll(WANTED)) {
+    if (places.length >= 24 || found.index < end) continue;
+    end = found.index + 260;
+    const around = code.slice(Math.max(0, found.index - 200), end);
+    places.push(around.split(new URL(base).host).join("HOST").replace(/\d{1,3}(\.\d{1,3}){3}/g, "IP").replace(/[^ -~]/g, " "));
+  }
+}
+console.log(`bulk script: ${files.size} files, ${places.length} places`);
+for (const place of places) console.log(`bulk code: ${place}`);

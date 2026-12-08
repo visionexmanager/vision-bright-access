@@ -1,12 +1,12 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
- * server's env file (mounted read-only) and serves POST /status, /ping, /summary
- * and /resetmac to the media processor on the Docker bridge address. It is never published to the
+ * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
+ * /resetmac, /disconnect and /resetfup to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { handlePing, handleResetMac, handleStatus, handleSummary, readOnlyClient, resetMacClient } from "./bridge.js";
+import { handlePing, handleStatus, handleSummary, handleWrite, readOnlyClient, writeClient } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -18,11 +18,14 @@ if (!env.PI_BASE_URL || !env.PI_USERNAME || !env.PI_PASSWORD || token.length < 3
 const login = { baseUrl: new URL(env.PI_BASE_URL).origin, username: env.PI_USERNAME, password: env.PI_PASSWORD };
 // A ping waits on the subscriber's line, so reads get longer than the default.
 const reader = readOnlyClient({ ...login, timeoutMs: 20_000 });
+const writer = writeClient(login);
 const routes = {
   "/status": { handler: handleStatus, pi: reader },
   "/ping": { handler: handlePing, pi: reader },
   "/summary": { handler: handleSummary, pi: reader },
-  "/resetmac": { handler: handleResetMac, pi: resetMacClient(login) },
+  "/resetmac": { handler: handleWrite("resetmac"), pi: writer },
+  "/disconnect": { handler: handleWrite("disconnect"), pi: writer },
+  "/resetfup": { handler: handleWrite("resetfup"), pi: writer },
 };
 
 createServer((req, res) => {
