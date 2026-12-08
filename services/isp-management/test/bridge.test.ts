@@ -17,7 +17,7 @@ const pi = () =>
       const body = String(url).includes("/api/token/")
         ? { access: "t" }
         : String(url).includes("/overview/")
-          ? { success: true, body: { online: true, expires_in_days: 26 } }
+          ? { success: true, body: { online: true, expires_in_days: 26, current_ip: "10.0.0.9", last_seen: "2027-01-01 08:30:00", quota_used_gb: 12.5, quota_total_gb: 100, balance: 0 } }
           : { success: true, body: { data: rows, itemscount: 2 } };
       return new Response(JSON.stringify(body), { status: 200 });
     }) as typeof fetch,
@@ -28,7 +28,7 @@ const ask = (body: unknown, offered = token) => handleStatus(pi(), token, offere
 describe("ISP bridge", () => {
   it("answers one exact username, and only that one", async () => {
     const { answer } = await ask({ kind: "username", value: "CUST1" });
-    expect(answer).toMatchObject({ ok: true, found: 1, subscriber: { username: "cust1", name: "Test One", status: "ACTIVE", package: "10M", expires: "2027-01-02", online: true, daysLeft: 26 } });
+    expect(answer).toMatchObject({ ok: true, found: 1, subscriber: { username: "cust1", name: "Test One", status: "ACTIVE", package: "10M", expires: "2027-01-02", online: true, daysLeft: 26, ip: "10.0.0.9", usedGb: 12.5, totalGb: 100, balance: 0 } });
   });
 
   it("counts, but does not describe, several or no matches", async () => {
@@ -160,6 +160,23 @@ describe("ISP bridge: summary", () => {
       ok: true, total: 6, online: 4, offline: 2, active: 2, expired: 2, suspended: 1, cancelled: 1, partial: false, expiringTotal: 2,
       expiring: [{ username: "today", name: undefined, days: 0 }, { username: "soon", name: undefined, days: 3 }],
     });
+  });
+
+  it("gives the reseller's own balance beside the counts", async () => {
+    const withMoney = readOnlyClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL) => {
+        const body = String(url).endsWith("/api/token/")
+          ? { access: "t" }
+          : String(url).endsWith("/api/getmoney")
+            ? { success: true, body: { money: 41.5, currency: "USD", time: "now" } }
+            : { success: true, body: { data: list, itemscount: list.length } };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+    expect(await summary(withMoney, now)).toMatchObject({ money: 41.5, currency: "USD" });
   });
 
   it("says when PI holds more than it returned, and refuses a wrong token", async () => {

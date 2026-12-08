@@ -20,6 +20,13 @@ export interface Subscriber {
   expires?: string;
   online?: boolean;
   daysLeft?: number;
+  /** As PI gives it, only for a subscriber who is not connected. */
+  lastSeen?: string;
+  /** Only for a connected subscriber. */
+  ip?: string;
+  usedGb?: number;
+  totalGb?: number;
+  balance?: number;
 }
 export type Answer = { ok: true; found: number; subscriber?: Subscriber } | { ok: false; reason: string };
 
@@ -68,6 +75,9 @@ export function writeClient(o: PiClientOptions): PiClient {
 
 export type WriteAnswer = { ok: true; found: number; username?: string } | { ok: false; reason: string };
 
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const text = (v: unknown, most: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, most) : undefined);
+
 export async function lookup(pi: PiClient, kind: "username" | "name", value: string): Promise<Answer> {
   const matches = await search(pi, kind, value);
   if (matches === null) return { ok: false, reason: "unavailable" };
@@ -76,8 +86,9 @@ export async function lookup(pi: PiClient, kind: "username" | "name", value: str
   const customer = mapCustomer(row)!;
   const service = mapService(row, customer.username);
   const { path: overviewPath, idParam } = PI_CONTRACT.userOverview;
-  // "Online now" is a nicety: the answer stands without it.
+  // The overview is a nicety: the answer stands without it.
   const overview = unwrapObject(await pi.get(overviewPath, { [idParam]: customer.username }).catch(() => null));
+  const online = typeof overview?.online === "boolean" ? overview.online : undefined;
   return {
     ok: true,
     found: 1,
@@ -87,8 +98,13 @@ export async function lookup(pi: PiClient, kind: "username" | "name", value: str
       status: service.status,
       package: service.package,
       expires: service.expirationDate?.slice(0, 10),
-      online: typeof overview?.online === "boolean" ? overview.online : undefined,
-      daysLeft: typeof overview?.expires_in_days === "number" ? overview.expires_in_days : undefined,
+      online,
+      daysLeft: num(overview?.expires_in_days),
+      lastSeen: online === false ? text(overview?.last_seen, 16) : undefined,
+      ip: online === true ? text(overview?.current_ip, 45) : undefined,
+      usedGb: num(overview?.quota_used_gb),
+      totalGb: num(overview?.quota_total_gb),
+      balance: num(overview?.balance),
     },
   };
 }
@@ -188,10 +204,14 @@ export type Summary =
       expiring: Expiring[];
       /** PI returned fewer rows than it says it holds, so the counts are low. */
       partial: boolean;
+      /** The reseller's own balance, absent when the panel would not give it. */
+      money?: number;
+      currency?: string;
     }
   | { ok: false; reason: string };
 
 export const EXPIRING_DAYS = 3;
+const MONEY_PATH = "/api/getmoney";
 const EXPIRING_LIMIT = 40;
 const DAY_MS = 86_400_000;
 
@@ -219,12 +239,14 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
   const held = Number(unwrapObject(body)?.itemscount);
   // A nicety beside the list: the answer stands without it.
   const stats = unwrapObject(await pi.get(PI_CONTRACT.stats.path).catch(() => null));
-  const count = (v: unknown) => (typeof v === "number" ? v : undefined);
+  const wallet = unwrapObject(await pi.get(MONEY_PATH).catch(() => null));
   return {
     ok: true,
     total,
-    online: count(stats?.online_count),
-    offline: count(stats?.offline_count),
+    online: num(stats?.online_count),
+    offline: num(stats?.offline_count),
+    money: num(wallet?.money),
+    currency: text(wallet?.currency, 8),
     active: counts.ACTIVE,
     expired: counts.EXPIRED,
     suspended: counts.SUSPENDED,

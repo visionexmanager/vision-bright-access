@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ispExecutor, ispStatusDetail } from "../../supabase/functions/_shared/whatsappIspBridge.ts";
+import { ispExecutor, ispStatusDetail, ispSummaryDetail } from "../../supabase/functions/_shared/whatsappIspBridge.ts";
 import { checkIspRequest, ISP_ROUTES } from "../../services/media-processor/src/isp.mjs";
 
 const env: Record<string, string> = {
@@ -101,6 +101,16 @@ describe("the ISP desk's connected executor", () => {
   it("words no match and several matches without listing anyone", () => {
     expect(ispStatusDetail({ ok: true, found: 0 }, "en")).toBe("No subscriber matches that.");
     expect(ispStatusDetail({ ok: true, found: 3 }, "ar")).toContain("3");
+  });
+
+  it("adds usage, address and balances, and leaves out a quota the plan does not have", () => {
+    const subscriber = { username: "cust1", status: "ACTIVE", online: true, ip: "10.0.0.9", usedGb: 12.3456, totalGb: 0, balance: -5 } as const;
+    const text = ispStatusDetail({ ok: true, found: 1, subscriber }, "en");
+    expect(text).toContain("IP: 10.0.0.9");
+    expect(text).toContain("Usage: 12.35 GB");
+    expect(text).toContain("Customer balance in PI: -5");
+    expect(ispStatusDetail({ ok: true, found: 1, subscriber: { ...subscriber, totalGb: 100 } }, "ar")).toContain("12.35 من 100 GB");
+    expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en")).toContain("Your balance: 41.5 USD");
   });
 
   it("is bounded again at the processor", () => {
