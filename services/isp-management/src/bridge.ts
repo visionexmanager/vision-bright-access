@@ -1,7 +1,8 @@
 /**
  * What stands behind the owner's WhatsApp ISP desk: "customer status", the
- * subscriber summary with who is about to expire, three changes ("reset MAC",
- * "disconnect", "reset FUP") and the "renewal check", which renews nothing.
+ * subscriber summary with who is about to expire, two free changes ("reset MAC",
+ * "disconnect") and two that PI charges for ("renew", "reset FUP"), which go
+ * through only after their price has been quoted.
  *
  * The reads are GETs of PI's own subscriber list. The client given to them is built so that nothing but the login can be anything other than
  * a GET. Reset MAC has its own client, which can send exactly one other request:
@@ -48,15 +49,16 @@ export function readOnlyClient(o: PiClientOptions): PiClient {
 
 /** PI's bulk-action route, the only operations this bridge may send, and their one body shape. */
 const BULK_PATH = "/api/user/bulk/actions/";
-export const WRITE_OPS = ["resetmac", "disconnect", "resetfup"] as const;
+export const WRITE_OPS = ["resetmac", "disconnect"] as const;
 export type WriteOp = (typeof WRITE_OPS)[number];
-/**
- * What the panel sends when its Renew dialog opens (seen 2026-10-28): a question,
- * not the renewal. The renewal itself ("renew") has never been seen and is not sent.
- */
-const RENEW_CHECK = "renewcheck";
-const SENDABLE: readonly unknown[] = [...WRITE_OPS, RENEW_CHECK];
+/** The changes PI charges for, and the question the panel asks before each (changes nothing). */
+const PRICED = { renew: "renewcheck", resetfup: "checkresetfup" } as const;
+export type PricedOp = keyof typeof PRICED;
+/** Every operation whose body is `ids: [{ username }]`; "renew" has its own. */
+const BY_NAME: readonly unknown[] = [...WRITE_OPS, "resetfup", ...Object.values(PRICED)];
 const bulkBody = (op: unknown, username: unknown) => ({ op, ids: [{ username }] });
+const renewBody = (username: unknown, service: unknown) => ({ op: "renew", ids: [{ username, service }] });
+const isServiceId = (v: unknown) => (typeof v === "number" && Number.isInteger(v)) || (typeof v === "string" && /^\d{1,9}$/.test(v));
 
 export function writeClient(o: PiClientOptions): PiClient {
   const f = o.fetchImpl ?? fetch;
@@ -68,11 +70,13 @@ export function writeClient(o: PiClientOptions): PiClient {
       if (method === "GET" || (method === "POST" && pathname === "/api/token/")) return f(url, init);
       if (method === "POST" && pathname === BULK_PATH) {
         const sent = String(init?.body ?? "");
-        const { op, ids } = JSON.parse(sent) as { op?: unknown; ids?: { username?: unknown }[] };
+        const { op, ids } = JSON.parse(sent) as { op?: unknown; ids?: { username?: unknown; service?: unknown }[] };
         const username = ids?.[0]?.username;
+        const service = ids?.[0]?.service;
         // Byte for byte: another operation, a second id or an extra field is refused.
-        const allowed = SENDABLE.includes(op);
-        if (allowed && typeof username === "string" && username && sent === JSON.stringify(bulkBody(op, username))) return f(url, init);
+        const expected =
+          op === "renew" ? isServiceId(service) && renewBody(username, service) : BY_NAME.includes(op) && bulkBody(op, username);
+        if (expected && typeof username === "string" && username && sent === JSON.stringify(expected)) return f(url, init);
       }
       return Promise.reject(new Error("not allowed"));
     },
@@ -189,17 +193,110 @@ export async function ping(pi: PiClient, kind: "username" | "name", value: strin
   return { ok: true, found: 1, username, lines: pingLines(reply) };
 }
 
-/** PI's answer about renewing one subscriber, as lines for the owner. Nothing is renewed. */
-export async function renewCheck(pi: PiClient, value: string): Promise<PingAnswer> {
+export type PricedAnswer =
+  | { ok: true; found: number; username?: string; total?: number; plan?: string; currency?: string; balance?: number }
+  | { ok: false; reason: string; message?: string };
+
+/** What was quoted, waiting for the owner's confirm. In memory only: a restart forgets it. */
+export type Quotes = Map<string, { print: string; at: number }>;
+export const QUOTE_MINUTES = 10;
+
+interface Row {
+  username?: unknown;
+  success?: unknown;
+  msg?: unknown;
+  price?: unknown;
+  freetime_price?: unknown;
+  static_price?: unknown;
+  addon_price?: unknown;
+  service_id?: unknown;
+  services?: unknown;
+  servicename?: unknown;
+}
+type Reply = { success?: unknown; message?: unknown; body?: unknown } | null;
+
+/** PI answers per subscriber, as `body` or `body.data`. */
+function rowFor(reply: Reply, username: string): Row | undefined {
+  const body = reply?.body as { data?: unknown } | unknown[] | undefined;
+  const list = Array.isArray(body) ? body : body?.data;
+  const wanted = username.toLowerCase();
+  return (Array.isArray(list) ? (list as Row[]) : []).find((r) => String(r?.username).toLowerCase() === wanted);
+}
+
+const refused = (message: unknown) => ({ ok: false as const, reason: "pi_refused", message: text(message, 200) });
+const money = (v: unknown) => (v === undefined || v === null || v === "" ? 0 : Number(v));
+
+/** Asks PI what a charged change would cost, and builds the one request that would make it. */
+async function offer(pi: PiClient, op: PricedOp, username: string) {
+  const reply = (await pi.request("POST", BULK_PATH, { body: bulkBody(PRICED[op], username) })) as Reply;
+  const row = rowFor(reply, username);
+  if (!reply || reply.success === false || !row) return refused(reply?.message);
+  if (row.success === false) return refused(row.msg);
+  if (op === "resetfup") {
+    // As the panel shows it: no price on the row is no charge.
+    const total = money(row.price);
+    if (!Number.isFinite(total)) return { ok: false as const, reason: "no_price" };
+    return { ok: true as const, body: bulkBody(op, username), total, plan: undefined };
+  }
+  // An expired account can offer other plans; choosing one is the owner's, in PI.
+  const services = Array.isArray(row.services) ? (row.services as { service_id?: unknown }[]) : [];
+  if (services.length && !services.some((s) => s?.service_id === row.service_id)) return { ok: false as const, reason: "choose_service" };
+  const total = money(row.price) + money(row.freetime_price) + money(row.static_price) + money(row.addon_price);
+  if (row.price === undefined || row.price === null || !Number.isFinite(total) || !isServiceId(row.service_id)) {
+    return { ok: false as const, reason: "no_price" };
+  }
+  return { ok: true as const, body: renewBody(username, row.service_id), total: Math.round(total * 100) / 100, plan: text(row.servicename, 60) };
+}
+
+async function subscriberNamed(pi: PiClient, value: string): Promise<{ username: string; answer?: undefined } | { answer: PricedAnswer; username?: undefined }> {
   const matches = await search(pi, "username", value);
-  if (matches === null) return { ok: false, reason: "unavailable" };
+  if (matches === null) return { answer: { ok: false, reason: "unavailable" } };
   const [row] = matches;
-  if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
-  const { username } = mapCustomer(row)!;
-  const reply = (await pi.request("POST", BULK_PATH, { body: bulkBody(RENEW_CHECK, username) })) as { success?: unknown; message?: unknown } | null;
-  if (reply === null) return { ok: false, reason: "pi_refused" };
-  // A refusal is an answer too (not enough balance, say): its message is what to read.
-  return { ok: true, found: 1, username, lines: pingLines(reply.success === false ? { body: reply.message } : reply) };
+  if (matches.length !== 1 || !row) return { answer: { ok: true, found: matches.length } };
+  return { username: mapCustomer(row)!.username };
+}
+
+/** The price of a charged change, remembered so the confirm can be held to it. */
+export async function quote(pi: PiClient, quotes: Quotes, op: PricedOp, value: string, now = Date.now()): Promise<PricedAnswer> {
+  const who = await subscriberNamed(pi, value);
+  if (who.answer) return who.answer;
+  const { username } = who;
+  quotes.delete(`${op}:${username}`);
+  const asked = await offer(pi, op, username);
+  if (!asked.ok) return asked;
+  quotes.set(`${op}:${username}`, { print: JSON.stringify([asked.body, asked.total]), at: now });
+  const wallet = unwrapObject(await pi.get(MONEY_PATH).catch(() => null));
+  return { ok: true, found: 1, username, total: asked.total, plan: asked.plan, currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
+}
+
+/**
+ * The charged change itself, once per quote: PI is asked again first, and a price
+ * or a plan that moved since the owner saw it stops it. Once the request has gone,
+ * anything but a clear yes or no is "unsure", never "failed".
+ */
+export async function charge(pi: PiClient, quotes: Quotes, op: PricedOp, value: string, now = Date.now()): Promise<PricedAnswer> {
+  const who = await subscriberNamed(pi, value);
+  if (who.answer) return who.answer;
+  const { username } = who;
+  const key = `${op}:${username}`;
+  const seen = quotes.get(key);
+  // Spent here, with no await in between, so a second confirm finds nothing.
+  quotes.delete(key);
+  if (!seen || now - seen.at > QUOTE_MINUTES * 60_000) return { ok: false, reason: "quote_expired" };
+  const asked = await offer(pi, op, username);
+  if (!asked.ok) return asked;
+  if (JSON.stringify([asked.body, asked.total]) !== seen.print) return { ok: false, reason: "price_changed" };
+  let reply: Reply;
+  try {
+    reply = (await pi.request("POST", BULK_PATH, { body: asked.body })) as Reply;
+  } catch {
+    return { ok: false, reason: "unsure" };
+  }
+  if (reply?.success === false) return refused(reply.message);
+  const row = rowFor(reply, username);
+  if (row?.success === false) return refused(row.msg);
+  if (row?.success !== true) return { ok: false, reason: "unsure" };
+  return { ok: true, found: 1, username, total: asked.total, plan: asked.plan };
 }
 
 export interface Plan {
@@ -372,16 +469,17 @@ export function handleStatus(pi: PiClient, expectedToken: string, offeredToken: 
   return handle(expectedToken, offeredToken, rawBody, ["username", "name"], (kind, value) => lookup(pi, kind, value));
 }
 
-/** POST /resetmac, /disconnect, /resetfup. By username only: a name can fit more than the person meant. */
+/** POST /resetmac, /disconnect. By username only: a name can fit more than the person meant. */
 export const handleWrite =
   (op: WriteOp) =>
   (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<WriteAnswer>> =>
     handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => bulkAction(pi, op, value));
 
-/** POST /renewcheck. */
-export function handleRenewCheck(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PingAnswer>> {
-  return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => renewCheck(pi, value));
-}
+/** POST /renewquote, /renew, /resetfupquote, /resetfup. */
+export const handlePriced =
+  (op: PricedOp, step: typeof quote, quotes: Quotes) =>
+  (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PricedAnswer>> =>
+    handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => step(pi, quotes, op, value));
 
 /** POST /plans. */
 export function handlePlans(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PlansAnswer>> {
