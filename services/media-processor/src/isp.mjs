@@ -22,6 +22,10 @@ export const ISP_ROUTES = {
   "/isp/speeds": { bridge: "/speeds", kinds: ["username"] },
   "/isp/changeservicequote": { bridge: "/changeservicequote", kinds: ["username"] },
   "/isp/changeservice": { bridge: "/changeservice", kinds: ["username"] },
+  "/isp/inactivequote": { bridge: "/inactivequote", kinds: ["username"] },
+  "/isp/inactive": { bridge: "/inactive", kinds: ["username"] },
+  "/isp/activatequote": { bridge: "/activatequote", kinds: ["username"] },
+  "/isp/activate": { bridge: "/activate", kinds: ["username"] },
   "/isp/plans": { bridge: "/plans", kinds: ["username"] },
   "/isp/sessions": { bridge: "/sessions", kinds: ["username"] },
 };

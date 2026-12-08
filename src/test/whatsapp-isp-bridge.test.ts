@@ -82,13 +82,25 @@ describe("the ISP desk's connected executor", () => {
     expect(checkIspRequest({ kind: "name", value: "Test" }, ISP_ROUTES["/isp/resetmac"].kinds).ok).toBe(false);
   });
 
-  it("never reaches the network for any other action that would change something", async () => {
+  it("never switches an account found by name", async () => {
     const fetchImpl = answer({ ok: true });
-    for (const action of ["inactive"] as const) {
-      const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ ...status, action });
+    for (const action of ["inactive", "activate"] as const) {
+      const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ action, kind: "name", value: "Test" });
       expect(result).toEqual({ ok: false, reason: "unsupported" });
     }
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("looks up before a switch, reports the new state, and never calls a lost switch failed", async () => {
+    const who = { ok: true, found: 1, username: "cust1", name: "Test One" };
+    const off = { action: "inactive", kind: "username", value: "cust1" } as const;
+    const fetchImpl = answer(who);
+    const run = ispExecutor("en", { read, fetchImpl });
+    expect(await run({ ...off, quote: true })).toEqual({ ok: true, detail: "Username: cust1\nName: Test One" });
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/inactivequote");
+    expect(await run(off)).toEqual({ ok: true, detail: "Username: cust1\nName: Test One\nThe account is now suspended." });
+    expect(await ispExecutor("en", { read, fetchImpl: answer({}, 502) })(off)).toEqual({ ok: false, reason: "unsure" });
+    expect(await ispExecutor("en", { read, fetchImpl: answer({ ok: false, reason: "already" }) })(off)).toEqual({ ok: false, reason: "already" });
   });
 
   it("says not connected without a token, and failed when the bridge refuses", async () => {

@@ -54,7 +54,7 @@ export type WriteOp = (typeof WRITE_OPS)[number];
 /** The changes PI charges for. Before each, the panel asks what it costs (changes nothing). */
 export type PricedOp = "renew" | "resetfup" | "changeservice";
 /** Every operation whose body is `ids: [{ username }]`; renew and the speed change have their own. */
-const BY_NAME: readonly unknown[] = [...WRITE_OPS, "resetfup", "renewcheck", "checkresetfup"];
+const BY_NAME: readonly unknown[] = [...WRITE_OPS, "resetfup", "renewcheck", "checkresetfup", "inactive"];
 const bulkBody = (op: unknown, username: unknown) => ({ op, ids: [{ username }] });
 const renewBody = (username: unknown, service: unknown) => ({ op: "renew", ids: [{ username, service }] });
 // As the panel sends them: the question carries the plan as text, the change as a number.
@@ -122,7 +122,7 @@ export async function lookup(pi: PiClient, kind: "username" | "name", value: str
     subscriber: {
       username: customer.username,
       name: customer.fullName,
-      status: service.status,
+      status: row.status === "grey" ? "SUSPENDED" : service.status,
       package: service.package,
       expires: service.expirationDate?.slice(0, 10),
       online,
@@ -164,6 +164,53 @@ export async function bulkAction(pi: PiClient, op: WriteOp, value: string): Prom
   // Nothing readable back (a 404 reads as null) or an explicit refusal is not a success.
   if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false, reason: "pi_refused" };
   return { ok: true, found: 1, ...who };
+}
+
+/** PI's one "inactive" request is a toggle, so the desk's two actions read the state before and after it. */
+export type SwitchOp = "inactive" | "activate";
+
+/** Whether PI's own "Inactive" filter lists this username, or null when it gave no list. */
+async function isSuspended(pi: PiClient, username: string) {
+  const { path, searchParam, sizeParam } = PI_CONTRACT.usersList;
+  const body = await pi.get(path, { ...LIST_QUERY, status: 4, [searchParam]: username, [sizeParam]: 100 });
+  if (body === null) return null;
+  return unwrapList(body).some((row) => mapCustomer(row)?.username.toLowerCase() === username.toLowerCase());
+}
+
+/** Who would be switched, if the account is not already where the action would leave it. */
+export async function switchPreview(pi: PiClient, op: SwitchOp, value: string): Promise<WriteAnswer> {
+  const matches = await search(pi, "username", value);
+  if (matches === null) return { ok: false, reason: "unavailable" };
+  const [row] = matches;
+  if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
+  const who = whoIs(row);
+  const suspended = await isSuspended(pi, who.username);
+  if (suspended === null) return { ok: false, reason: "unavailable" };
+  if (suspended === (op === "inactive")) return { ok: false, reason: "already" };
+  return { ok: true, found: 1, ...who };
+}
+
+/** One switch per username at a time: a second toggle would undo the first. */
+export async function switchAccount(pi: PiClient, busy: Set<string>, op: SwitchOp, value: string): Promise<WriteAnswer> {
+  const key = value.toLowerCase();
+  if (busy.has(key)) return { ok: false, reason: "busy" };
+  busy.add(key);
+  try {
+    const before = await switchPreview(pi, op, value);
+    if (!before.ok || before.found !== 1 || !before.username) return before;
+    let reply: unknown;
+    try {
+      reply = await pi.request("POST", BULK_PATH, { body: bulkBody("inactive", before.username) });
+    } catch {
+      return { ok: false, reason: "unsure" };
+    }
+    if ((reply as { success?: unknown } | null)?.success === false) return { ok: false, reason: "pi_refused" };
+    // The account's state is the answer, not PI's reply.
+    const after = await isSuspended(pi, before.username).catch(() => null);
+    return after === (op === "inactive") ? before : { ok: false, reason: "unsure" };
+  } finally {
+    busy.delete(key);
+  }
 }
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
@@ -498,9 +545,11 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
     const customer = mapCustomer(row);
     if (!customer) continue;
     total += 1;
-    counts[customer.status] += 1;
+    // A deactivated account is listed grey.
+    const status = row.status === "grey" ? "SUSPENDED" : customer.status;
+    counts[status] += 1;
     const days = (Date.parse(String(row.expire_datetime ?? "").slice(0, 10)) - today) / DAY_MS;
-    if ((customer.status === "ACTIVE" || customer.status === "EXPIRED") && days >= 0 && days <= EXPIRING_DAYS) {
+    if ((status === "ACTIVE" || status === "EXPIRED") && days >= 0 && days <= EXPIRING_DAYS) {
       expiring.push({ username: customer.username, name: customer.fullName, days });
     }
   }
@@ -583,6 +632,14 @@ export const handleWrite =
   (op: WriteOp) =>
   (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<WriteAnswer>> =>
     handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => bulkAction(pi, op, value));
+
+/** POST /inactivequote, /activatequote (read only), /inactive, /activate. */
+export const handleSwitch =
+  (op: SwitchOp, busy?: Set<string>) =>
+  (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<WriteAnswer>> =>
+    handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) =>
+      busy ? switchAccount(pi, busy, op, value) : switchPreview(pi, op, value),
+    );
 
 /** POST /renewquote, /renew, /resetfupquote, /resetfup, /changeservicequote, /changeservice. */
 export const handlePriced =
