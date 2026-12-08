@@ -1,5 +1,5 @@
-// Passing the owner's "customer status" question to the ISP bridge, a small
-// container on this server that holds the PI login (deploy-isp-bridge.yml).
+// Passing the owner's ISP desk requests ("customer status", "reset MAC") to the
+// ISP bridge, a small container on this server that holds the PI login (deploy-isp-bridge.yml).
 //
 // This service gets no ISP authority of its own: the caller's `x-isp-token` is
 // handed on and the bridge decides. Pure, like translate.mjs; the route in
@@ -8,17 +8,23 @@
 export const MAX_ISP_BODY_BYTES = 1024;
 export const ISP_TIMEOUT_MS = 25_000;
 
+/** The processor's path, the bridge route behind it, and how a customer may be named. */
+export const ISP_ROUTES = {
+  "/isp/status": { bridge: "/status", kinds: ["username", "name"] },
+  "/isp/resetmac": { bridge: "/resetmac", kinds: ["username"] },
+};
+
 /** The request, or the reason it is refused. */
-export function checkIspRequest(body) {
+export function checkIspRequest(body, kinds = ISP_ROUTES["/isp/status"].kinds) {
   const kind = body?.kind;
   const value = typeof body?.value === "string" ? body.value.trim() : "";
-  if (kind !== "username" && kind !== "name") return { ok: false, reason: "bad_kind" };
+  if (!kinds.includes(kind)) return { ok: false, reason: "bad_kind" };
   if (!value || value.length > 80) return { ok: false, reason: "bad_value" };
   return { ok: true, kind, value };
 }
 
-export async function askIspBridge({ url, token, request, fetchImpl = fetch }) {
-  const response = await fetchImpl(`${url}/status`, {
+export async function askIspBridge({ url, token, request, path = "/status", fetchImpl = fetch }) {
+  const response = await fetchImpl(`${url}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-isp-token": token },
     body: JSON.stringify({ kind: request.kind, value: request.value }),

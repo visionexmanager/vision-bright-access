@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ispExecutor, ispStatusDetail } from "../../supabase/functions/_shared/whatsappIspBridge.ts";
-import { checkIspRequest } from "../../services/media-processor/src/isp.mjs";
+import { checkIspRequest, ISP_ROUTES } from "../../services/media-processor/src/isp.mjs";
 
 const env: Record<string, string> = {
   MEDIA_PROCESSOR_URL: "https://visionex.app/internal/media",
@@ -23,9 +23,27 @@ describe("the ISP desk's connected executor", () => {
     expect(JSON.parse(String(init.body))).toEqual({ kind: "username", value: "cust1" });
   });
 
-  it("never reaches the network for an action that would change something", async () => {
+  it("sends Reset MAC to its own route and names who it was sent for", async () => {
+    const fetchImpl = answer({ ok: true, found: 1, username: "cust1" });
+    const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
+    const result = await run({ ...status, action: "resetmac" });
+    expect(result).toEqual({ ok: true, detail: "Username: cust1\nPI accepted the request. Have the customer restart the router." });
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/resetmac");
+  });
+
+  it("does not call an unknown username done, and never resets by name", async () => {
+    const fetchImpl = answer({ ok: true, found: 0 });
+    const run = ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(await run({ ...status, action: "resetmac" })).toEqual({ ok: false, reason: "not_found" });
+    fetchImpl.mockClear();
+    expect(await run({ action: "resetmac", kind: "name", value: "Test" })).toEqual({ ok: false, reason: "unsupported" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(checkIspRequest({ kind: "name", value: "Test" }, ISP_ROUTES["/isp/resetmac"].kinds).ok).toBe(false);
+  });
+
+  it("never reaches the network for any other action that would change something", async () => {
     const fetchImpl = answer({ ok: true });
-    for (const action of ["renew", "disconnect", "inactive", "resetmac", "resetfup", "ping"] as const) {
+    for (const action of ["renew", "disconnect", "inactive", "resetfup", "ping"] as const) {
       const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ ...status, action });
       expect(result).toEqual({ ok: false, reason: "unsupported" });
     }

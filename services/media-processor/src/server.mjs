@@ -183,7 +183,7 @@ import {
   checkTranslateRequest,
   readTranslateAnswer,
 } from "./translate.mjs";
-import { askIspBridge, checkIspRequest, MAX_ISP_BODY_BYTES } from "./isp.mjs";
+import { askIspBridge, checkIspRequest, ISP_ROUTES, MAX_ISP_BODY_BYTES } from "./isp.mjs";
 import {
   MAX_SUMMARIZE_BODY_BYTES,
   SUMMARIZE_TIMEOUT_MS,
@@ -1640,8 +1640,8 @@ async function handleTranslate(req, res, correlation) {
   }
 }
 
-/** The owner's customer-status question, passed to the ISP bridge. */
-async function handleIspStatus(req, res, correlation) {
+/** An ISP desk request from the owner, passed to the ISP bridge. */
+async function handleIsp(req, res, correlation, route) {
   if (!ISP_BRIDGE_URL) return send(res, 200, { ok: false, reason: "not_configured" });
   let body;
   try {
@@ -1649,14 +1649,14 @@ async function handleIspStatus(req, res, correlation) {
   } catch (error) {
     return send(res, error.code === "too_large" ? 413 : 400, { ok: false, reason: error.code === "too_large" ? "body_too_large" : "bad_json" });
   }
-  const checked = checkIspRequest(body);
+  const checked = checkIspRequest(body, route.kinds);
   if (!checked.ok) return send(res, 422, { ok: false, reason: checked.reason });
   try {
-    const answer = await askIspBridge({ url: ISP_BRIDGE_URL, token: String(req.headers["x-isp-token"] ?? ""), request: checked });
-    log("isp_status", { correlation, ok: answer.ok === true });
+    const answer = await askIspBridge({ url: ISP_BRIDGE_URL, token: String(req.headers["x-isp-token"] ?? ""), request: checked, path: route.bridge });
+    log("isp_request", { correlation, route: route.bridge, ok: answer.ok === true });
     return send(res, 200, answer);
   } catch (error) {
-    log("isp_status_failed", { correlation, reason: error.name });
+    log("isp_request_failed", { correlation, route: route.bridge, reason: error.name });
     return send(res, 200, { ok: false, reason: "unreachable" });
   }
 }
@@ -2299,8 +2299,8 @@ const server = createServer(async (req, res) => {
       return await handleOcr(req, res, correlation);
     }
 
-    if (req.method === "POST" && url.pathname === "/isp/status") {
-      return await handleIspStatus(req, res, correlation);
+    if (req.method === "POST" && Object.hasOwn(ISP_ROUTES, url.pathname)) {
+      return await handleIsp(req, res, correlation, ISP_ROUTES[url.pathname]);
     }
 
     if (req.method === "POST" && url.pathname === "/translate") {

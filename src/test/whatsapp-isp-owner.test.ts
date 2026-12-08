@@ -27,10 +27,10 @@ const tap = (id: string) => {
   return { type: "tap", tap: parsed } as const;
 };
 
-/** Walk /isp → Reset MAC → Username → value, returning the step waiting for Confirm. */
+/** Walk /isp → Ping → Username | Name → value, returning the step waiting for Confirm. */
 function toConfirm(lang: "ar" | "en" = "ar", kind: "username" | "name" = "username", value = "ankiun120"): IspPending {
   let step: IspStep = ispStep(null, { type: "command", lang }, nonce);
-  step = ispStep(step.pending, tap(`isp:a:resetmac:${lang}`), nonce);
+  step = ispStep(step.pending, tap(`isp:a:ping:${lang}`), nonce);
   step = ispStep(step.pending, tap(`isp:k:${kind}`), nonce);
   step = ispStep(step.pending, { type: "text", text: value }, nonce);
   expect(step.pending?.stage).toBe("await_confirm");
@@ -131,7 +131,7 @@ describe("the flow", () => {
   it("runs exactly one request, only on the matching Confirm, and clears the step", () => {
     const pending = toConfirm("en", "username", "ankiun120");
     const step = ispStep(pending, tap(ispConfirmId(pending.nonce)), nonce);
-    expect(step.run).toEqual({ action: "resetmac", kind: "username", value: "ankiun120" });
+    expect(step.run).toEqual({ action: "ping", kind: "username", value: "ankiun120" });
     expect(step.pending).toBeNull();
     // A second tap finds nothing waiting and runs nothing.
     expect(ispStep(step.pending, tap(ispConfirmId(pending.nonce)), nonce).run).toBeNull();
@@ -163,8 +163,20 @@ describe("the flow", () => {
   it("confirms by typed word as well as by button", () => {
     const pending = toConfirm("ar", "name", "علي خضر");
     expect(ispStep(pending, { type: "text", text: "تأكيد" }, nonce).run).toEqual({
-      action: "resetmac", kind: "name", value: "علي خضر",
+      action: "ping", kind: "name", value: "علي خضر",
     });
+  });
+
+  it("asks only for the exact username before a Reset MAC, and still confirms", () => {
+    let step = ispStep(null, tap("isp:a:resetmac:en"), nonce);
+    expect(step.pending).toMatchObject({ action: "resetmac", kind: "username", stage: "await_value" });
+    expect(step.reply).toBe("*Reset MAC*\nSend the customer's username (account).");
+    // A stale "Name" button cannot switch it to a name.
+    expect(ispStep(step.pending, tap("isp:k:name"), nonce).pending).toMatchObject({ kind: "username" });
+    step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    expect(step.run).toBeNull();
+    const confirmed = ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce);
+    expect(confirmed.run).toEqual({ action: "resetmac", kind: "username", value: "ankiun120" });
   });
 
   it("asks again for a bad identifier and keeps the step", () => {
