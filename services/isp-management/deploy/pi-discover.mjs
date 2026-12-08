@@ -1,7 +1,7 @@
 // Run on the server by the isp-pi-discover workflow, as root, to learn what PI's
 // read endpoints return. Its output goes to a PUBLIC log, so it prints only
 // endpoint paths, status codes, field NAMES with their types, the digit pattern
-// of dates and the few codes of status-like fields. Never a name, a number, an
+// of dates and durations and the few codes of status-like fields. Never a name, a number, an
 // address, a count or any other value. Only the login is a POST.
 import { readFileSync } from "node:fs";
 
@@ -102,3 +102,36 @@ for (const path of paths) {
   }
 }
 report("GET /api/me", await get("/api/me"));
+
+// The panel's own totals, if it has them.
+for (const path of ["/api/getstats", "/api/counter/statistic", "/api/getmoney"]) report(`GET ${path}`, await get(path));
+
+// How to count who is online. Does one page hold the whole list, what does the
+// row's colour mean, and does the list's own `status` filter split by it?
+const COLOUR = /^[a-z]{1,12}$/;
+const full = await get("/api/users", { ...PANEL, pageSize: 5000 });
+const all = rowsOf(full.body);
+console.log(`one page holds the whole list: ${all.length > 0 && all.length === full.body?.body?.itemscount ? "yes" : "no"}`);
+
+const byColour = new Map();
+for (const row of all) {
+  if (typeof row.status !== "string" || !COLOUR.test(row.status) || typeof row.username !== "string") continue;
+  byColour.set(row.status, [...(byColour.get(row.status) ?? []), row]);
+}
+for (const [colour, group] of byColour) {
+  const online = new Set();
+  const uptime = new Set();
+  for (const row of group.slice(0, 6)) {
+    const seen = (await get("/api/user/overview/", { username: row.username })).body?.body?.online;
+    if (typeof seen === "boolean") online.add(seen);
+    const pattern = String(row.uptime ?? "").replace(/\d/g, "0");
+    if (/^[0a-z:.,+ -]{0,24}$/i.test(pattern)) uptime.add(pattern);
+  }
+  console.log(`colour ${colour}: online ${JSON.stringify([...online])} uptime ${JSON.stringify([...uptime])}`);
+}
+
+for (let status = 1; status <= 8; status += 1) {
+  const found = rowsOf((await get("/api/users", { ...PANEL, status })).body);
+  const set = (key) => JSON.stringify([...new Set(found.map((r) => r[key]).filter((v) => (typeof v === "number" && Math.abs(v) < 100) || (typeof v === "string" && COLOUR.test(v))))]);
+  console.log(`list status=${status}: ${found.length ? `colours ${set("status")} expired ${set("expired")} blocked ${set("system_blocked")} cancelled ${set("line_cancelled")}` : "empty"}`);
+}
