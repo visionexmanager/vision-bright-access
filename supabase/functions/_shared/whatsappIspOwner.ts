@@ -98,7 +98,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   renew: { ar: "يخصم من رصيدك", en: "Charges your balance" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
-  resetfup: { ar: "إعادة عدّاد الاستهلاك", en: "Restart the usage counter" },
+  resetfup: { ar: "موقّف: PI بيسحب مصاري عليه", en: "Off for now: PI charges for it" },
   status: { ar: "قراءة فقط", en: "Read only" },
 };
 

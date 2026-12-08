@@ -1,9 +1,11 @@
 // What runs after the owner confirms a step on the ISP desk.
 //
-// "status", "ping", "summary" and "expiring" read. "resetmac", "disconnect" and
-// "resetfup" change one subscriber, by exact username. The request goes to the media processor's `/isp/...`, which hands it
-// to the ISP bridge on the same server; the PI login never leaves that server.
-// Every other action answers "unsupported" without touching the network.
+// "status", "ping", "summary", "expiring", "plans", "sessions" and the renewal
+// check change nothing. "resetmac" and "disconnect" change one subscriber, by exact
+// username. The request goes to the media processor's `/isp/...`, which hands it to
+// the ISP bridge on the same server; the PI login never leaves that server.
+// Every other action answers "unsupported" without touching the network;
+// "resetfup" among them, because PI charges for it and the desk shows no price yet.
 //
 // The name asked about and the answer are never logged.
 
@@ -186,7 +188,6 @@ export function ispRenewCheckDetail(answer: IspBridgeAnswer, lang: IspLang): str
 const AFTER_CHANGE: Record<string, Record<IspLang, string>> = {
   resetmac: { ar: "خلّي الزبون يطفي الراوتر ويشغّله.", en: "Have the customer restart the router." },
   disconnect: { ar: "الراوتر بيرجع يتصل لحاله.", en: "The router reconnects on its own." },
-  resetfup: { ar: "تأكد من العدّاد بـ PI.", en: "Check the counter in PI." },
 };
 
 function changeDetail(action: string, username: string, lang: IspLang): string {
