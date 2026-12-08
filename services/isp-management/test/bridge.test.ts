@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handlePing, handleRenewCheck, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient } from "../src/bridge.js";
+import { handlePing, handlePlans, handleRenewCheck, handleSessions, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -192,6 +192,36 @@ describe("ISP bridge: summary", () => {
   it("says when PI holds more than it returned, and refuses a wrong token", async () => {
     expect(await summary(client(900), now)).toMatchObject({ partial: true });
     expect((await handleSummary(client(), token, "wrong")).code).toBe(401);
+  });
+});
+
+describe("ISP bridge: plans and sessions", () => {
+  const client = () =>
+    readOnlyClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL) => {
+        const path = new URL(String(url)).pathname;
+        const body =
+          path === "/api/token/"
+            ? { access: "t" }
+            : path === "/api/user/services/"
+              ? { success: true, body: [{ id: 1, service_id: 2, shortname: "10M", price: "15" }] }
+              : path === "/api/sessions/list"
+                ? { data: [{ starttime: "2027-01-01 08:00:00", sessiontime: "1h", total: "1 GB" }, { starttime: "2027-01-02 09:00:00", sessiontime: "2h", total: "2 GB" }] }
+                : { success: true, body: { data: rows, itemscount: 2 } };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+  const body = JSON.stringify({ kind: "username", value: "cust1" });
+
+  it("gives the plans with their prices, and the sessions newest first", async () => {
+    expect((await handlePlans(client(), token, token, body)).answer).toEqual({ ok: true, found: 1, username: "cust1", plans: [{ name: "10M", price: "15" }] });
+    expect((await handleSessions(client(), token, token, body)).answer).toMatchObject({
+      sessions: [{ start: "2027-01-02 09:00", duration: "2h", total: "2 GB" }, { start: "2027-01-01 08:00" }],
+    });
+    expect((await handlePlans(client(), token, "wrong", body)).code).toBe(401);
   });
 });
 

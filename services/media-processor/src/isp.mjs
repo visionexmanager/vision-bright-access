@@ -17,6 +17,8 @@ export const ISP_ROUTES = {
   "/isp/disconnect": { bridge: "/disconnect", kinds: ["username"] },
   "/isp/resetfup": { bridge: "/resetfup", kinds: ["username"] },
   "/isp/renewcheck": { bridge: "/renewcheck", kinds: ["username"] },
+  "/isp/plans": { bridge: "/plans", kinds: ["username"] },
+  "/isp/sessions": { bridge: "/sessions", kinds: ["username"] },
 };
 
 /** The request, or the reason it is refused. */

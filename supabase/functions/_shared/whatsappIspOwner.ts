@@ -25,28 +25,20 @@ import type { Tappable } from "./whatsappInteractive.ts";
 
 export type IspLang = "ar" | "en";
 
-export const ISP_ACTIONS = [
-  "summary",
-  "expiring",
-  "status",
-  "ping",
-  "resetmac",
-  "renewcheck",
-  "renew",
-  "disconnect",
-  "inactive",
-  "resetfup",
-] as const;
+// A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
+const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renewcheck", "resetmac", "disconnect", "resetfup"] as const;
+const MORE_PAGE = ["sessions", "renew", "inactive"] as const;
+export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
 export type IspAction = (typeof ISP_ACTIONS)[number];
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
-const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck"]);
+const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions"]);
 
 /** Reads about the whole list: there is no customer to ask for. */
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
-/** Changes, and the renewal check, ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup", "renewcheck"]);
+/** These ask for the exact username: a name can fit someone else. */
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup", "renewcheck", "plans", "sessions"]);
 
 export const ISP_ID_KINDS = ["username", "name"] as const;
 export type IspIdKind = (typeof ISP_ID_KINDS)[number];
@@ -85,6 +77,8 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   expiring: { ar: "رح يخلصوا قريبًا", en: "Expiring soon" },
   ping: { ar: "فحص الاتصال (Ping)", en: "Ping" },
   resetmac: { ar: "تصفير الـ MAC", en: "Reset MAC" },
+  plans: { ar: "الباقات والأسعار", en: "Plans and prices" },
+  sessions: { ar: "آخر الجلسات", en: "Last sessions" },
   renewcheck: { ar: "فحص التجديد", en: "Renewal check" },
   renew: { ar: "تجديد الاشتراك", en: "Renew" },
   disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
@@ -98,6 +92,8 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   expiring: { ar: "اليوم وخلال 3 أيام", en: "Today and the next 3 days" },
   ping: { ar: "هل الزبون متصل ويرد", en: "Is the customer reachable" },
   resetmac: { ar: "فك ربط الجهاز الحالي", en: "Unbind the current device" },
+  plans: { ar: "السرعات المتاحة للزبون", en: "What this customer can have" },
+  sessions: { ar: "آخر 5 مرات اتصل فيها", en: "The last 5 connections" },
   renewcheck: { ar: "قبل ما تجدّد، بدون تجديد", en: "Before renewing; renews nothing" },
   renew: { ar: "يخصم من رصيدك", en: "Charges your balance" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
@@ -115,6 +111,8 @@ const T = {
   menuHeader: { ar: "مكتب الإنترنت", en: "ISP desk" },
   menuBody: { ar: "اختر العملية:", en: "Choose an action:" },
   menuButton: { ar: "العمليات", en: "Actions" },
+  more: { ar: "المزيد", en: "More" },
+  moreHint: { ar: "باقي العمليات", en: "The other actions" },
   kindBody: { ar: "كيف أحدّد الزبون؟", en: "How do I find the customer?" },
   cancel: { ar: "إلغاء", en: "Cancel" },
   confirm: { ar: "تأكيد", en: "Confirm" },
@@ -165,6 +163,7 @@ export const ISP_CANCEL_ID = `${ID_PREFIX}x`;
 
 export type IspTap =
   | { type: "action"; action: IspAction; lang: IspLang }
+  | { type: "more"; lang: IspLang }
   | { type: "kind"; kind: IspIdKind }
   | { type: "confirm"; nonce: string }
   | { type: "reject"; nonce: string }
@@ -179,6 +178,8 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   if (action && (ISP_ACTIONS as readonly string[]).includes(action[1])) {
     return { type: "action", action: action[1] as IspAction, lang: action[2] as IspLang };
   }
+  const more = /^isp:more:(ar|en)$/.exec(value);
+  if (more) return { type: "more", lang: more[1] as IspLang };
   const kind = /^isp:k:([a-z]+)$/.exec(value);
   if (kind && (ISP_ID_KINDS as readonly string[]).includes(kind[1])) {
     return { type: "kind", kind: kind[1] as IspIdKind };
@@ -236,16 +237,17 @@ export function cleanIdentifier(kind: IspIdKind, raw: string | null | undefined)
 const clip = (text: string, limit: number): string =>
   [...text].length <= limit ? text : `${[...text].slice(0, limit - 1).join("").trimEnd()}…`;
 
-export function ispMenuMessage(lang: IspLang): Tappable {
-  const rows = ISP_ACTIONS.map((action) => ({
+export function ispMenuMessage(lang: IspLang, more = false): Tappable {
+  const rows = (more ? MORE_PAGE : FIRST_PAGE).map((action) => ({
     id: ispActionId(action, lang),
     title: clip(t(ACTION_LABEL[action], lang), 24),
     description: clip(t(ACTION_HINT[action], lang), 72),
   }));
+  if (!more) rows.push({ id: `${ID_PREFIX}more:${lang}`, title: t(T.more, lang), description: t(T.moreHint, lang) });
   const text = [
     `*${t(T.menuHeader, lang)}*`,
     t(T.menuBody, lang),
-    ...ISP_ACTIONS.map((action, i) => `${i + 1}. ${t(ACTION_LABEL[action], lang)}`),
+    ...rows.map((row, i) => `${i + 1}. ${row.title}`),
   ].join("\n");
   return {
     interactive: {
@@ -365,6 +367,7 @@ export function ispStep(
   if (input.type === "tap") {
     const tap = input.tap;
     if (tap.type === "cancel") return idle(t(T.cancelled, lang), null);
+    if (tap.type === "more") return idle(ispMenuMessage(tap.lang, true), null);
 
     if (tap.type === "action") {
       // A list can be tapped with nothing waiting: the menu itself is the start.

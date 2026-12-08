@@ -202,6 +202,54 @@ export async function renewCheck(pi: PiClient, value: string): Promise<PingAnswe
   return { ok: true, found: 1, username, lines: pingLines(reply.success === false ? { body: reply.message } : reply) };
 }
 
+export interface Plan {
+  name: string;
+  price?: string;
+}
+export interface Session {
+  start: string;
+  duration?: string;
+  total?: string;
+}
+export type PlansAnswer = { ok: true; found: number; username?: string; plans?: Plan[] } | { ok: false; reason: string };
+export type SessionsAnswer = { ok: true; found: number; username?: string; sessions?: Session[] } | { ok: false; reason: string };
+
+const PLANS_PATH = "/api/user/services/";
+const SESSIONS_PATH = "/api/sessions/list";
+
+/** One GET about one subscriber of the owner's, by exact username. */
+async function about<A extends object>(pi: PiClient, value: string, path: string, take: (reply: unknown) => A) {
+  const matches = await search(pi, "username", value);
+  if (matches === null) return { ok: false as const, reason: "unavailable" };
+  const [row] = matches;
+  if (matches.length !== 1 || !row) return { ok: true as const, found: matches.length };
+  const { username } = mapCustomer(row)!;
+  const reply = await pi.get(path, { username });
+  if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false as const, reason: "pi_refused" };
+  return { ok: true as const, found: 1, username, ...take(reply) };
+}
+
+/** The plans PI offers this subscriber, with its prices. */
+export function plans(pi: PiClient, value: string): Promise<PlansAnswer> {
+  return about(pi, value, PLANS_PATH, (reply) => ({
+    plans: unwrapList(reply)
+      .map((p) => ({ name: text(p.shortname, 60) ?? "", price: text(p.price, 20) }))
+      .filter((p) => p.name)
+      .slice(0, 30),
+  }));
+}
+
+/** The subscriber's last five connections, newest first. */
+export function sessions(pi: PiClient, value: string): Promise<SessionsAnswer> {
+  return about(pi, value, SESSIONS_PATH, (reply) => ({
+    sessions: unwrapList(reply)
+      .map((s) => ({ start: text(s.starttime, 16) ?? "", duration: text(s.sessiontime, 20), total: text(s.total, 20) }))
+      .filter((s) => s.start)
+      .sort((a, b) => b.start.localeCompare(a.start))
+      .slice(0, 5),
+  }));
+}
+
 export interface Expiring {
   username: string;
   name?: string;
@@ -333,6 +381,16 @@ export const handleWrite =
 /** POST /renewcheck. */
 export function handleRenewCheck(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PingAnswer>> {
   return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => renewCheck(pi, value));
+}
+
+/** POST /plans. */
+export function handlePlans(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PlansAnswer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => plans(pi, value));
+}
+
+/** POST /sessions. */
+export function handleSessions(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<SessionsAnswer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => sessions(pi, value));
 }
 
 /** POST /ping. */
