@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import {
   ISP_ACTIONS,
+  ispAwaitsPassword,
   ispConfirmId,
   ispConfirmMessage,
   ispDaysMessage,
@@ -210,7 +211,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -268,6 +269,50 @@ describe("the flow", () => {
     // A day tapped on the older list belongs to a step that has moved on.
     expect(ispStep(step.pending, tap(rows[4].id), nonce).run).toBeNull();
     expect(ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce).run).toEqual({ action: "adddays", kind: "username", value: "ankiun120" });
+  });
+
+  it("takes a new user one answer at a time, and never keeps the password", () => {
+    const say = (pending: IspPending | null, text: string) => ispStep(pending, { type: "text", text }, nonce);
+    let step = ispStep(null, tap("isp:a:newuser:ar"), nonce);
+    step = say(step.pending, "ab");
+    expect(step.pending?.value).toBeNull();
+    step = say(step.pending, "fresh1");
+    expect(step.reply).toBe("أرسل اسم الزبون.");
+    step = say(step.pending, "علي خضر");
+    expect(step.run).toBeNull();
+    expect(step.reply).toContain("تلفون");
+    expect(say(step.pending, "abc").pending?.extra?.phone).toBeUndefined();
+    step = say(step.pending, "٠٣ ١٢٣٤٥٦");
+    expect(step.reply).toContain("عنوان");
+    // Either of the two can be skipped.
+    expect(say({ ...step.pending!, extra: { name: "علي خضر" } }, "-").pending?.extra?.phone).toBe("");
+    expect(say(step.pending, "-").pending?.extra?.address).toBe("");
+    step = say(step.pending, "صيدا، الحارة");
+    expect(step.run).toEqual({ action: "newuser", kind: "username", value: "fresh1", quote: true, speeds: true, page: 0 });
+
+    const list = ispSpeedsMessage(step.pending!, { mode: "n", list: [{ id: 7, name: "10M", price: "15" }] });
+    const row = (list.interactive as { action: { sections: { rows: { id: string }[] }[] } }).action.sections[0].rows[0];
+    step = ispStep(step.pending, tap(row.id), nonce);
+    expect(step.run).toBeNull();
+    expect(ispAwaitsPassword(step.pending!)).toBe(true);
+    for (const bad of ["abc", "two words", "تمام", "yes"]) expect(say(step.pending, bad).run).toBeNull();
+
+    step = say(step.pending, "s3cret!");
+    expect(step.run).toEqual({
+      action: "newuser", kind: "username", value: "fresh1", quote: true,
+      name: "علي خضر", phone: "03 123456", address: "صيدا، الحارة", service: 7, password: "s3cret!",
+    });
+    expect(JSON.stringify(step.pending)).not.toContain("s3cret");
+    const shown = ispConfirmMessage(step.pending!, "Plan: 10M");
+    expect(shown.text).not.toContain("s3cret");
+    const create = { action: "newuser", kind: "username", value: "fresh1" };
+    expect(ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce).run).toEqual(create);
+    expect(say(step.pending, "تأكيد").run).toEqual(create);
+  });
+
+  it("keeps a late password out of the ordinary message path", () => {
+    const webhook = readFileSync("supabase/functions/whatsapp-webhook/index.ts", "utf8");
+    expect(webhook).toContain('if (input.type === "text" && !pending && !(row && ispAwaitsPassword(row))) return false;');
   });
 
   it("keeps a long speed list inside WhatsApp's ten rows, page by page", () => {

@@ -21,6 +21,7 @@ import { decideOrder, formatOrderList, listPendingOrders, parseOrderCommand } fr
 import { isBareOrdersReply, ownerOrderMessage, parseOrderButton } from "../_shared/subscriptionOrderNotices.ts";
 import {
   ISP_PENDING_MINUTES,
+  ispAwaitsPassword,
   ispConfirmMessage,
   ispResultText,
   ispSpeedsMessage,
@@ -718,24 +719,25 @@ async function handleIspOwner(
 ): Promise<boolean> {
   const { data } = await db
     .from("whatsapp_isp_pending")
-    .select("action, kind, stage, value, nonce, lang, expires_at")
+    .select("action, kind, stage, value, nonce, lang, extra, expires_at")
     .eq("key", "owner")
     .maybeSingle();
   const row = data as (IspPending & { expires_at: string }) | null;
   const expired = !!row && new Date(row.expires_at).getTime() <= Date.now();
   const pending: IspPending | null =
     row && !expired
-      ? { action: row.action, kind: row.kind, stage: row.stage, value: row.value, nonce: row.nonce, lang: row.lang }
+      ? { action: row.action, kind: row.kind, stage: row.stage, value: row.value, nonce: row.nonce, lang: row.lang, extra: row.extra }
       : null;
 
   // Ordinary text with nothing waiting is an ordinary message, not ours.
-  if (input.type === "text" && !pending) return false;
+  // A late password is still ours: passed on, it would be answered and stored like any message.
+  if (input.type === "text" && !pending && !(row && ispAwaitsPassword(row))) return false;
 
   const nonce = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const step = ispStep(pending, input, nonce, expired);
 
   if (step.pending) {
-    await db.from("whatsapp_isp_pending").upsert({
+    const { error: kept } = await db.from("whatsapp_isp_pending").upsert({
       key: "owner",
       action: step.pending.action,
       kind: step.pending.kind,
@@ -743,8 +745,16 @@ async function handleIspOwner(
       value: step.pending.value,
       nonce: step.pending.nonce,
       lang: step.pending.lang,
+      extra: step.pending.extra ?? null,
       expires_at: new Date(Date.now() + ISP_PENDING_MINUTES * 60_000).toISOString(),
     });
+    // A step that was not kept must not ask for anything: the answer would not be ours.
+    if (kept) {
+      if (to.token && to.phoneNumberId) {
+        await sendWhatsAppText({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to, body: "ما قدرت أحفظ الخطوة. جرّب /isp بعد شوي." });
+      }
+      return true;
+    }
   } else {
     await db.from("whatsapp_isp_pending").delete().eq("key", "owner");
   }

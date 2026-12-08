@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charge, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
+import { charge, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, createUser, newUserDraft, newUserPlans, type Drafts, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -480,6 +480,101 @@ describe("ISP bridge: adding days", () => {
       await expect(client().request("POST", "/api/user/bulk/actions/", { body: { op: "adddays", ids: [{ username: "cust1", days }] } })).rejects.toThrow();
     }
     expect(changes()).toEqual([]);
+  });
+});
+
+describe("ISP bridge: new user", () => {
+  const sent: string[] = [];
+  let list: object[];
+  let price: string;
+  let status: number;
+  let appears: boolean;
+  const client = () =>
+    writeClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL, init?: RequestInit) => {
+        const at = new URL(String(url));
+        if (at.pathname === "/api/token/") return new Response(JSON.stringify({ access: "t" }));
+        if (at.pathname === "/api/getmoney") return new Response(JSON.stringify({ success: true, body: { money: 100, currency: "USD" } }));
+        if (init?.method === "POST") {
+          sent.push(String(init.body));
+          if (appears) list = [...rows, { ...rows[0], username: "fresh1" }];
+          return new Response(JSON.stringify({ success: true }), { status });
+        }
+        if (at.pathname === "/api/user/") {
+          // Asked without a username, so no account's details come back.
+          expect(at.search).toBe("");
+          return new Response(JSON.stringify({ success: true, body: { services: [{ id: 1, service_id: 7, shortname: "10M", price }] } }));
+        }
+        return new Response(JSON.stringify({ success: true, body: { data: list, itemscount: list.length } }));
+      }) as typeof fetch,
+    });
+  const drafts: Drafts = new Map();
+  const asked = { name: "علي خضر", password: "s3cret!", service: 7, phone: "03 123456", address: "صيدا" };
+  const reset = () => {
+    sent.length = 0;
+    drafts.clear();
+    list = rows;
+    price = "15";
+    status = 200;
+    appears = true;
+  };
+
+  it("offers plans only for a free username", async () => {
+    reset();
+    expect(await newUserPlans(client(), "fresh1")).toEqual({ ok: true, found: 1, username: "fresh1", mode: "n", speeds: [{ id: 7, name: "10M", price: "15" }] });
+    expect(await newUserPlans(client(), "cust1")).toEqual({ ok: false, reason: "taken" });
+    expect(await newUserPlans(client(), "a b")).toEqual({ ok: false, reason: "bad_user" });
+  });
+
+  it("drafts without sending anything or answering with the password, then creates once", async () => {
+    reset();
+    const draft = await newUserDraft(client(), drafts, "fresh1", asked);
+    expect(draft).toMatchObject({ ok: true, username: "fresh1", name: "علي خضر", phone: "03 123456", address: "صيدا", plan: "10M", total: 15 });
+    expect(JSON.stringify(draft)).not.toContain("s3cret");
+    expect(sent).toEqual([]);
+    expect(await createUser(client(), drafts, "fresh1")).toMatchObject({ ok: true, username: "fresh1" });
+    expect(await createUser(client(), drafts, "fresh1")).toEqual({ ok: false, reason: "quote_expired" });
+    expect(sent).toEqual([
+      '{"username":"fresh1","password":"s3cret!","confirm-password":"s3cret!","name":"علي خضر","service":7,"phone":"03 123456","address":"صيدا","due-date":"1","email":"","landline":"","line_type":"","line_id":""}',
+    ]);
+  });
+
+  it("stops on a moved price, and tells a refusal from an unknown", async () => {
+    reset();
+    await newUserDraft(client(), drafts, "fresh1", asked);
+    price = "20";
+    expect(await createUser(client(), drafts, "fresh1")).toEqual({ ok: false, reason: "price_changed" });
+    expect(sent).toEqual([]);
+    reset();
+    await newUserDraft(client(), drafts, "fresh1", asked);
+    status = 400;
+    appears = false;
+    expect(await createUser(client(), drafts, "fresh1")).toEqual({ ok: false, reason: "pi_refused" });
+    reset();
+    await newUserDraft(client(), drafts, "fresh1", asked);
+    appears = false;
+    expect(await createUser(client(), drafts, "fresh1")).toEqual({ ok: false, reason: "unsure" });
+  });
+
+  it("leaves phone and address empty when skipped, and refuses a phone that is not one", async () => {
+    reset();
+    expect(await newUserDraft(client(), drafts, "fresh1", { ...asked, phone: "call me" })).toEqual({ ok: false, reason: "bad_user" });
+    const { name, password, service } = asked;
+    await newUserDraft(client(), drafts, "fresh1", { name, password, service });
+    await createUser(client(), drafts, "fresh1");
+    expect(sent[0]).toContain('"phone":"","address":""');
+  });
+
+  it("cannot post a user with any other field", async () => {
+    reset();
+    const body = { username: "fresh1", password: "s3cret!", "confirm-password": "s3cret!", name: "Ali", service: 7 };
+    for (const extra of [{}, { ...body, reseller: "x" }]) {
+      await expect(client().request("POST", "/api/user/", { body: extra })).rejects.toThrow();
+    }
+    expect(sent).toEqual([]);
   });
 });
 
