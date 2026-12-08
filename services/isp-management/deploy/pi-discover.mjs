@@ -4,7 +4,8 @@
 // of dates and durations and the few codes of status-like fields. Never a name, a number, an
 // address, a count or any other value. The login is the only POST, unless the run
 // asks for `ping`: then the panel's own Ping is also sent, once, for one subscriber
-// who is online. Ping changes nothing.
+// who is online. Ping changes nothing. A refusal's sentence is printed with digits
+// zeroed, and so are the few places the panel's own public script says "ping".
 import { readFileSync } from "node:fs";
 
 const envFile = process.argv.slice(2).find((a) => a.endsWith(".env")) ?? "/etc/visionex-isp/isp.env";
@@ -174,5 +175,36 @@ if (process.argv.includes("ping")) {
     const WORDS = ["ttl", "time=", "packet", "loss", "received", "transmitted", "unreachable", "timeout", "timed out", "reply", "avg", "min", "max", "offline", "online", "success", "fail", "error", "<br", "\\n"];
     console.log(`ping words: ${JSON.stringify(WORDS.filter((w) => text.includes(w)))}`);
     console.log(`ping success flag: ${typeof body?.success === "boolean" ? body.success : "none"}`);
+    // Why it was refused: PI's own sentence, only for a refusal and only if plain.
+    const why = body?.success === false && typeof body.message === "string" ? body.message.replace(/\d/g, "0").slice(0, 200) : "";
+    if (/^[A-Za-z0 _.,:;'"()\[\]{}?!-]+$/.test(why)) console.log(`ping refusal: ${why}`);
   }
+
+  // How does the panel itself call it? Its script is public: no login is sent.
+  const page = async (path) => {
+    try {
+      const res = await fetch(new URL(path, base), { signal: AbortSignal.timeout(20_000) });
+      return res.ok ? await res.text() : "";
+    } catch {
+      return "";
+    }
+  };
+  const CHUNK = /static\/[A-Za-z0-9_\-./\[\]()%]+?\.js/g;
+  const html = await page("/");
+  const files = new Set(html.match(CHUNK) ?? []);
+  for (const manifest of [...files].filter((f) => f.endsWith("_buildManifest.js"))) {
+    for (const f of (await page(`/_next/${manifest}`)).match(CHUNK) ?? []) files.add(f);
+  }
+  const snippets = new Set();
+  for (const file of [...files].slice(0, 200)) {
+    const code = await page(`/_next/${file}`);
+    for (const found of code.matchAll(/(["'`])(ping|[^"'`\s]{0,60}\/ping\/?)\1/gi)) {
+      const around = code.slice(Math.max(0, found.index - 140), found.index + 180);
+      snippets.add(around.split(new URL(base).host).join("HOST").replace(/\d{1,3}(\.\d{1,3}){3}/g, "IP").replace(/[^ -~]/g, " "));
+      if (snippets.size >= 10) break;
+    }
+    if (snippets.size >= 10) break;
+  }
+  console.log(`ping script: ${files.size} files read, ${snippets.size} places`);
+  for (const s of snippets) console.log(`ping code: ${s}`);
 }
