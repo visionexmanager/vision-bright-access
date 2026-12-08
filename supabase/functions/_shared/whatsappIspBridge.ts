@@ -1,7 +1,7 @@
 // What runs after the owner confirms a step on the ISP desk.
 //
-// "status", "ping", "summary" and "expiring" read, and "resetmac" unbinds one
-// subscriber's device, by exact username. The request goes to the media processor's `/isp/...`, which hands it
+// "status", "ping", "summary" and "expiring" read. "resetmac", "disconnect" and
+// "resetfup" change one subscriber, by exact username. The request goes to the media processor's `/isp/...`, which hands it
 // to the ISP bridge on the same server; the PI login never leaves that server.
 // Every other action answers "unsupported" without touching the network.
 //
@@ -30,7 +30,7 @@ export interface IspBridgeAnswer {
   /** How many subscribers matched; details come only when exactly one did. */
   found?: number;
   subscriber?: IspSubscriber;
-  /** Reset MAC: PI's spelling of the username it was sent for. */
+  /** A change: PI's spelling of the username it was sent for. */
   username?: string;
   /** Ping: what PI answered, line by line. */
   lines?: string[];
@@ -124,10 +124,16 @@ export function ispPingDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
 }
 
-function resetMacDetail(username: string, lang: IspLang): string {
-  return lang === "ar"
-    ? `المستخدم: ${username}\nPI قبل الطلب. خلّي الزبون يطفي الراوتر ويشغّله.`
-    : `Username: ${username}\nPI accepted the request. Have the customer restart the router.`;
+/** The changes this desk can make, and what to tell the owner after PI takes each. */
+const AFTER_CHANGE: Record<string, Record<IspLang, string>> = {
+  resetmac: { ar: "خلّي الزبون يطفي الراوتر ويشغّله.", en: "Have the customer restart the router." },
+  disconnect: { ar: "الراوتر بيرجع يتصل لحاله.", en: "The router reconnects on its own." },
+  resetfup: { ar: "تأكد من العدّاد بـ PI.", en: "Check the counter in PI." },
+};
+
+function changeDetail(action: string, username: string, lang: IspLang): string {
+  const head = lang === "ar" ? `المستخدم: ${username}\nPI قبل الطلب.` : `Username: ${username}\nPI accepted the request.`;
+  return `${head} ${AFTER_CHANGE[action][lang]}`;
 }
 
 export function ispExecutor(
@@ -139,7 +145,8 @@ export function ispExecutor(
     const { action, kind } = request;
     const list = action === "summary" || action === "expiring";
     const reads = list || action === "status" || action === "ping";
-    if (!reads && !(action === "resetmac" && kind === "username")) return { ok: false, reason: "unsupported" };
+    const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
+    if (!reads && !change) return { ok: false, reason: "unsupported" };
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
@@ -165,7 +172,7 @@ export function ispExecutor(
       if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
-      return { ok: true, detail: resetMacDetail(answer.username, lang) };
+      return { ok: true, detail: changeDetail(action, answer.username, lang) };
     } catch {
       return { ok: false, reason: "failed" };
     } finally {

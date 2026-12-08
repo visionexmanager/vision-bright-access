@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handlePing, handleResetMac, handleStatus, handleSummary, readOnlyClient, resetMacClient, summary } from "../src/bridge.js";
+import { handlePing, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -53,7 +53,7 @@ describe("ISP bridge", () => {
 describe("ISP bridge: reset MAC", () => {
   const writes: string[] = [];
   const client = (reply: unknown = { success: true }, code = 200) =>
-    resetMacClient({
+    writeClient({
       baseUrl: "https://pi.test",
       username: "u",
       password: "p",
@@ -67,7 +67,18 @@ describe("ISP bridge: reset MAC", () => {
         return new Response(JSON.stringify({ success: true, body: { data: rows, itemscount: 2 } }));
       }) as typeof fetch,
     });
-  const reset = (body: unknown, pi = client(), offered = token) => handleResetMac(pi, token, offered, JSON.stringify(body));
+  const reset = (body: unknown, pi = client(), offered = token) => handleWrite("resetmac")(pi, token, offered, JSON.stringify(body));
+
+  it("sends disconnect and reset FUP the same way, each with its own operation", async () => {
+    writes.length = 0;
+    for (const op of ["disconnect", "resetfup"] as const) {
+      await handleWrite(op)(client(), token, token, JSON.stringify({ kind: "username", value: "cust1" }));
+    }
+    expect(writes).toEqual([
+      '/api/user/bulk/actions/ {"op":"disconnect","ids":[{"username":"cust1"}]}',
+      '/api/user/bulk/actions/ {"op":"resetfup","ids":[{"username":"cust1"}]}',
+    ]);
+  });
 
   it("sends the captured body for that one subscriber, in PI's spelling", async () => {
     writes.length = 0;
@@ -95,6 +106,8 @@ describe("ISP bridge: reset MAC", () => {
     writes.length = 0;
     for (const body of [
       { op: "renew", ids: [{ username: "cust1" }] },
+      { op: "inactive", ids: [{ username: "cust1" }] },
+      { op: "delete", ids: [{ username: "cust1" }] },
       { op: "resetmac", ids: [{ username: "cust1" }, { username: "cust10" }] },
       { op: "resetmac", ids: [{ username: "cust1" }], all: true },
       {},

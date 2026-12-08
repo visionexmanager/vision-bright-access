@@ -1,6 +1,7 @@
 /**
  * What stands behind the owner's WhatsApp ISP desk: "customer status", the
- * subscriber summary with who is about to expire, and "reset MAC".
+ * subscriber summary with who is about to expire, and three changes: "reset MAC",
+ * "disconnect" and "reset FUP".
  *
  * The reads are GETs of PI's own subscriber list. The client given to them is built so that nothing but the login can be anything other than
  * a GET. Reset MAC has its own client, which can send exactly one other request:
@@ -38,11 +39,13 @@ export function readOnlyClient(o: PiClientOptions): PiClient {
   });
 }
 
-/** PI's bulk-action route, and the one body this bridge may send to it (captured from the panel). */
+/** PI's bulk-action route, the only operations this bridge may send, and their one body shape. */
 const BULK_PATH = "/api/user/bulk/actions/";
-const resetMacBody = (username: string) => ({ op: "resetmac", ids: [{ username }] });
+export const WRITE_OPS = ["resetmac", "disconnect", "resetfup"] as const;
+export type WriteOp = (typeof WRITE_OPS)[number];
+const bulkBody = (op: unknown, username: unknown) => ({ op, ids: [{ username }] });
 
-export function resetMacClient(o: PiClientOptions): PiClient {
+export function writeClient(o: PiClientOptions): PiClient {
   const f = o.fetchImpl ?? fetch;
   return new PiClient({
     ...o,
@@ -52,16 +55,18 @@ export function resetMacClient(o: PiClientOptions): PiClient {
       if (method === "GET" || (method === "POST" && pathname === "/api/token/")) return f(url, init);
       if (method === "POST" && pathname === BULK_PATH) {
         const sent = String(init?.body ?? "");
-        const username = (JSON.parse(sent) as { ids?: { username?: unknown }[] }).ids?.[0]?.username;
+        const { op, ids } = JSON.parse(sent) as { op?: unknown; ids?: { username?: unknown }[] };
+        const username = ids?.[0]?.username;
         // Byte for byte: another operation, a second id or an extra field is refused.
-        if (typeof username === "string" && username && sent === JSON.stringify(resetMacBody(username))) return f(url, init);
+        const allowed = (WRITE_OPS as readonly unknown[]).includes(op);
+        if (allowed && typeof username === "string" && username && sent === JSON.stringify(bulkBody(op, username))) return f(url, init);
       }
       return Promise.reject(new Error("not allowed"));
     },
   });
 }
 
-export type ResetAnswer = { ok: true; found: number; username?: string } | { ok: false; reason: string };
+export type WriteAnswer = { ok: true; found: number; username?: string } | { ok: false; reason: string };
 
 export async function lookup(pi: PiClient, kind: "username" | "name", value: string): Promise<Answer> {
   const matches = await search(pi, kind, value);
@@ -103,16 +108,16 @@ async function search(pi: PiClient, kind: "username" | "name", value: string) {
 }
 
 /**
- * Reset one subscriber's MAC. The username must be in the owner's own list,
+ * One change to one subscriber. The username must be in the owner's own list,
  * exactly, and what is sent is PI's spelling of it, not what was typed.
  */
-export async function resetMac(pi: PiClient, value: string): Promise<ResetAnswer> {
+export async function bulkAction(pi: PiClient, op: WriteOp, value: string): Promise<WriteAnswer> {
   const matches = await search(pi, "username", value);
   if (matches === null) return { ok: false, reason: "unavailable" };
   const [row] = matches;
   if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
   const { username } = mapCustomer(row)!;
-  const reply = await pi.request("POST", BULK_PATH, { body: resetMacBody(username) });
+  const reply = await pi.request("POST", BULK_PATH, { body: bulkBody(op, username) });
   // Nothing readable back (a 404 reads as null) or an explicit refusal is not a success.
   if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false, reason: "pi_refused" };
   return { ok: true, found: 1, username };
@@ -278,10 +283,11 @@ export function handleStatus(pi: PiClient, expectedToken: string, offeredToken: 
   return handle(expectedToken, offeredToken, rawBody, ["username", "name"], (kind, value) => lookup(pi, kind, value));
 }
 
-/** POST /resetmac. By username only: a name can fit more than the person meant. */
-export function handleResetMac(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<ResetAnswer>> {
-  return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => resetMac(pi, value));
-}
+/** POST /resetmac, /disconnect, /resetfup. By username only: a name can fit more than the person meant. */
+export const handleWrite =
+  (op: WriteOp) =>
+  (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<WriteAnswer>> =>
+    handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => bulkAction(pi, op, value));
 
 /** POST /ping. */
 export function handlePing(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PingAnswer>> {

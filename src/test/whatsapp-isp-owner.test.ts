@@ -180,7 +180,8 @@ describe("the flow", () => {
   });
 
   it("runs a read as soon as the customer is named, and only a read", () => {
-    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "summary", "expiring"].includes(a))) {
+    // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
+    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "disconnect", "resetfup", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
