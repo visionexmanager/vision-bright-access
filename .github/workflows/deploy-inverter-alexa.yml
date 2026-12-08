@@ -139,6 +139,12 @@ jobs:
           echo "nginx site : $( [ -n "$SITE" ] && basename "$SITE" || echo 'no TLS site found')"
           echo "route      : $( [ -n "$SITE" ] && (grep -q 'visionex-inverter-alexa' "$SITE" && echo installed || echo 'not installed') )"
           echo "config ok  : $(sudo nginx -t >/dev/null 2>&1 && echo yes || echo 'NO')"
+          # What the running service has had to say, counted by kind. Its events
+          # carry no reading, credential or address, and no time is printed.
+          # Only whether one was chosen, never which.
+          echo "grid group : $(sudo docker exec visionex-inverter-alexa grep -q '"id":"-' /data/grid-chat.json 2>/dev/null && echo chosen || echo 'not chosen')"
+          echo "events     :"
+          sudo docker logs visionex-inverter-alexa 2>&1 | grep -E '^\{"event"' | sort | uniq -c | sed 's/^/ /' || true
           REMOTE
           say '```'
 

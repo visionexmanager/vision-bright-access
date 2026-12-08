@@ -92,6 +92,20 @@ async function answerFor(topic, { monitor, history, weather, settings, mute, tim
   }
 }
 
+/**
+ * What kind of thing arrived, for the log: whether it came from a chat we
+ * answer, and what sort of chat it was. Never an id, a name or the words.
+ */
+export function describeUpdate({ message, callback_query: query, my_chat_member: change }, known) {
+  const chat = query?.message?.chat ?? message?.chat ?? change?.chat;
+  return {
+    event: "update",
+    kind: query ? "button" : change ? "membership" : message ? "message" : "other",
+    from: known.includes(String(chat?.id)) ? "known" : "other",
+    chat: ["private", "group", "supergroup"].includes(chat?.type) ? chat.type : "unknown",
+  };
+}
+
 // The grid group gets the state of the grid and not a word about the house.
 async function gridAnswer(topic, { monitor, history, timeZone, now }) {
   if (topic === "menu") return "شو بدك تعرف عن كهربا الدولة؟";
@@ -119,6 +133,7 @@ async function gridAnswer(topic, { monitor, history, timeZone, now }) {
 export function createBot({
   token, chatId, monitor, history = new History(), settings = {}, mute = { until: 0 },
   gridChat = new GridChat(), weather, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  log = () => {},
 }) {
   const sources = { monitor, history, weather, settings, mute, timeZone, now };
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
@@ -196,6 +211,7 @@ export function createBot({
     if (first) return; // what was asked while we were down is not answered now
 
     for (const update of updates) {
+      log(describeUpdate(update, [String(chatId), gridChat.id]));
       if (await setUp(update)) continue;
       let question = readQuestion(update, chatId);
       const fromGrid = !question && Boolean(gridChat.id);
@@ -213,7 +229,7 @@ export function createBot({
 }
 
 export function startBot({ log = () => {}, ...deps }) {
-  const poll = createBot(deps);
+  const poll = createBot({ ...deps, log });
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
   const loop = async () => {
     await telegramCall(deps.token, "setMyCommands", { commands: COMMANDS }).catch(() => {});
