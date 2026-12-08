@@ -92,7 +92,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
 };
 
 const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
-  summary: { ar: "العدد الشغّال والمنتهي والموقوف", en: "Active, expired and suspended counts" },
+  summary: { ar: "المتصلين والمنتهيين والموقوفين", en: "Online, expired and suspended counts" },
   expiring: { ar: "اليوم وخلال 3 أيام", en: "Today and the next 3 days" },
   ping: { ar: "هل الزبون متصل ويرد", en: "Is the customer reachable" },
   resetmac: { ar: "فك ربط الجهاز الحالي", en: "Unbind the current device" },

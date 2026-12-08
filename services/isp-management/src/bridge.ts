@@ -130,6 +130,9 @@ export type Summary =
   | {
       ok: true;
       total: number;
+      /** The panel's own two numbers; absent when it would not give them. */
+      online?: number;
+      offline?: number;
       active: number;
       expired: number;
       suspended: number;
@@ -167,9 +170,14 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
   }
   expiring.sort((a, b) => a.days - b.days || a.username.localeCompare(b.username));
   const held = Number(unwrapObject(body)?.itemscount);
+  // A nicety beside the list: the answer stands without it.
+  const stats = unwrapObject(await pi.get(PI_CONTRACT.stats.path).catch(() => null));
+  const count = (v: unknown) => (typeof v === "number" ? v : undefined);
   return {
     ok: true,
     total,
+    online: count(stats?.online_count),
+    offline: count(stats?.offline_count),
     active: counts.ACTIVE,
     expired: counts.EXPIRED,
     suspended: counts.SUSPENDED,

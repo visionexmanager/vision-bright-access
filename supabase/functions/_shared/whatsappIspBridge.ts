@@ -34,6 +34,8 @@ export interface IspBridgeAnswer {
   username?: string;
   /** The whole-list answer. */
   total?: number;
+  online?: number;
+  offline?: number;
   active?: number;
   expired?: number;
   suspended?: number;
@@ -79,6 +81,8 @@ export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang): string
   const ar = lang === "ar";
   return [
     `${ar ? "كل المشتركين" : "All subscribers"}: ${answer.total}`,
+    answer.online === undefined ? "" : `${ar ? "متصلين هلق" : "Online now"}: ${answer.online}`,
+    answer.offline === undefined ? "" : `${ar ? "مش متصلين" : "Offline"}: ${answer.offline}`,
     `${ar ? "شغّالين" : "Active"}: ${answer.active}`,
     `${ar ? "منتهيين" : "Expired"}: ${answer.expired}`,
     `${ar ? "موقوفين" : "Suspended"}: ${answer.suspended}`,

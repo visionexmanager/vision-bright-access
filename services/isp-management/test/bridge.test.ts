@@ -129,14 +129,22 @@ describe("ISP bridge: summary", () => {
       username: "u",
       password: "p",
       fetchImpl: (async (url: URL) =>
-        new Response(JSON.stringify(String(url).includes("/api/token/") ? { access: "t" } : { success: true, body: { data: list, itemscount } }))) as typeof fetch,
+        new Response(
+          JSON.stringify(
+            String(url).includes("/api/token/")
+              ? { access: "t" }
+              : String(url).includes("/getstats")
+                ? { online_count: 4, offline_count: 2 }
+                : { success: true, body: { data: list, itemscount } },
+          ),
+        )) as typeof fetch,
     });
   // 23:30 UTC on 28 February is already 1 March in Lebanon.
   const now = new Date("2027-02-28T23:30:00Z");
 
   it("counts everyone and lists who expires from today to three days on", async () => {
     expect(await summary(client(), now)).toEqual({
-      ok: true, total: 6, active: 2, expired: 2, suspended: 1, cancelled: 1, partial: false, expiringTotal: 2,
+      ok: true, total: 6, online: 4, offline: 2, active: 2, expired: 2, suspended: 1, cancelled: 1, partial: false, expiringTotal: 2,
       expiring: [{ username: "today", name: undefined, days: 0 }, { username: "soon", name: undefined, days: 3 }],
     });
   });
