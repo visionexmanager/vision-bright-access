@@ -158,22 +158,32 @@ const page = async (path) => {
     return "";
   }
 };
-const CHUNK = /static\/[A-Za-z0-9_\-./\[\]()%]+?\.js/g;
+// Follows every chunk a chunk names: the action dialogs are loaded on demand.
+const CHUNK = /static\/[A-Za-z0-9_\-./\[\]()%~]+?\.js/g;
 const files = new Set([...((await page("/")).match(CHUNK) ?? []), ...((await page("/users")).match(CHUNK) ?? [])]);
-for (const manifest of [...files].filter((f) => f.endsWith("_buildManifest.js"))) {
-  for (const f of (await page(`/_next/${manifest}`)).match(CHUNK) ?? []) files.add(f);
-}
-const WANTED = /user\/bulk\/actions|bulkActions?\s*[:(]|\.(INACTIVE|ACTIVE|ACTIVATE|DISCONNECT|RESET_FUP)\b/g;
-const places = [];
-for (const file of [...files].slice(0, 250)) {
+const scripts = [];
+for (const file of files) {
+  if (scripts.length >= 500) break;
   const code = await page(`/_next/${file}`);
-  let end = 0;
-  for (const found of code.matchAll(WANTED)) {
-    if (places.length >= 24 || found.index < end) continue;
-    end = found.index + 260;
-    const around = code.slice(Math.max(0, found.index - 200), end);
-    places.push(around.split(new URL(base).host).join("HOST").replace(/\d{1,3}(\.\d{1,3}){3}/g, "IP").replace(/[^ -~]/g, " "));
-  }
+  scripts.push(code);
+  for (const next of code.match(CHUNK) ?? []) files.add(next);
 }
-console.log(`bulk script: ${files.size} files, ${places.length} places`);
-for (const place of places) console.log(`bulk code: ${place}`);
+const show = (label, wanted, before, after, most) => {
+  let shown = 0;
+  for (const code of scripts) {
+    let end = 0;
+    for (const found of code.matchAll(wanted)) {
+      if (shown >= most || found.index < end) continue;
+      end = found.index + after;
+      shown += 1;
+      const around = code.slice(Math.max(0, found.index - before), end);
+      console.log(`bulk ${label}: ${around.split(new URL(base).host).join("HOST").replace(/\d{1,3}(\.\d{1,3}){3}/g, "IP").replace(/[^ -~]/g, " ")}`);
+    }
+  }
+  console.log(`bulk ${label}: ${shown} shown`);
+};
+console.log(`bulk script: ${scripts.length} files`);
+show("api", /"\/user\/bulk\/actions\/"/g, 100, 2600, 2);
+show("names", /\.RESET_MAC="resetmac"/g, 100, 1200, 1);
+show("use", /\.(RESET_MAC|RESET_FUP|DISCONNECT|INACTIVE)\b(?!=")/g, 300, 400, 20);
+show("body", /[{,]op:/g, 250, 250, 20);
