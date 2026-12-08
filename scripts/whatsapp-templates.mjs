@@ -163,7 +163,7 @@ try {
   if (inActions) console.log(`::add-mask::${waba}`);
 
   let problems = 0;
-  for (const template of [PLAN_REMINDER_TEMPLATE, OWNER_CONTENT_TEMPLATE, ...ORDER_TEMPLATES, ISP_REMINDER_TEMPLATES.ending, ISP_REMINDER_TEMPLATES.ended]) {
+  for (const template of [PLAN_REMINDER_TEMPLATE, OWNER_CONTENT_TEMPLATE, ...ORDER_TEMPLATES, ISP_REMINDER_TEMPLATES.ending, ISP_REMINDER_TEMPLATES.ended, ISP_REMINDER_TEMPLATES.renewed]) {
     const listed = await call(
       `${waba}/message_templates?name=${encodeURIComponent(template.name)}&fields=name,language,status,category,rejected_reason&limit=50`,
     );

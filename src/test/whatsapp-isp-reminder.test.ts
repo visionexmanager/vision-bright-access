@@ -185,11 +185,10 @@ describe("the reminders on the owner's desk", () => {
     expect(next).not.toMatch(/CREATE POLICY|\bphone\s+text|\bname\s+text/i);
   });
 
-  it("keeps the owner's payment number out of the code, and submits only approved wording", () => {
+  it("keeps the owner's payment number out of the code, and submits all three approved messages", () => {
     const code = readFileSync(resolve(__dirname, "../../supabase/functions/_shared/whatsappIspReminder.ts"), "utf8");
     expect(code).not.toMatch(/\b(03\d{6}|7\d(?!000000)\d{6})\b/);
     const script = readFileSync(resolve(__dirname, "../../scripts/whatsapp-templates.mjs"), "utf8");
-    expect(script).toContain("ISP_REMINDER_TEMPLATES.ending, ISP_REMINDER_TEMPLATES.ended]");
-    expect(script).not.toContain("ISP_REMINDER_TEMPLATES.renewed");
+    expect(script).toContain("ISP_REMINDER_TEMPLATES.ending, ISP_REMINDER_TEMPLATES.ended, ISP_REMINDER_TEMPLATES.renewed]");
   });
 });
