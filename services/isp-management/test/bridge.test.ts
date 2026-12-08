@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handleResetMac, handleStatus, handleSummary, readOnlyClient, resetMacClient, summary } from "../src/bridge.js";
+import { handlePing, handleResetMac, handleStatus, handleSummary, readOnlyClient, resetMacClient, summary } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -152,5 +152,34 @@ describe("ISP bridge: summary", () => {
   it("says when PI holds more than it returned, and refuses a wrong token", async () => {
     expect(await summary(client(900), now)).toMatchObject({ partial: true });
     expect((await handleSummary(client(), token, "wrong")).code).toBe(401);
+  });
+});
+
+describe("ISP bridge: ping", () => {
+  const asked: string[] = [];
+  const client = (reply: unknown) =>
+    readOnlyClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL, init?: RequestInit) => {
+        const u = new URL(String(url));
+        if (u.pathname === "/api/token/") return new Response(JSON.stringify({ access: "t" }));
+        asked.push(`${init?.method ?? "GET"} ${u.pathname} ${u.searchParams.get("username") ?? ""}`);
+        return new Response(JSON.stringify(u.pathname === "/api/user/ping/" ? reply : { success: true, body: { data: rows, itemscount: 2 } }));
+      }) as typeof fetch,
+    });
+  const run = (reply: unknown) => handlePing(client(reply), token, token, JSON.stringify({ kind: "username", value: "CUST1" }));
+
+  it("asks the panel's ping with a GET and passes its answer on, line by line", async () => {
+    asked.length = 0;
+    const { answer } = await run({ success: true, body: { result: "1 packet\n3 ms", password: "x", nested: { loss: 0 } } });
+    expect(answer).toEqual({ ok: true, found: 1, username: "cust1", lines: ["result: 1 packet", "result: 3 ms", "loss: 0"] });
+    expect(asked.at(-1)).toBe("GET /api/user/ping/ cust1");
+  });
+
+  it("falls back to the message, and does not call a refusal a success", async () => {
+    expect((await run({ success: true, message: "Alive", body: {} })).answer).toMatchObject({ lines: ["Alive"] });
+    expect((await run({ success: false, message: "no" })).answer).toEqual({ ok: false, reason: "pi_refused" });
   });
 });

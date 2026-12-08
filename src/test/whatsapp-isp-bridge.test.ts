@@ -44,6 +44,14 @@ describe("the ISP desk's connected executor", () => {
     expect(checkIspRequest({}, ISP_ROUTES["/isp/summary"].kinds)).toEqual({ ok: true });
   });
 
+  it("shows what PI answered to a ping", async () => {
+    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", lines: ["time: 3 ms"] });
+    const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(await run({ ...status, action: "ping" })).toEqual({ ok: true, detail: "Username: cust1\ntime: 3 ms" });
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/ping");
+    expect(checkIspRequest({ kind: "name", value: "Test" }, ISP_ROUTES["/isp/ping"].kinds).ok).toBe(true);
+  });
+
   it("sends Reset MAC to its own route and names who it was sent for", async () => {
     const fetchImpl = answer({ ok: true, found: 1, username: "cust1" });
     const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
@@ -64,7 +72,7 @@ describe("the ISP desk's connected executor", () => {
 
   it("never reaches the network for any other action that would change something", async () => {
     const fetchImpl = answer({ ok: true });
-    for (const action of ["renew", "disconnect", "inactive", "resetfup", "ping"] as const) {
+    for (const action of ["renew", "disconnect", "inactive", "resetfup"] as const) {
       const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ ...status, action });
       expect(result).toEqual({ ok: false, reason: "unsupported" });
     }
