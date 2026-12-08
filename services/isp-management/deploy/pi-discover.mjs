@@ -160,14 +160,31 @@ const page = async (path) => {
 };
 // Follows every chunk a chunk names: the action dialogs are loaded on demand.
 const CHUNK = /static\/[A-Za-z0-9_\-./\[\]()%~]+?\.js/g;
-const files = new Set([...((await page("/")).match(CHUNK) ?? []), ...((await page("/users")).match(CHUNK) ?? [])]);
+const files = new Set();
 const scripts = [];
-for (const file of files) {
-  if (scripts.length >= 500) break;
-  const code = await page(`/_next/${file}`);
-  scripts.push(code);
-  for (const next of code.match(CHUNK) ?? []) files.add(next);
+const add = (text) => {
+  for (const file of text.match(CHUNK) ?? []) files.add(file);
+};
+// A set keeps the order things were added in, so one walk reaches the new ones too.
+const walk = files.values();
+const crawl = async () => {
+  while (scripts.length < files.size && scripts.length < 600) {
+    const code = await page(`/_next/${walk.next().value}`);
+    scripts.push(code);
+    add(code);
+  }
+};
+for (const route of ["/", "/users"]) add(await page(route));
+await crawl();
+// Each page loads chunks of its own, so every route the script names is opened.
+const routes = new Set();
+for (const code of scripts) {
+  for (const found of code.matchAll(/["'`](\/[a-z][a-z_-]*(?:\/[a-z][a-z_-]*){0,2})\/?["'`]/g)) routes.add(found[1]);
 }
+const opened = [...routes].filter((route) => !/^\/(api|_next)\b/.test(route)).slice(0, 150);
+for (const route of opened) add(await page(route));
+await crawl();
+console.log(`bulk routes: ${opened.join(" ")}`);
 const show = (label, wanted, before, after, most) => {
   let shown = 0;
   for (const code of scripts) {
@@ -183,7 +200,6 @@ const show = (label, wanted, before, after, most) => {
   console.log(`bulk ${label}: ${shown} shown`);
 };
 console.log(`bulk script: ${scripts.length} files`);
-show("api", /"\/user\/bulk\/actions\/"/g, 100, 2600, 2);
-show("names", /\.RESET_MAC="resetmac"/g, 100, 1200, 1);
+show("calls", /\b(performAction|checkAction)\b(?!:)/g, 700, 400, 25);
 show("use", /\.(RESET_MAC|RESET_FUP|DISCONNECT|INACTIVE)\b(?!=")/g, 300, 400, 20);
-show("body", /[{,]op:/g, 250, 250, 20);
+show("body", /[{,]op:|\bids:\[|renewcheck|checkadddays|inactivecheck/g, 250, 250, 20);

@@ -22,6 +22,11 @@ export interface IspSubscriber {
   expires?: string;
   online?: boolean;
   daysLeft?: number;
+  lastSeen?: string;
+  ip?: string;
+  usedGb?: number;
+  totalGb?: number;
+  balance?: number;
 }
 
 export interface IspBridgeAnswer {
@@ -45,7 +50,12 @@ export interface IspBridgeAnswer {
   expiringTotal?: number;
   expiring?: { username: string; name?: string; days: number }[];
   partial?: boolean;
+  money?: number;
+  currency?: string;
 }
+
+/** At most two decimals, with no trailing zeros for a screen reader to spell out. */
+const amount = (n: number): string => String(Math.round(n * 100) / 100);
 
 const STATUS: Record<IspSubscriber["status"], Record<IspLang, string>> = {
   ACTIVE: { ar: "شغّال", en: "Active" },
@@ -54,6 +64,14 @@ const STATUS: Record<IspSubscriber["status"], Record<IspLang, string>> = {
   TERMINATED: { ar: "ملغى", en: "Terminated" },
   UNKNOWN: { ar: "غير معروفة", en: "Unknown" },
 };
+
+// A total of zero is how a plan without a quota comes back, so only the use is said.
+function usageLine(s: IspSubscriber, lang: IspLang): string {
+  if (s.usedGb === undefined) return "";
+  const ar = lang === "ar";
+  const of = s.totalGb ? ` ${ar ? "من" : "of"} ${amount(s.totalGb)}` : "";
+  return `${ar ? "الاستهلاك" : "Usage"}: ${amount(s.usedGb)}${of} GB`;
+}
 
 export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const ar = lang === "ar";
@@ -72,6 +90,10 @@ export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string 
     s.package ? `${ar ? "الباقة" : "Plan"}: ${s.package}` : "",
     s.expires ? `${ar ? "بتنتهي" : "Expires"}: ${s.expires}` : "",
     s.daysLeft === undefined ? "" : `${ar ? "الأيام الباقية" : "Days left"}: ${s.daysLeft}`,
+    s.lastSeen ? `${ar ? "آخر ظهور" : "Last seen"}: ${s.lastSeen}` : "",
+    s.ip ? `IP: ${s.ip}` : "",
+    usageLine(s, lang),
+    s.balance === undefined ? "" : `${ar ? "رصيد الزبون بـ PI" : "Customer balance in PI"}: ${amount(s.balance)}`,
   ];
   return lines.filter(Boolean).join("\n");
 }
@@ -90,6 +112,7 @@ export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang): string
     `${ar ? "موقوفين" : "Suspended"}: ${answer.suspended}`,
     `${ar ? "ملغيين" : "Cancelled"}: ${answer.cancelled}`,
     `${ar ? "بيخلصوا خلال 3 أيام" : "Expiring within 3 days"}: ${answer.expiringTotal}`,
+    answer.money === undefined ? "" : `${ar ? "رصيدك" : "Your balance"}: ${amount(answer.money)}${answer.currency ? ` ${answer.currency}` : ""}`,
     partialNote(answer, lang),
   ].filter(Boolean).join("\n");
 }
