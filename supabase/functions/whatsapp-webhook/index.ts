@@ -21,6 +21,7 @@ import { decideOrder, formatOrderList, listPendingOrders, parseOrderCommand } fr
 import { isBareOrdersReply, ownerOrderMessage, parseOrderButton } from "../_shared/subscriptionOrderNotices.ts";
 import {
   ISP_PENDING_MINUTES,
+  ispConfirmMessage,
   ispResultText,
   ispStep,
   parseIspCommand,
@@ -765,6 +766,14 @@ async function handleIspOwner(
       entity_id: null,
       metadata: { action: step.run.action, kind: step.run.kind, ok: !("reason" in result), reason: "reason" in result ? result.reason : null },
     });
+    // A price asked for ahead of a confirm: show it with the buttons, or drop the step.
+    if (step.run.quote && step.pending) {
+      if (!("reason" in result)) {
+        if (canSend) await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, ispConfirmMessage(step.pending, result.detail));
+        return true;
+      }
+      await db.from("whatsapp_isp_pending").delete().eq("key", "owner").eq("nonce", step.pending.nonce);
+    }
     if (canSend) {
       await sendWhatsAppText({
         phoneNumberId: to.phoneNumberId!,

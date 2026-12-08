@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import {
   ISP_ACTIONS,
   ispConfirmId,
+  ispConfirmMessage,
   ispMenuMessage,
   ispResultText,
   ispStep,
@@ -30,7 +31,7 @@ const tap = (id: string) => {
 /** Walk /isp → Renew → Username | Name → value, returning the step waiting for Confirm. */
 function toConfirm(lang: "ar" | "en" = "ar", kind: "username" | "name" = "username", value = "ankiun120"): IspPending {
   let step: IspStep = ispStep(null, { type: "command", lang }, nonce);
-  step = ispStep(step.pending, tap(`isp:a:renew:${lang}`), nonce);
+  step = ispStep(step.pending, tap(`isp:a:inactive:${lang}`), nonce);
   step = ispStep(step.pending, tap(`isp:k:${kind}`), nonce);
   step = ispStep(step.pending, { type: "text", text: value }, nonce);
   expect(step.pending?.stage).toBe("await_confirm");
@@ -108,8 +109,8 @@ describe("the flow", () => {
   it("asks how to find the customer, then for the value, then confirms with two buttons", () => {
     let step = ispStep(null, { type: "command", lang: "en" }, nonce);
     expect(step.pending).toBeNull();
-    step = ispStep(null, tap("isp:a:renew:en"), nonce);
-    expect(step.pending).toMatchObject({ action: "renew", stage: "await_kind", lang: "en" });
+    step = ispStep(null, tap("isp:a:inactive:en"), nonce);
+    expect(step.pending).toMatchObject({ action: "inactive", stage: "await_kind", lang: "en" });
     const kinds = typeof step.reply === "object" && step.reply?.interactive.type === "button"
       ? step.reply.interactive.action.buttons.map((b) => b.reply.title)
       : [];
@@ -123,7 +124,8 @@ describe("the flow", () => {
     const titles = reply.interactive.type === "button" ? reply.interactive.action.buttons.map((b) => b.reply.title) : [];
     expect(titles).toEqual(["Confirm", "Reject"]);
     expect(reply.text).toContain("ankiun120");
-    expect(reply.text).toContain("Charges your balance");
+    // Only a charged change says so; this one is not.
+    expect(reply.text).not.toContain("charges your balance");
     expect(step.run).toBeNull();
   });
 
@@ -138,7 +140,7 @@ describe("the flow", () => {
   it("runs exactly one request, only on the matching Confirm, and clears the step", () => {
     const pending = toConfirm("en", "username", "ankiun120");
     const step = ispStep(pending, tap(ispConfirmId(pending.nonce)), nonce);
-    expect(step.run).toEqual({ action: "renew", kind: "username", value: "ankiun120" });
+    expect(step.run).toEqual({ action: "inactive", kind: "username", value: "ankiun120" });
     expect(step.pending).toBeNull();
     // A second tap finds nothing waiting and runs nothing.
     expect(ispStep(step.pending, tap(ispConfirmId(pending.nonce)), nonce).run).toBeNull();
@@ -170,7 +172,7 @@ describe("the flow", () => {
   it("confirms by typed word as well as by button", () => {
     const pending = toConfirm("ar", "name", "علي خضر");
     expect(ispStep(pending, { type: "text", text: "تأكيد" }, nonce).run).toEqual({
-      action: "renew", kind: "name", value: "علي خضر",
+      action: "inactive", kind: "name", value: "علي خضر",
     });
   });
 
@@ -188,7 +190,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "disconnect", "resetfup", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -196,6 +198,23 @@ describe("the flow", () => {
       expect(step.run).toEqual(read ? { action, kind: "username", value: "ankiun120" } : null);
       expect(step.pending?.stage).toBe(read ? undefined : "await_confirm");
     }
+  });
+
+  it("asks the price of a charged change first, and charges only on the confirm", () => {
+    for (const action of ["renew", "resetfup"] as const) {
+      let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
+      step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+      expect(step.reply).toBeNull();
+      expect(step.run).toEqual({ action, kind: "username", value: "ankiun120", quote: true });
+      expect(step.pending?.stage).toBe("await_confirm");
+      const shown = ispConfirmMessage(step.pending!, "Price: 17 USD").text;
+      expect(shown).toContain("Price: 17 USD");
+      expect(shown).toContain("charges your balance");
+      const confirmed = ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce);
+      expect(confirmed.run).toEqual({ action, kind: "username", value: "ankiun120" });
+    }
+    const unsure = ispResultText({ action: "renew", kind: "username", value: "a" }, { ok: false, reason: "unsure" }, "en");
+    expect(unsure).toContain("Check PI before trying again");
   });
 
   it("checks a renewal on the username alone, with no confirm because nothing changes", () => {

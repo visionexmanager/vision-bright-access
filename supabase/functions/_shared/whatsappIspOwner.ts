@@ -26,8 +26,8 @@ import type { Tappable } from "./whatsappInteractive.ts";
 export type IspLang = "ar" | "en";
 
 // A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
-const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renewcheck", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renew", "inactive"] as const;
+const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
+const MORE_PAGE = ["sessions", "renewcheck", "inactive"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
 export type IspAction = (typeof ISP_ACTIONS)[number];
 
@@ -38,7 +38,10 @@ const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", 
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
 /** These ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup", "renewcheck", "plans", "sessions"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
+
+/** Charged for by PI: the price is asked first and shown with the confirm. */
+const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup"]);
 
 export const ISP_ID_KINDS = ["username", "name"] as const;
 export type IspIdKind = (typeof ISP_ID_KINDS)[number];
@@ -61,11 +64,17 @@ export interface IspRequest {
   /** Null, with an empty value, for an action about the whole list. */
   kind: IspIdKind | null;
   value: string;
+  /** Ask the price only: the confirm comes after the answer. */
+  quote?: boolean;
 }
 
 export type IspResult =
   | { ok: true; detail?: string }
-  | { ok: false; reason: "not_connected" | "unsupported" | "not_found" | "failed" };
+  | {
+      ok: false;
+      reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "choose_service" | "stale" | "unsure";
+      detail?: string;
+    };
 
 /** How long a step waits before it is forgotten, in minutes. */
 export const ISP_PENDING_MINUTES = 10;
@@ -95,10 +104,10 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   plans: { ar: "السرعات المتاحة للزبون", en: "What this customer can have" },
   sessions: { ar: "آخر 5 مرات اتصل فيها", en: "The last 5 connections" },
   renewcheck: { ar: "قبل ما تجدّد، بدون تجديد", en: "Before renewing; renews nothing" },
-  renew: { ar: "يخصم من رصيدك", en: "Charges your balance" },
+  renew: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
-  resetfup: { ar: "موقّف: PI بيسحب مصاري عليه", en: "Off for now: PI charges for it" },
+  resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   status: { ar: "قراءة فقط", en: "Read only" },
 };
 
@@ -147,6 +156,21 @@ const T = {
   },
   failed: { ar: "فشل التنفيذ. لم أتأكد أن شيئًا تغيّر.", en: "It failed. I cannot confirm anything changed." },
   done: { ar: "تم التنفيذ", en: "Done" },
+  charges: { ar: "إذا أكّدت، بينسحب من رصيدك.", en: "Confirming charges your balance." },
+  priceAbove: { ar: "السعر بالرسالة اللي قبل.", en: "The price is in the message above." },
+  refused: { ar: "PI رفض الطلب، فما نفّذت شي.", en: "PI refused, so nothing was done." },
+  chooseService: {
+    ar: "هالزبون لازم تختارله الخدمة قبل التجديد، فما نفّذت شي. جدّده من PI.",
+    en: "This account needs a plan chosen first, so nothing was done. Renew it in PI.",
+  },
+  stale: {
+    ar: "السعر تغيّر أو مرق عليه أكتر من 10 دقايق، فما نفّذت شي. ابدأ من /isp.",
+    en: "The price changed or is more than 10 minutes old, so nothing was done. Start from /isp.",
+  },
+  unsure: {
+    ar: "ما قدرت أتأكد إذا تنفّذ أو انسحب شي. افحص بـ PI قبل ما تعيد.",
+    en: "I could not tell whether it went through. Check PI before trying again.",
+  },
 } as const;
 
 const t = (entry: Record<IspLang, string>, lang: IspLang): string => entry[lang];
@@ -282,14 +306,14 @@ export function ispAskValue(kind: IspIdKind, lang: IspLang): string {
   return t(kind === "username" ? T.askUsername : T.askName, lang);
 }
 
-export function ispConfirmMessage(pending: IspPending): Tappable {
+export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappable {
   const { lang } = pending;
   const kind = pending.kind ?? "username";
   const lines = [
     `*${t(T.action, lang)}:* ${t(ACTION_LABEL[pending.action], lang)}`,
     `*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`,
   ];
-  if (pending.action === "renew") lines.push(t(ACTION_HINT.renew, lang));
+  if (PRICED.has(pending.action)) lines.push(quoted ?? t(T.priceAbove, lang), t(T.charges, lang));
   const body = clip(lines.join("\n"), 1024);
   return {
     interactive: {
@@ -318,7 +342,9 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   if (result.reason === "not_connected") return t(T.notConnected, lang);
   if (result.reason === "unsupported") return t(T.unsupported, lang);
   if (result.reason === "not_found") return t(T.notFound, lang);
-  return t(T.failed, lang);
+  const known = { refused: T.refused, choose_service: T.chooseService, stale: T.stale, unsure: T.unsure } as const;
+  const said = t(known[result.reason as keyof typeof known] ?? T.failed, lang);
+  return result.detail ? `${said}\n${clip(result.detail, 300)}` : said;
 }
 
 // ── The step machine ────────────────────────────────────────────────────────
@@ -428,6 +454,7 @@ export function ispStep(
       return { pending: null, reply: null, run: { action: pending.action, kind: pending.kind, value } };
     }
     const next: IspPending = { ...pending, stage: "await_confirm", value, nonce: newNonce() };
+    if (PRICED.has(next.action)) return { pending: next, reply: null, run: { action: next.action, kind: next.kind, value, quote: true } };
     return idle(ispConfirmMessage(next), next);
   }
 

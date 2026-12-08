@@ -16,7 +16,9 @@ export const ISP_ROUTES = {
   "/isp/resetmac": { bridge: "/resetmac", kinds: ["username"] },
   "/isp/disconnect": { bridge: "/disconnect", kinds: ["username"] },
   "/isp/resetfup": { bridge: "/resetfup", kinds: ["username"] },
-  "/isp/renewcheck": { bridge: "/renewcheck", kinds: ["username"] },
+  "/isp/renewquote": { bridge: "/renewquote", kinds: ["username"] },
+  "/isp/renew": { bridge: "/renew", kinds: ["username"] },
+  "/isp/resetfupquote": { bridge: "/resetfupquote", kinds: ["username"] },
   "/isp/plans": { bridge: "/plans", kinds: ["username"] },
   "/isp/sessions": { bridge: "/sessions", kinds: ["username"] },
 };

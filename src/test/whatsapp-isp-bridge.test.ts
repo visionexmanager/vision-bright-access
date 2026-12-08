@@ -84,8 +84,7 @@ describe("the ISP desk's connected executor", () => {
 
   it("never reaches the network for any other action that would change something", async () => {
     const fetchImpl = answer({ ok: true });
-    // Reset FUP is charged for, so it stays off until the price is shown first.
-    for (const action of ["renew", "inactive", "resetfup"] as const) {
+    for (const action of ["inactive"] as const) {
       const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ ...status, action });
       expect(result).toEqual({ ok: false, reason: "unsupported" });
     }
@@ -114,11 +113,41 @@ describe("the ISP desk's connected executor", () => {
     expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en")).toContain("Your balance: 41.5 USD");
   });
 
+  const offer = { ok: true, found: 1, username: "cust1", total: 17, plan: "10M", currency: "USD", balance: 100 };
+  const renew = { action: "renew", kind: "username", value: "cust1" } as const;
+  const priced = "Username: cust1\nPlan: 10M\nPrice: 17 USD\nYour balance now: 100 USD";
+
+  it("asks the price on one route and charges on another", async () => {
+    const fetchImpl = answer(offer);
+    const run = ispExecutor("en", { read, fetchImpl });
+    expect(await run({ ...renew, quote: true })).toEqual({ ok: true, detail: priced });
+    expect(String(fetchImpl.mock.calls[0])).toContain("/isp/renewquote");
+    await run(renew);
+    expect((fetchImpl.mock.calls[1] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/renew");
+    expect(await run({ action: "resetfup", kind: "name", value: "x" })).toEqual({ ok: false, reason: "unsupported" });
+  });
+
   it("says first that a renewal check renewed nothing", async () => {
-    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", lines: ["price: 15"] });
+    const fetchImpl = answer(offer);
     const result = await ispExecutor("en", { read, fetchImpl })({ action: "renewcheck", kind: "username", value: "cust1" });
-    expect(result).toEqual({ ok: true, detail: "Nothing was renewed; this is only a check.\nUsername: cust1\nprice: 15" });
-    expect(String(fetchImpl.mock.calls[0])).toContain("/isp/renewcheck");
+    expect(result).toEqual({ ok: true, detail: `Nothing was renewed; this is only a check.\n${priced}` });
+    expect(String(fetchImpl.mock.calls[0])).toContain("/isp/renewquote");
+  });
+
+  it("never calls a charge failed once it may have gone through", async () => {
+    const lost = vi.fn(async () => {
+      throw new Error("timeout");
+    }) as unknown as typeof fetch;
+    expect(await ispExecutor("en", { read, fetchImpl: lost })(renew)).toEqual({ ok: false, reason: "unsure" });
+    expect(await ispExecutor("en", { read, fetchImpl: answer({}, 502) })(renew)).toEqual({ ok: false, reason: "unsure" });
+    // Asking the price sends nothing that charges, so that one is only a failure.
+    expect(await ispExecutor("en", { read, fetchImpl: lost })({ ...renew, quote: true })).toEqual({ ok: false, reason: "failed" });
+    for (const reason of ["unreachable", "bridge_500"]) {
+      expect(await ispExecutor("en", { read, fetchImpl: answer({ ok: false, reason }) })(renew)).toEqual({ ok: false, reason: "unsure" });
+    }
+    expect(await ispExecutor("en", { read, fetchImpl: answer({ ok: false, reason: "pi_failed" }) })(renew)).toEqual({ ok: false, reason: "failed" });
+    const stale = answer({ ok: false, reason: "price_changed" });
+    expect(await ispExecutor("en", { read, fetchImpl: stale })(renew)).toEqual({ ok: false, reason: "stale" });
   });
 
   it("words plans and sessions, one per line", async () => {

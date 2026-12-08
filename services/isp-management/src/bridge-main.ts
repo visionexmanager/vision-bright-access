@@ -1,12 +1,13 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
  * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
- * /resetmac, /disconnect, /resetfup, /renewcheck, /plans and /sessions to the media processor on the Docker bridge address. It is never published to the
+ * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /plans and
+ * /sessions to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { handlePing, handlePlans, handleRenewCheck, handleSessions, handleStatus, handleSummary, handleWrite, readOnlyClient, writeClient } from "./bridge.js";
+import { charge, handlePing, handlePlans, handlePriced, handleSessions, handleStatus, handleSummary, handleWrite, quote, readOnlyClient, writeClient, type Quotes } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -19,6 +20,7 @@ const login = { baseUrl: new URL(env.PI_BASE_URL).origin, username: env.PI_USERN
 // A ping waits on the subscriber's line, so reads get longer than the default.
 const reader = readOnlyClient({ ...login, timeoutMs: 20_000 });
 const writer = writeClient(login);
+const quotes: Quotes = new Map();
 const routes = {
   "/status": { handler: handleStatus, pi: reader },
   "/ping": { handler: handlePing, pi: reader },
@@ -27,9 +29,11 @@ const routes = {
   "/sessions": { handler: handleSessions, pi: reader },
   "/resetmac": { handler: handleWrite("resetmac"), pi: writer },
   "/disconnect": { handler: handleWrite("disconnect"), pi: writer },
-  "/resetfup": { handler: handleWrite("resetfup"), pi: writer },
-  // A POST to PI, so it needs the writer, though it renews nothing.
-  "/renewcheck": { handler: handleRenewCheck, pi: writer },
+  // A quote is a POST to PI too, so it needs the writer, though it changes nothing.
+  "/renewquote": { handler: handlePriced("renew", quote, quotes), pi: writer },
+  "/renew": { handler: handlePriced("renew", charge, quotes), pi: writer },
+  "/resetfupquote": { handler: handlePriced("resetfup", quote, quotes), pi: writer },
+  "/resetfup": { handler: handlePriced("resetfup", charge, quotes), pi: writer },
 };
 
 createServer((req, res) => {
