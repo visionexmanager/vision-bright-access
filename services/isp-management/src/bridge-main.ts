@@ -1,7 +1,7 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
  * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
- * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /adddaysquote, /adddays, /newuser (and its plans and quote), /inactive, /activate (and their quotes), /plans and
+ * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /adddaysquote, /adddays, /refillquote, /refill, /addonquote, /addon, /newuser (and its plans and quote), /inactive, /activate (and their quotes), /plans and
  * /sessions to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
@@ -45,6 +45,10 @@ const routes = {
   "/resetfup": { handler: handlePriced("resetfup", charge, quotes), pi: writer },
   "/adddaysquote": { handler: handlePriced("adddays", quote, quotes), pi: writer },
   "/adddays": { handler: handlePriced("adddays", charge, quotes), pi: writer },
+  "/refillquote": { handler: handlePriced("refill", quote, quotes), pi: writer },
+  "/refill": { handler: handlePriced("refill", charge, quotes), pi: writer },
+  "/addonquote": { handler: handlePriced("addon", quote, quotes), pi: writer },
+  "/addon": { handler: handlePriced("addon", charge, quotes), pi: writer },
   "/speeds": { handler: handleSpeeds, pi: writer },
   "/changeservicequote": { handler: handlePriced("changeservice", quote, quotes), pi: writer },
   "/changeservice": { handler: handlePriced("changeservice", charge, quotes), pi: writer },
