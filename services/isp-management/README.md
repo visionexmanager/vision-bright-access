@@ -14,7 +14,7 @@ public site, and the public WhatsApp assistant has no route into it.
 | --- | --- |
 | Service code, schema, RBAC, audit chain, WhatsApp admin, kill switch, admin UI | **Built and tested locally** (113 automated tests, in-process PostgreSQL) |
 | PI read adapter | Built against the **API paths the PI web app itself calls**. Response shapes were never observed (no credentials during discovery), so field mapping is tolerant and fails safe to `UNKNOWN`. Run `npm run pi:probe` with a read-only account to replace the guesses with facts. |
-| Owner desk on WhatsApp | The separate bridge (`src/bridge.ts`) answers **customer status**, **ping**, a **subscriber summary** and **who expires soon**, and does **Reset MAC**, **disconnect** and **reset FUP** by exact username, behind a confirm. Nothing else it can send changes a subscriber. |
+| Owner desk on WhatsApp | The separate bridge (`src/bridge.ts`) answers **customer status**, **ping**, a **subscriber summary** and **who expires soon**, and does **Reset MAC**, **disconnect** and **reset FUP** by exact username, behind a confirm. **Renewal check** asks PI about a renewal and renews nothing. Nothing else it can send changes a subscriber. |
 | PI write operations (this service) | **Not implemented on purpose.** PI's bulk-action payloads were never observed. Writes are driven by a captured template file; with none, every write reports "not available". |
 | Deployed to Hetzner | **No.** Needs inputs only the owner can give — see `docs/DEPLOYMENT.md`, "What is still required". |
 | WhatsApp verified end to end | **No.** Needs Meta credentials and the relay hookup. Signature, replay, enrolment, unlock and the full button flow are tested with a recording sender. |

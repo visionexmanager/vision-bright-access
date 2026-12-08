@@ -181,7 +181,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "disconnect", "resetfup", "summary", "expiring"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "disconnect", "resetfup", "renewcheck", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -189,6 +189,13 @@ describe("the flow", () => {
       expect(step.run).toEqual(read ? { action, kind: "username", value: "ankiun120" } : null);
       expect(step.pending?.stage).toBe(read ? undefined : "await_confirm");
     }
+  });
+
+  it("checks a renewal on the username alone, with no confirm because nothing changes", () => {
+    let step = ispStep(null, tap("isp:a:renewcheck:en"), nonce);
+    expect(step.pending).toMatchObject({ action: "renewcheck", kind: "username", stage: "await_value" });
+    step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    expect(step.run).toEqual({ action: "renewcheck", kind: "username", value: "ankiun120" });
   });
 
   it("answers a whole-list read on the tap, in the language of the menu", () => {

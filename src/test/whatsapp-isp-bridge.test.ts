@@ -113,6 +113,13 @@ describe("the ISP desk's connected executor", () => {
     expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en")).toContain("Your balance: 41.5 USD");
   });
 
+  it("says first that a renewal check renewed nothing", async () => {
+    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", lines: ["price: 15"] });
+    const result = await ispExecutor("en", { read, fetchImpl })({ action: "renewcheck", kind: "username", value: "cust1" });
+    expect(result).toEqual({ ok: true, detail: "Nothing was renewed; this is only a check.\nUsername: cust1\nprice: 15" });
+    expect(String(fetchImpl.mock.calls[0])).toContain("/isp/renewcheck");
+  });
+
   it("is bounded again at the processor", () => {
     expect(checkIspRequest({ kind: "username", value: " a " })).toEqual({ ok: true, kind: "username", value: "a" });
     expect(checkIspRequest({ kind: "id", value: "a" }).ok).toBe(false);

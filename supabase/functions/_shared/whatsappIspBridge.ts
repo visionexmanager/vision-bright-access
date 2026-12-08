@@ -147,6 +147,17 @@ export function ispPingDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
 }
 
+/** The first line says nothing was renewed: the desk's heading reads "done". */
+export function ispRenewCheckDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+  const ar = lang === "ar";
+  const lines = answer.lines?.length ? answer.lines : [ar ? "PI ما رجّع تفاصيل." : "PI returned no details."];
+  return [
+    ar ? "ما تجدّد شي، هيدا فحص بس." : "Nothing was renewed; this is only a check.",
+    `${ar ? "المستخدم" : "Username"}: ${answer.username}`,
+    ...lines,
+  ].join("\n");
+}
+
 /** The changes this desk can make, and what to tell the owner after PI takes each. */
 const AFTER_CHANGE: Record<string, Record<IspLang, string>> = {
   resetmac: { ar: "خلّي الزبون يطفي الراوتر ويشغّله.", en: "Have the customer restart the router." },
@@ -169,7 +180,8 @@ export function ispExecutor(
     const list = action === "summary" || action === "expiring";
     const reads = list || action === "status" || action === "ping";
     const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
-    if (!reads && !change) return { ok: false, reason: "unsupported" };
+    const check = action === "renewcheck" && kind === "username";
+    if (!reads && !change && !check) return { ok: false, reason: "unsupported" };
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
@@ -195,6 +207,7 @@ export function ispExecutor(
       if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
+      if (check) return { ok: true, detail: ispRenewCheckDetail(answer, lang) };
       return { ok: true, detail: changeDetail(action, answer.username, lang) };
     } catch {
       return { ok: false, reason: "failed" };

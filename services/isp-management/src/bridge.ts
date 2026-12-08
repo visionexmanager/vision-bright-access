@@ -1,7 +1,7 @@
 /**
  * What stands behind the owner's WhatsApp ISP desk: "customer status", the
- * subscriber summary with who is about to expire, and three changes: "reset MAC",
- * "disconnect" and "reset FUP".
+ * subscriber summary with who is about to expire, three changes ("reset MAC",
+ * "disconnect", "reset FUP") and the "renewal check", which renews nothing.
  *
  * The reads are GETs of PI's own subscriber list. The client given to them is built so that nothing but the login can be anything other than
  * a GET. Reset MAC has its own client, which can send exactly one other request:
@@ -50,6 +50,12 @@ export function readOnlyClient(o: PiClientOptions): PiClient {
 const BULK_PATH = "/api/user/bulk/actions/";
 export const WRITE_OPS = ["resetmac", "disconnect", "resetfup"] as const;
 export type WriteOp = (typeof WRITE_OPS)[number];
+/**
+ * What the panel sends when its Renew dialog opens (seen 2026-10-28): a question,
+ * not the renewal. The renewal itself ("renew") has never been seen and is not sent.
+ */
+const RENEW_CHECK = "renewcheck";
+const SENDABLE: readonly unknown[] = [...WRITE_OPS, RENEW_CHECK];
 const bulkBody = (op: unknown, username: unknown) => ({ op, ids: [{ username }] });
 
 export function writeClient(o: PiClientOptions): PiClient {
@@ -65,7 +71,7 @@ export function writeClient(o: PiClientOptions): PiClient {
         const { op, ids } = JSON.parse(sent) as { op?: unknown; ids?: { username?: unknown }[] };
         const username = ids?.[0]?.username;
         // Byte for byte: another operation, a second id or an extra field is refused.
-        const allowed = (WRITE_OPS as readonly unknown[]).includes(op);
+        const allowed = SENDABLE.includes(op);
         if (allowed && typeof username === "string" && username && sent === JSON.stringify(bulkBody(op, username))) return f(url, init);
       }
       return Promise.reject(new Error("not allowed"));
@@ -181,6 +187,19 @@ export async function ping(pi: PiClient, kind: "username" | "name", value: strin
   const reply = await pi.get(PING_PATH, { username });
   if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false, reason: "pi_refused" };
   return { ok: true, found: 1, username, lines: pingLines(reply) };
+}
+
+/** PI's answer about renewing one subscriber, as lines for the owner. Nothing is renewed. */
+export async function renewCheck(pi: PiClient, value: string): Promise<PingAnswer> {
+  const matches = await search(pi, "username", value);
+  if (matches === null) return { ok: false, reason: "unavailable" };
+  const [row] = matches;
+  if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
+  const { username } = mapCustomer(row)!;
+  const reply = (await pi.request("POST", BULK_PATH, { body: bulkBody(RENEW_CHECK, username) })) as { success?: unknown; message?: unknown } | null;
+  if (reply === null) return { ok: false, reason: "pi_refused" };
+  // A refusal is an answer too (not enough balance, say): its message is what to read.
+  return { ok: true, found: 1, username, lines: pingLines(reply.success === false ? { body: reply.message } : reply) };
 }
 
 export interface Expiring {
@@ -310,6 +329,11 @@ export const handleWrite =
   (op: WriteOp) =>
   (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<WriteAnswer>> =>
     handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => bulkAction(pi, op, value));
+
+/** POST /renewcheck. */
+export function handleRenewCheck(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PingAnswer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => renewCheck(pi, value));
+}
 
 /** POST /ping. */
 export function handlePing(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PingAnswer>> {
