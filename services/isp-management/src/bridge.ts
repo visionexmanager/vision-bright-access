@@ -51,13 +51,15 @@ export function readOnlyClient(o: PiClientOptions): PiClient {
 const BULK_PATH = "/api/user/bulk/actions/";
 export const WRITE_OPS = ["resetmac", "disconnect"] as const;
 export type WriteOp = (typeof WRITE_OPS)[number];
-/** The changes PI charges for, and the question the panel asks before each (changes nothing). */
-const PRICED = { renew: "renewcheck", resetfup: "checkresetfup" } as const;
-export type PricedOp = keyof typeof PRICED;
-/** Every operation whose body is `ids: [{ username }]`; "renew" has its own. */
-const BY_NAME: readonly unknown[] = [...WRITE_OPS, "resetfup", ...Object.values(PRICED)];
+/** The changes PI charges for. Before each, the panel asks what it costs (changes nothing). */
+export type PricedOp = "renew" | "resetfup" | "changeservice";
+/** Every operation whose body is `ids: [{ username }]`; renew and the speed change have their own. */
+const BY_NAME: readonly unknown[] = [...WRITE_OPS, "resetfup", "renewcheck", "checkresetfup"];
 const bulkBody = (op: unknown, username: unknown) => ({ op, ids: [{ username }] });
 const renewBody = (username: unknown, service: unknown) => ({ op: "renew", ids: [{ username, service }] });
+// As the panel sends them: the question carries the plan as text, the change as a number.
+const changeCheckBody = (username: unknown, service: unknown) => ({ op: "checkchangeservice", username, service });
+const changeBody = (username: unknown, service: unknown) => ({ op: "changeservice", data: { username, service } });
 const isServiceId = (v: unknown) => (typeof v === "number" && Number.isInteger(v)) || (typeof v === "string" && /^\d{1,9}$/.test(v));
 
 export function writeClient(o: PiClientOptions): PiClient {
@@ -70,12 +72,20 @@ export function writeClient(o: PiClientOptions): PiClient {
       if (method === "GET" || (method === "POST" && pathname === "/api/token/")) return f(url, init);
       if (method === "POST" && pathname === BULK_PATH) {
         const sent = String(init?.body ?? "");
-        const { op, ids } = JSON.parse(sent) as { op?: unknown; ids?: { username?: unknown; service?: unknown }[] };
-        const username = ids?.[0]?.username;
-        const service = ids?.[0]?.service;
+        type One = { username?: unknown; service?: unknown };
+        const asked = JSON.parse(sent) as One & { op?: unknown; ids?: One[]; data?: One };
+        const { op } = asked;
+        const one = (op === "checkchangeservice" ? asked : op === "changeservice" ? asked.data : asked.ids?.[0]) ?? {};
+        const { username, service } = one;
         // Byte for byte: another operation, a second id or an extra field is refused.
         const expected =
-          op === "renew" ? isServiceId(service) && renewBody(username, service) : BY_NAME.includes(op) && bulkBody(op, username);
+          op === "renew"
+            ? isServiceId(service) && renewBody(username, service)
+            : op === "checkchangeservice"
+              ? typeof service === "string" && isServiceId(service) && changeCheckBody(username, service)
+              : op === "changeservice"
+                ? typeof service === "number" && isServiceId(service) && changeBody(username, service)
+                : BY_NAME.includes(op) && bulkBody(op, username);
         if (expected && typeof username === "string" && username && sent === JSON.stringify(expected)) return f(url, init);
       }
       return Promise.reject(new Error("not allowed"));
@@ -200,12 +210,20 @@ export async function ping(pi: PiClient, kind: "username" | "name", value: strin
   return { ok: true, found: 1, ...who, lines: pingLines(reply) };
 }
 
+export interface Speed {
+  id: number;
+  name: string;
+  price?: string;
+}
+/** "r": the plan is chosen as part of renewing. "c": the plan of a running account is changed. */
+export type SpeedMode = "r" | "c";
+
 export type PricedAnswer =
-  | ({ ok: true; found: number; total?: number; plan?: string; currency?: string; balance?: number } & Partial<Who>)
+  | ({ ok: true; found: number; total?: number; plan?: string; currency?: string; balance?: number; mode?: SpeedMode; speeds?: Speed[] } & Partial<Who>)
   | { ok: false; reason: string; message?: string };
 
 /** What was quoted, waiting for the owner's confirm. In memory only: a restart forgets it. */
-export type Quotes = Map<string, { print: string; at: number }>;
+export type Quotes = Map<string, { print: string; at: number; service?: number }>;
 export const QUOTE_MINUTES = 10;
 
 interface Row {
@@ -233,26 +251,88 @@ function rowFor(reply: Reply, username: string): Row | undefined {
 const refused = (message: unknown) => ({ ok: false as const, reason: "pi_refused", message: text(message, 200) });
 const money = (v: unknown) => (v === undefined || v === null || v === "" ? 0 : Number(v));
 
-/** Asks PI what a charged change would cost, and builds the one request that would make it. */
-async function offer(pi: PiClient, op: PricedOp, username: string) {
-  const reply = (await pi.request("POST", BULK_PATH, { body: bulkBody(PRICED[op], username) })) as Reply;
+/** The renewal question's row for this subscriber, or PI's refusal. */
+async function check(pi: PiClient, op: "renewcheck" | "checkresetfup", username: string) {
+  const reply = (await pi.request("POST", BULK_PATH, { body: bulkBody(op, username) })) as Reply;
   const row = rowFor(reply, username);
-  if (!reply || reply.success === false || !row) return refused(reply?.message);
-  if (row.success === false) return refused(row.msg);
+  if (!reply || reply.success === false || !row) return { no: refused(reply?.message) };
+  if (row.success === false) return { no: refused(row.msg) };
+  return { row };
+}
+
+interface PlanRow {
+  service_id?: unknown;
+  shortname?: unknown;
+  price?: unknown;
+  freetime_price?: unknown;
+}
+
+const PLANS_PATH = "/api/user/services/";
+
+/** Plan rows as choices; one without a number or a name cannot be chosen. */
+function speedsFrom(rows: PlanRow[]): Speed[] {
+  return rows
+    .filter((p) => isServiceId(p?.service_id) && text(p.shortname, 60))
+    .map((p) => ({ id: Number(p.service_id), name: text(p.shortname, 60)!, price: text(String(p.price ?? ""), 20) }))
+    .slice(0, 60);
+}
+
+/**
+ * The plans this subscriber can be moved to. PI offers them inside the renewal
+ * itself once an account has expired; a running account changes plan on its own.
+ */
+async function choices(pi: PiClient, username: string) {
+  const asked = await check(pi, "renewcheck", username);
+  if (!asked.row) return asked.no;
+  const offered = Array.isArray(asked.row.services) ? (asked.row.services as PlanRow[]) : [];
+  if (offered.length) return { ok: true as const, mode: "r" as SpeedMode, speeds: speedsFrom(offered) };
+  const reply = await pi.get(PLANS_PATH, { username });
+  if (reply === null) return { ok: false as const, reason: "unavailable" };
+  const current = Number(asked.row.service_id);
+  return { ok: true as const, mode: "c" as SpeedMode, speeds: speedsFrom(unwrapList(reply) as PlanRow[]).filter((p) => p.id !== current) };
+}
+
+/** Asks PI what a charged change would cost, and builds the one request that would make it. */
+async function offer(pi: PiClient, op: PricedOp, username: string, service?: number) {
+  if (op === "changeservice") {
+    if (service === undefined) return { ok: false as const, reason: "bad_service" };
+    const open = await choices(pi, username);
+    if (!open.ok) return open;
+    const chosen = open.mode === "c" ? open.speeds.find((p) => p.id === service) : undefined;
+    if (!chosen) return { ok: false as const, reason: "bad_service" };
+    const reply = (await pi.request("POST", BULK_PATH, { body: changeCheckBody(username, String(service)) })) as Reply;
+    const cost = reply?.body as { price?: unknown; freetime_price?: unknown } | undefined;
+    if (!reply || reply.success === false) return refused(reply?.message);
+    // Negative is money back to the reseller.
+    const total = money(cost?.price) + money(cost?.freetime_price);
+    if (cost?.price === undefined || cost.price === null || !Number.isFinite(total)) return { ok: false as const, reason: "no_price" };
+    return { ok: true as const, body: changeBody(username, service), total: Math.round(total * 100) / 100, plan: chosen.name };
+  }
+  const asked = await check(pi, op === "renew" ? "renewcheck" : "checkresetfup", username);
+  if (!asked.row) return asked.no;
+  const { row } = asked;
   if (op === "resetfup") {
     // As the panel shows it: no price on the row is no charge.
     const total = money(row.price);
     if (!Number.isFinite(total)) return { ok: false as const, reason: "no_price" };
     return { ok: true as const, body: bulkBody(op, username), total, plan: undefined };
   }
-  // An expired account can offer other plans; choosing one is the owner's, in PI.
-  const services = Array.isArray(row.services) ? (row.services as { service_id?: unknown }[]) : [];
-  if (services.length && !services.some((s) => s?.service_id === row.service_id)) return { ok: false as const, reason: "choose_service" };
-  const total = money(row.price) + money(row.freetime_price) + money(row.static_price) + money(row.addon_price);
-  if (row.price === undefined || row.price === null || !Number.isFinite(total) || !isServiceId(row.service_id)) {
+  // An expired account can offer other plans; the choosing is the owner's.
+  const services = Array.isArray(row.services) ? (row.services as PlanRow[]) : [];
+  const chosen = service === undefined ? undefined : services.find((s) => Number(s?.service_id) === service);
+  if (service !== undefined && !chosen) return { ok: false as const, reason: "bad_service" };
+  if (!chosen && services.length && !services.some((s) => s?.service_id === row.service_id)) {
+    return { ok: false as const, reason: "choose_service" };
+  }
+  // A chosen plan brings its own price and free time; the address and add-ons stay the account's.
+  const plan = chosen
+    ? { id: chosen.service_id, price: chosen.price, freetime: chosen.freetime_price, name: chosen.shortname }
+    : { id: row.service_id, price: row.price, freetime: row.freetime_price, name: row.servicename };
+  const total = money(plan.price) + money(plan.freetime) + money(row.static_price) + money(row.addon_price);
+  if (plan.price === undefined || plan.price === null || !Number.isFinite(total) || !isServiceId(plan.id)) {
     return { ok: false as const, reason: "no_price" };
   }
-  return { ok: true as const, body: renewBody(username, row.service_id), total: Math.round(total * 100) / 100, plan: text(row.servicename, 60) };
+  return { ok: true as const, body: renewBody(username, plan.id), total: Math.round(total * 100) / 100, plan: text(plan.name, 60) };
 }
 
 async function subscriberNamed(pi: PiClient, value: string): Promise<{ who: Who; answer?: undefined } | { answer: PricedAnswer; who?: undefined }> {
@@ -263,16 +343,30 @@ async function subscriberNamed(pi: PiClient, value: string): Promise<{ who: Who;
   return { who: whoIs(row) };
 }
 
+/** The plans the owner can choose for one subscriber. Changes nothing. */
+export async function speeds(pi: PiClient, value: string): Promise<PricedAnswer> {
+  const named = await subscriberNamed(pi, value);
+  if (named.answer) return named.answer;
+  const open = await choices(pi, named.who.username);
+  if (!open.ok) return open;
+  return { found: 1, ...named.who, ...open };
+}
+
 /** The price of a charged change, remembered so the confirm can be held to it. */
-export async function quote(pi: PiClient, quotes: Quotes, op: PricedOp, value: string, now = Date.now()): Promise<PricedAnswer> {
+export async function quote(pi: PiClient, quotes: Quotes, op: PricedOp, value: string, now = Date.now(), service?: number): Promise<PricedAnswer> {
   const named = await subscriberNamed(pi, value);
   if (named.answer) return named.answer;
   const { who } = named;
   const { username } = who;
   quotes.delete(`${op}:${username}`);
-  const asked = await offer(pi, op, username);
+  const asked = await offer(pi, op, username, service);
+  // No plan to renew on until one is chosen: answer with the choices instead of a price.
+  if (!asked.ok && asked.reason === "choose_service") {
+    const open = await choices(pi, username);
+    return open.ok ? { found: 1, ...who, ...open } : open;
+  }
   if (!asked.ok) return asked;
-  quotes.set(`${op}:${username}`, { print: JSON.stringify([asked.body, asked.total]), at: now });
+  quotes.set(`${op}:${username}`, { print: JSON.stringify([asked.body, asked.total]), at: now, service });
   const wallet = unwrapObject(await pi.get(MONEY_PATH).catch(() => null));
   return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan, currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
 }
@@ -292,7 +386,8 @@ export async function charge(pi: PiClient, quotes: Quotes, op: PricedOp, value: 
   // Spent here, with no await in between, so a second confirm finds nothing.
   quotes.delete(key);
   if (!seen || now - seen.at > QUOTE_MINUTES * 60_000) return { ok: false, reason: "quote_expired" };
-  const asked = await offer(pi, op, username);
+  // The plan is the one that was quoted: a confirm cannot name another.
+  const asked = await offer(pi, op, username, seen.service);
   if (!asked.ok) return asked;
   if (JSON.stringify([asked.body, asked.total]) !== seen.print) return { ok: false, reason: "price_changed" };
   let reply: Reply;
@@ -304,7 +399,9 @@ export async function charge(pi: PiClient, quotes: Quotes, op: PricedOp, value: 
   if (reply?.success === false) return refused(reply.message);
   const row = rowFor(reply, username);
   if (row?.success === false) return refused(row.msg);
-  if (row?.success !== true) return { ok: false, reason: "unsure" };
+  // A speed change is about one account and may answer without a row for it.
+  const done = row ? row.success === true : op === "changeservice" && reply?.success === true;
+  if (!done) return { ok: false, reason: "unsure" };
   return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan };
 }
 
@@ -320,7 +417,6 @@ export interface Session {
 export type PlansAnswer = ({ ok: true; found: number; plans?: Plan[] } & Partial<Who>) | { ok: false; reason: string };
 export type SessionsAnswer = ({ ok: true; found: number; sessions?: Session[] } & Partial<Who>) | { ok: false; reason: string };
 
-const PLANS_PATH = "/api/user/services/";
 const SESSIONS_PATH = "/api/sessions/list";
 
 /** One GET about one subscriber of the owner's, by exact username. */
@@ -450,12 +546,12 @@ async function handle<A>(
   offeredToken: string,
   rawBody: string,
   kinds: readonly string[],
-  run: (kind: "username" | "name", value: string) => Promise<A>,
+  run: (kind: "username" | "name", value: string, service?: number) => Promise<A>,
 ): Promise<Handled<A>> {
   if (!tokenMatches(expectedToken, offeredToken)) {
     return { code: 401, answer: { ok: false, reason: "unauthorised" } };
   }
-  let body: { kind?: unknown; value?: unknown };
+  let body: { kind?: unknown; value?: unknown; service?: unknown };
   try {
     body = JSON.parse(rawBody) as typeof body;
   } catch {
@@ -465,8 +561,12 @@ async function handle<A>(
   if (typeof body.kind !== "string" || !kinds.includes(body.kind) || !value || value.length > 80) {
     return { code: 422, answer: { ok: false, reason: "bad_request" } };
   }
+  const { service } = body;
+  if (service !== undefined && !(Number.isInteger(service) && (service as number) > 0 && (service as number) < 1e9)) {
+    return { code: 422, answer: { ok: false, reason: "bad_request" } };
+  }
   try {
-    return { code: 200, answer: await run(body.kind as "username" | "name", value) };
+    return { code: 200, answer: await run(body.kind as "username" | "name", value, service as number | undefined) };
   } catch {
     // The reason can carry an address or a response, so it stays here.
     return { code: 200, answer: { ok: false, reason: "pi_failed" } };
@@ -484,11 +584,19 @@ export const handleWrite =
   (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<WriteAnswer>> =>
     handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => bulkAction(pi, op, value));
 
-/** POST /renewquote, /renew, /resetfupquote, /resetfup. */
+/** POST /renewquote, /renew, /resetfupquote, /resetfup, /changeservicequote, /changeservice. */
 export const handlePriced =
-  (op: PricedOp, step: typeof quote, quotes: Quotes) =>
+  (op: PricedOp, step: typeof quote | typeof charge, quotes: Quotes) =>
   (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PricedAnswer>> =>
-    handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => step(pi, quotes, op, value));
+    handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value, service) =>
+      // Only a question names a plan; the charge takes the one that was quoted.
+      step === quote ? quote(pi, quotes, op, value, Date.now(), service) : charge(pi, quotes, op, value),
+    );
+
+/** POST /speeds. */
+export function handleSpeeds(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PricedAnswer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => speeds(pi, value));
+}
 
 /** POST /plans. */
 export function handlePlans(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PlansAnswer>> {

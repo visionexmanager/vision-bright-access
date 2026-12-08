@@ -10,6 +10,7 @@ import {
   ispConfirmMessage,
   ispMenuMessage,
   ispResultText,
+  ispSpeedsMessage,
   ispStep,
   parseIspAnswer,
   parseIspCommand,
@@ -198,6 +199,45 @@ describe("the flow", () => {
       expect(step.run).toEqual(read ? { action, kind: "username", value: "ankiun120" } : null);
       expect(step.pending?.stage).toBe(read ? undefined : "await_confirm");
     }
+  });
+
+  it("offers another speed on a renewal's confirm, and prices the one chosen", () => {
+    let step = ispStep(null, tap("isp:a:renew:ar"), nonce);
+    step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    const waiting = step.pending!;
+    const buttons = (m: ReturnType<typeof ispConfirmMessage>) => (m.interactive as { action: { buttons: { reply: { id: string; title: string } }[] } }).action.buttons;
+    expect(buttons(ispConfirmMessage(waiting, "Price")).map((b) => b.reply.title)).toEqual(["تأكيد", "تغيير السرعة", "إلغاء"]);
+
+    // Asking for the list changes nothing about what is waiting.
+    step = ispStep(waiting, tap(buttons(ispConfirmMessage(waiting, "Price"))[1].reply.id), nonce);
+    expect(step.pending).toEqual(waiting);
+    expect(step.run).toEqual({ action: "renew", kind: "username", value: "ankiun120", speeds: true, page: 0 });
+
+    const list = ispSpeedsMessage(waiting, { mode: "c", list: [{ id: 9, name: "20M", price: "20" }] });
+    const rows = (list.interactive as { action: { sections: { rows: { id: string; title: string }[] }[] } }).action.sections[0].rows;
+    expect(rows.map((r) => r.title)).toEqual(["20M", "إلغاء"]);
+
+    // A running account: choosing prices a speed change, with a new confirm.
+    step = ispStep(waiting, tap(rows[0].id), nonce);
+    expect(step.run).toEqual({ action: "changeservice", kind: "username", value: "ankiun120", quote: true, service: 9 });
+    expect(step.pending?.nonce).not.toBe(waiting.nonce);
+    expect(ispConfirmMessage(step.pending!, "Price").text).toContain("مش تجديد");
+    // The renewal's confirm, still on screen, is now dead.
+    expect(ispStep(step.pending, tap(ispConfirmId(waiting.nonce)), nonce).run).toBeNull();
+    expect(ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce).run).toEqual({
+      action: "changeservice", kind: "username", value: "ankiun120",
+    });
+  });
+
+  it("keeps a long speed list inside WhatsApp's ten rows, page by page", () => {
+    const pending: IspPending = { action: "renew", kind: "username", value: "a", stage: "await_confirm", nonce: "abcdef123456", lang: "en" };
+    const list = Array.from({ length: 11 }, (_, i) => ({ id: i + 1, name: `Plan ${i + 1}` }));
+    const rows = (page: number) =>
+      (ispSpeedsMessage(pending, { mode: "r", list }, page).interactive as { action: { sections: { rows: { id: string; title: string }[] }[] } }).action
+        .sections[0].rows;
+    expect(rows(0)).toHaveLength(10);
+    expect(rows(1).map((r) => r.title)).toEqual(["Plan 9", "Plan 10", "Plan 11", "More speeds", "Cancel"]);
+    expect(parseIspTap(rows(0)[8].id)).toEqual({ type: "speeds", nonce: pending.nonce, page: 1 });
   });
 
   it("asks the price of a charged change first, and charges only on the confirm", () => {

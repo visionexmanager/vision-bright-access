@@ -127,6 +127,27 @@ describe("the ISP desk's connected executor", () => {
     expect(await run({ action: "resetfup", kind: "name", value: "x" })).toEqual({ ok: false, reason: "unsupported" });
   });
 
+  it("lists speeds on their own route, and prices the chosen one", async () => {
+    const choices = { ok: true, found: 1, username: "cust1", mode: "c", speeds: [{ id: 9, name: "20M", price: "20" }] };
+    const fetchImpl = answer(choices);
+    const run = ispExecutor("en", { read, fetchImpl });
+    expect(await run({ ...renew, speeds: true })).toEqual({ ok: true, speeds: { mode: "c", list: choices.speeds } });
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/speeds");
+
+    const quoting = answer({ ...offer, total: -2.5 });
+    const result = await ispExecutor("en", { read, fetchImpl: quoting })({ ...renew, action: "changeservice", quote: true, service: 9 });
+    expect(result).toMatchObject({ ok: true });
+    expect((result as { detail: string }).detail).toContain("Back to your balance: 2.5 USD");
+    const [url, init] = quoting.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://visionex.app/internal/media/isp/changeservicequote");
+    expect(JSON.parse(String(init.body))).toEqual({ kind: "username", value: "cust1", service: 9 });
+    expect(checkIspRequest({ kind: "username", value: "a", service: 9 })).toEqual({ ok: true, kind: "username", value: "a", service: 9 });
+    expect(checkIspRequest({ kind: "username", value: "a", service: "9" }).ok).toBe(false);
+
+    const none = answer({ ...choices, speeds: [] });
+    expect(await ispExecutor("en", { read, fetchImpl: none })({ ...renew, speeds: true })).toEqual({ ok: false, reason: "no_speeds" });
+  });
+
   it("says first that a renewal check renewed nothing", async () => {
     const fetchImpl = answer(offer);
     const result = await ispExecutor("en", { read, fetchImpl })({ action: "renewcheck", kind: "username", value: "cust1" });

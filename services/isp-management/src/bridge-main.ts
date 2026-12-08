@@ -1,13 +1,13 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
  * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
- * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /plans and
+ * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /plans and
  * /sessions to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { charge, handlePing, handlePlans, handlePriced, handleSessions, handleStatus, handleSummary, handleWrite, quote, readOnlyClient, writeClient, type Quotes } from "./bridge.js";
+import { charge, handlePing, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleSummary, handleWrite, quote, readOnlyClient, writeClient, type Quotes } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -34,6 +34,9 @@ const routes = {
   "/renew": { handler: handlePriced("renew", charge, quotes), pi: writer },
   "/resetfupquote": { handler: handlePriced("resetfup", quote, quotes), pi: writer },
   "/resetfup": { handler: handlePriced("resetfup", charge, quotes), pi: writer },
+  "/speeds": { handler: handleSpeeds, pi: writer },
+  "/changeservicequote": { handler: handlePriced("changeservice", quote, quotes), pi: writer },
+  "/changeservice": { handler: handlePriced("changeservice", charge, quotes), pi: writer },
 };
 
 createServer((req, res) => {

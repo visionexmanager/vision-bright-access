@@ -23,6 +23,7 @@ import {
   ISP_PENDING_MINUTES,
   ispConfirmMessage,
   ispResultText,
+  ispSpeedsMessage,
   ispStep,
   parseIspCommand,
   parseIspTap,
@@ -766,6 +767,11 @@ async function handleIspOwner(
       entity_id: null,
       metadata: { action: step.run.action, kind: step.run.kind, ok: !("reason" in result), reason: "reason" in result ? result.reason : null },
     });
+    // Plans to choose from: the step keeps waiting for the choice.
+    if (step.pending && !("reason" in result) && result.speeds) {
+      if (canSend) await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, ispSpeedsMessage(step.pending, result.speeds, step.run.page));
+      return true;
+    }
     // A price asked for ahead of a confirm: show it with the buttons, or drop the step.
     if (step.run.quote && step.pending) {
       if (!("reason" in result)) {

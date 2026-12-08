@@ -62,6 +62,11 @@ none of these has been sent by us unless the desk says it works. All go to
 - `renewcheck` answers `body.data[]` with `username, service_id, price, freetime_price,
   static_price, addon_price, servicename`, and `services[]` when the account has
   expired and a service has to be chosen. The charge is the sum of the four prices.
+- The renewal dialog offers `services[]` as a choice and renews on the chosen
+  `service_id`, at that entry's `price` and `freetime_price`. A running account has no
+  such list: its plans come from `GET /api/user/services/` and are changed with
+  `changeservice`. The panel sends `service` as text in `checkchangeservice` and as a
+  number in `changeservice`.
 - `checkchangeservice` answers `body` with `price, freetime_price, pending_refills,
   current_period_price, pending_refills_price`; a negative total is refunded to the reseller.
 - `inactive` is a **toggle**: an active user is blocked and disconnected, a blocked one is

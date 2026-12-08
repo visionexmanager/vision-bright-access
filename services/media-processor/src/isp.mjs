@@ -19,6 +19,9 @@ export const ISP_ROUTES = {
   "/isp/renewquote": { bridge: "/renewquote", kinds: ["username"] },
   "/isp/renew": { bridge: "/renew", kinds: ["username"] },
   "/isp/resetfupquote": { bridge: "/resetfupquote", kinds: ["username"] },
+  "/isp/speeds": { bridge: "/speeds", kinds: ["username"] },
+  "/isp/changeservicequote": { bridge: "/changeservicequote", kinds: ["username"] },
+  "/isp/changeservice": { bridge: "/changeservice", kinds: ["username"] },
   "/isp/plans": { bridge: "/plans", kinds: ["username"] },
   "/isp/sessions": { bridge: "/sessions", kinds: ["username"] },
 };
@@ -31,14 +34,18 @@ export function checkIspRequest(body, kinds = ISP_ROUTES["/isp/status"].kinds) {
   const value = typeof body?.value === "string" ? body.value.trim() : "";
   if (!kinds.includes(kind)) return { ok: false, reason: "bad_kind" };
   if (!value || value.length > 80) return { ok: false, reason: "bad_value" };
-  return { ok: true, kind, value };
+  // A chosen plan's number, when there is one.
+  const service = body.service;
+  if (service === undefined) return { ok: true, kind, value };
+  if (!Number.isInteger(service) || service <= 0 || service >= 1e9) return { ok: false, reason: "bad_value" };
+  return { ok: true, kind, value, service };
 }
 
 export async function askIspBridge({ url, token, request, path = "/status", fetchImpl = fetch }) {
   const response = await fetchImpl(`${url}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-isp-token": token },
-    body: JSON.stringify({ kind: request.kind, value: request.value }),
+    body: JSON.stringify({ kind: request.kind, value: request.value, service: request.service }),
     signal: AbortSignal.timeout(ISP_TIMEOUT_MS),
   });
   const answer = await response.json().catch(() => null);

@@ -29,7 +29,8 @@ export type IspLang = "ar" | "en";
 const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
 const MORE_PAGE = ["sessions", "renewcheck", "inactive"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
-export type IspAction = (typeof ISP_ACTIONS)[number];
+/** "changeservice" is reached from a renewal's "change speed", not from the menu. */
+export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice";
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
 const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions"]);
@@ -41,7 +42,17 @@ const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expir
 const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
 
 /** Charged for by PI: the price is asked first and shown with the confirm. */
-const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup"]);
+const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice"]);
+
+/** Their confirm also offers another plan. */
+const HAS_SPEEDS: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "changeservice"]);
+
+/** "r": the plan is part of the renewal. "c": a running account changes plan, without renewing. */
+export type IspSpeedMode = "r" | "c";
+export interface IspSpeeds {
+  mode: IspSpeedMode;
+  list: { id: number; name: string; price?: string }[];
+}
 
 export const ISP_ID_KINDS = ["username", "name"] as const;
 export type IspIdKind = (typeof ISP_ID_KINDS)[number];
@@ -66,13 +77,18 @@ export interface IspRequest {
   value: string;
   /** Ask the price only: the confirm comes after the answer. */
   quote?: boolean;
+  /** Ask which plans can be chosen, and which page of them to show. */
+  speeds?: boolean;
+  page?: number;
+  /** The plan chosen, on the question that prices it. */
+  service?: number;
 }
 
 export type IspResult =
-  | { ok: true; detail?: string }
+  | { ok: true; detail?: string; speeds?: IspSpeeds }
   | {
       ok: false;
-      reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "choose_service" | "stale" | "unsure";
+      reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "stale" | "unsure";
       detail?: string;
     };
 
@@ -90,6 +106,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   sessions: { ar: "آخر الجلسات", en: "Last sessions" },
   renewcheck: { ar: "فحص التجديد", en: "Renewal check" },
   renew: { ar: "تجديد الاشتراك", en: "Renew" },
+  changeservice: { ar: "تغيير السرعة", en: "Change speed" },
   disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
   inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
   resetfup: { ar: "تصفير الاستهلاك", en: "Reset FUP" },
@@ -105,6 +122,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   sessions: { ar: "آخر 5 مرات اتصل فيها", en: "The last 5 connections" },
   renewcheck: { ar: "قبل ما تجدّد، بدون تجديد", en: "Before renewing; renews nothing" },
   renew: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
+  changeservice: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
   resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
@@ -159,10 +177,20 @@ const T = {
   charges: { ar: "إذا أكّدت، بينسحب من رصيدك.", en: "Confirming charges your balance." },
   priceAbove: { ar: "السعر بالرسالة اللي قبل.", en: "The price is in the message above." },
   refused: { ar: "PI رفض الطلب، فما نفّذت شي.", en: "PI refused, so nothing was done." },
-  chooseService: {
-    ar: "هالزبون لازم تختارله الخدمة قبل التجديد، فما نفّذت شي. جدّده من PI.",
-    en: "This account needs a plan chosen first, so nothing was done. Renew it in PI.",
+  changeSpeed: { ar: "تغيير السرعة", en: "Change speed" },
+  changesNow: {
+    ar: "هيدا تغيير سرعة فورًا، مش تجديد. PI بيحسب فرق الأيام الباقية، وإذا نزّلت السرعة بيرجع الفرق إلك مش للزبون.",
+    en: "This changes the speed now; it is not a renewal. PI prices the remaining days, and a downgrade refunds you, not the customer.",
   },
+  speedsRenew: { ar: "اختر السرعة للتجديد:", en: "Choose the speed to renew on:" },
+  speedsChange: {
+    ar: "اشتراكه بعده شغّال، فاختيار السرعة بيغيّرها بدون تجديد. اختر:",
+    en: "This account is still running, so a new speed changes it without renewing. Choose:",
+  },
+  speedsButton: { ar: "السرعات", en: "Speeds" },
+  moreSpeeds: { ar: "سرعات أكتر", en: "More speeds" },
+  speedPrice: { ar: "سعر الباقة", en: "Plan price" },
+  noSpeeds: { ar: "PI ما عرض سرعات تانية لهالزبون.", en: "PI offers this account no other speed." },
   stale: {
     ar: "السعر تغيّر أو مرق عليه أكتر من 10 دقايق، فما نفّذت شي. ابدأ من /isp.",
     en: "The price changed or is more than 10 minutes old, so nothing was done. Start from /isp.",
@@ -183,6 +211,8 @@ export const ispActionId = (action: IspAction, lang: IspLang): string => `${ID_P
 export const ispKindId = (kind: IspIdKind): string => `${ID_PREFIX}k:${kind}`;
 export const ispConfirmId = (nonce: string): string => `${ID_PREFIX}y:${nonce}`;
 export const ispRejectId = (nonce: string): string => `${ID_PREFIX}n:${nonce}`;
+export const ispSpeedsId = (nonce: string, page = 0): string => `${ID_PREFIX}v:${nonce}:${page}`;
+export const ispSpeedId = (nonce: string, mode: IspSpeedMode, service: number): string => `${ID_PREFIX}s:${nonce}:${mode}:${service}`;
 export const ISP_CANCEL_ID = `${ID_PREFIX}x`;
 
 export type IspTap =
@@ -191,6 +221,8 @@ export type IspTap =
   | { type: "kind"; kind: IspIdKind }
   | { type: "confirm"; nonce: string }
   | { type: "reject"; nonce: string }
+  | { type: "speeds"; nonce: string; page: number }
+  | { type: "speed"; nonce: string; mode: IspSpeedMode; service: number }
   | { type: "cancel" };
 
 /** What a tapped id is, or null when it is not one of this desk's. */
@@ -212,6 +244,10 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   if (yes) return { type: "confirm", nonce: yes[1] };
   const no = /^isp:n:([A-Za-z0-9]{6,32})$/.exec(value);
   if (no) return { type: "reject", nonce: no[1] };
+  const list = /^isp:v:([A-Za-z0-9]{6,32}):(\d)$/.exec(value);
+  if (list) return { type: "speeds", nonce: list[1], page: Number(list[2]) };
+  const one = /^isp:s:([A-Za-z0-9]{6,32}):([rc]):([1-9]\d{0,8})$/.exec(value);
+  if (one) return { type: "speed", nonce: one[1], mode: one[2] as IspSpeedMode, service: Number(one[3]) };
   return null;
 }
 
@@ -312,8 +348,11 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   const lines = [`*${t(T.action, lang)}:* ${t(ACTION_LABEL[pending.action], lang)}`];
   // A quote names the customer itself, as PI spells it: what was typed would only repeat it.
   if (!quoted) lines.push(`*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`);
-  if (PRICED.has(pending.action)) lines.push(quoted ?? t(T.priceAbove, lang), t(T.charges, lang));
+  if (PRICED.has(pending.action)) {
+    lines.push(quoted ?? t(T.priceAbove, lang), t(pending.action === "changeservice" ? T.changesNow : T.charges, lang));
+  }
   const body = clip(lines.join("\n"), 1024);
+  const speeds = HAS_SPEEDS.has(pending.action);
   return {
     interactive: {
       type: "button",
@@ -321,11 +360,37 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
       action: {
         buttons: [
           { type: "reply", reply: { id: ispConfirmId(pending.nonce), title: t(T.confirm, lang) } },
-          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(T.reject, lang) } },
+          ...(speeds ? [{ type: "reply" as const, reply: { id: ispSpeedsId(pending.nonce), title: t(T.changeSpeed, lang) } }] : []),
+          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(speeds ? T.cancel : T.reject, lang) } },
         ],
       },
     },
     text: `${body}\n\n${t(T.replyHint, lang)}`,
+  };
+}
+
+/** The plans to choose from. Ten rows at most: eight plans, "more" when there are others, and cancel. */
+export function ispSpeedsMessage(pending: IspPending, speeds: IspSpeeds, page = 0): Tappable {
+  const { lang, nonce } = pending;
+  const pages = Math.max(1, Math.ceil(speeds.list.length / 8));
+  const shown = speeds.list.slice((page % pages) * 8, (page % pages) * 8 + 8);
+  const rows: { id: string; title: string; description?: string }[] = shown.map((p) => {
+    const price = p.price ? `${t(T.speedPrice, lang)}: ${p.price}` : "";
+    // A name too long for the title is said whole underneath.
+    const description = clip([[...p.name].length > 24 ? p.name : "", price].filter(Boolean).join(" · "), 72);
+    return { id: ispSpeedId(nonce, speeds.mode, p.id), title: clip(p.name, 24), ...(description ? { description } : {}) };
+  });
+  if (pages > 1) rows.push({ id: ispSpeedsId(nonce, ((page % pages) + 1) % pages), title: t(T.moreSpeeds, lang) });
+  rows.push({ id: ispRejectId(nonce), title: t(T.cancel, lang) });
+  const body = t(speeds.mode === "r" ? T.speedsRenew : T.speedsChange, lang);
+  return {
+    interactive: {
+      type: "list",
+      header: { type: "text", text: t(T.changeSpeed, lang) },
+      body: { text: body },
+      action: { button: t(T.speedsButton, lang), sections: [{ title: t(T.speedsButton, lang), rows }] },
+    },
+    text: [body, ...rows.map((row) => row.title)].join("\n"),
   };
 }
 
@@ -341,7 +406,7 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   if (result.reason === "not_connected") return t(T.notConnected, lang);
   if (result.reason === "unsupported") return t(T.unsupported, lang);
   if (result.reason === "not_found") return t(T.notFound, lang);
-  const known = { refused: T.refused, choose_service: T.chooseService, stale: T.stale, unsure: T.unsure } as const;
+  const known = { refused: T.refused, no_speeds: T.noSpeeds, stale: T.stale, unsure: T.unsure } as const;
   const said = t(known[result.reason as keyof typeof known] ?? T.failed, lang);
   return result.detail ? `${said}\n${clip(result.detail, 300)}` : said;
 }
@@ -428,12 +493,22 @@ export function ispStep(
       return idle(ispAskValue(tap.kind, pending.lang), next);
     }
 
-    // confirm / reject: only the step that carries this nonce, only at the confirm.
+    // confirm / reject / speeds: only the step that carries this nonce, only at the confirm.
     if (pending.stage !== "await_confirm" || tap.nonce !== pending.nonce) {
       return idle(t(T.expired, lang), pending);
     }
     if (tap.type === "reject") return idle(t(T.cancelled, lang), null);
     if (!pending.kind || !pending.value) return idle(t(T.expired, lang), null);
+    if (tap.type === "speeds" || tap.type === "speed") {
+      if (!HAS_SPEEDS.has(pending.action)) return idle(t(T.expired, lang), pending);
+      const who = { kind: pending.kind, value: pending.value };
+      if (tap.type === "speeds") {
+        return { pending, reply: null, run: { action: pending.action, ...who, speeds: true, page: tap.page } };
+      }
+      // A new nonce: the confirm on screen was for another plan.
+      const next: IspPending = { ...pending, action: tap.mode === "c" ? "changeservice" : "renew", nonce: newNonce() };
+      return { pending: next, reply: null, run: { action: next.action, ...who, quote: true, service: tap.service } };
+    }
     return {
       pending: null,
       reply: null,

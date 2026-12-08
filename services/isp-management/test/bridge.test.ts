@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charge, handlePing, handlePlans, handleSessions, quote, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
+import { charge, handlePing, handlePlans, handleSessions, quote, speeds, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -238,8 +238,12 @@ describe("ISP bridge: changes PI charges for", () => {
 
   it("does not choose a plan for an account that needs one, or invent a price", async () => {
     reset();
-    price = { service_id: 7, price: 15, services: [{ service_id: 9 }] };
-    expect(await quote(client(), quotes, "renew", "cust1")).toEqual({ ok: false, reason: "choose_service" });
+    price = { service_id: 7, price: 15, services: [{ service_id: 9, shortname: "20M", price: "20" }] };
+    expect(await quote(client(), quotes, "renew", "cust1")).toEqual({
+      ok: true, found: 1, username: "cust1", name: "Test One", mode: "r", speeds: [{ id: 9, name: "20M", price: "20" }],
+    });
+    // Nothing was priced, so there is nothing a confirm could charge.
+    expect(await charge(client(), quotes, "renew", "cust1")).toEqual({ ok: false, reason: "quote_expired" });
     price = { service_id: 7, services: [] };
     expect(await quote(client(), quotes, "renew", "cust1")).toEqual({ ok: false, reason: "no_price" });
     price = { success: false, msg: "Not enough balance" };
@@ -268,12 +272,98 @@ describe("ISP bridge: changes PI charges for", () => {
     expect(changes()).toEqual(['{"op":"resetfup","ids":[{"username":"cust1"}]}']);
   });
 
+  it("renews an expired account on the plan that was chosen, at that plan's price", async () => {
+    reset();
+    price = { service_id: 7, price: 15, static_price: 2, services: [{ service_id: 9, shortname: "20M", price: "20", freetime_price: 1 }] };
+    expect(await quote(client(), quotes, "renew", "cust1", Date.now(), 9)).toMatchObject({ total: 23, plan: "20M" });
+    expect(await charge(client(), quotes, "renew", "cust1")).toMatchObject({ ok: true, total: 23, plan: "20M" });
+    expect(changes()).toEqual(['{"op":"renew","ids":[{"username":"cust1","service":9}]}']);
+    // A plan PI did not offer is not one to price.
+    expect(await quote(client(), quotes, "renew", "cust1", Date.now(), 4)).toEqual({ ok: false, reason: "bad_service" });
+  });
+
+  it("cannot send a speed change in any shape but the panel's two", async () => {
+    reset();
+    for (const body of [
+      { op: "checkchangeservice", username: "cust1", service: 9 },
+      { op: "changeservice", data: { username: "cust1", service: "9" } },
+      { op: "changeservice", data: { username: "cust1", service: 9, free: true } },
+      { op: "changeservice", ids: [{ username: "cust1", service: 9 }] },
+    ]) {
+      await expect(client().request("POST", "/api/user/bulk/actions/", { body })).rejects.toThrow();
+    }
+    expect(sent).toEqual([]);
+  });
+
   it("cannot send a renewal with an extra field or an odd service", async () => {
     reset();
     for (const ids of [[{ username: "cust1" }], [{ username: "cust1", service: "all" }], [{ username: "cust1", service: 7, months: 12 }]]) {
       await expect(client().request("POST", "/api/user/bulk/actions/", { body: { op: "renew", ids } })).rejects.toThrow();
     }
     expect(sent).toEqual([]);
+  });
+});
+
+describe("ISP bridge: changing a running account's speed", () => {
+  const sent: string[] = [];
+  let cost: Record<string, unknown>;
+  let result: unknown;
+  const client = () =>
+    writeClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL, init?: RequestInit) => {
+        const path = new URL(String(url)).pathname;
+        if (path === "/api/token/") return new Response(JSON.stringify({ access: "t" }));
+        if (path === "/api/getmoney") return new Response(JSON.stringify({ success: true, body: { money: 100, currency: "USD" } }));
+        if (path === "/api/user/services/") {
+          const body = [{ id: 1, service_id: 7, shortname: "10M", price: "15" }, { id: 2, service_id: 9, shortname: "20M", price: "20" }];
+          return new Response(JSON.stringify({ success: true, body }));
+        }
+        if (init?.method !== "POST") return new Response(JSON.stringify({ success: true, body: { data: rows, itemscount: 2 } }));
+        const body = String(init.body);
+        sent.push(body);
+        if (body.includes('"renewcheck"')) return new Response(JSON.stringify({ success: true, body: { data: [{ username: "cust1", service_id: 7, price: 15 }] } }));
+        return new Response(JSON.stringify(body.includes('"checkchangeservice"') ? { success: true, body: cost } : result));
+      }) as typeof fetch,
+    });
+  const quotes: Quotes = new Map();
+  const changes = () => sent.filter((b) => b.includes('"op":"changeservice"'));
+  const reset = () => {
+    sent.length = 0;
+    quotes.clear();
+    cost = { price: -2.5, freetime_price: 0 };
+    result = { success: true };
+  };
+
+  it("offers every plan but the current one, and changes nothing by asking", async () => {
+    reset();
+    expect(await speeds(client(), "cust1")).toEqual({
+      ok: true, found: 1, username: "cust1", name: "Test One", mode: "c", speeds: [{ id: 9, name: "20M", price: "20" }],
+    });
+    expect(changes()).toEqual([]);
+  });
+
+  it("quotes the difference, a refund included, then sends the change once", async () => {
+    reset();
+    expect(await quote(client(), quotes, "changeservice", "cust1", Date.now(), 9)).toMatchObject({ total: -2.5, plan: "20M" });
+    expect(sent).toContain('{"op":"checkchangeservice","username":"cust1","service":"9"}');
+    expect(changes()).toEqual([]);
+    expect(await charge(client(), quotes, "changeservice", "cust1")).toMatchObject({ ok: true, plan: "20M" });
+    expect(await charge(client(), quotes, "changeservice", "cust1")).toEqual({ ok: false, reason: "quote_expired" });
+    expect(changes()).toEqual(['{"op":"changeservice","data":{"username":"cust1","service":9}}']);
+  });
+
+  it("refuses the current plan, a missing price, and calls a vague reply unsure", async () => {
+    reset();
+    expect(await quote(client(), quotes, "changeservice", "cust1", Date.now(), 7)).toEqual({ ok: false, reason: "bad_service" });
+    cost = {};
+    expect(await quote(client(), quotes, "changeservice", "cust1", Date.now(), 9)).toEqual({ ok: false, reason: "no_price" });
+    cost = { price: 4 };
+    await quote(client(), quotes, "changeservice", "cust1", Date.now(), 9);
+    result = {};
+    expect(await charge(client(), quotes, "changeservice", "cust1")).toEqual({ ok: false, reason: "unsure" });
   });
 });
 
