@@ -78,7 +78,7 @@ describe("ISP bridge: reset MAC", () => {
   it("sends the captured body for that one subscriber, in PI's spelling", async () => {
     writes.length = 0;
     const { answer } = await reset({ kind: "username", value: "CUST1" });
-    expect(answer).toEqual({ ok: true, found: 1, username: "cust1" });
+    expect(answer).toEqual({ ok: true, found: 1, username: "cust1", name: "Test One" });
     expect(writes).toEqual(['/api/user/bulk/actions/ {"op":"resetmac","ids":[{"username":"cust1"}]}']);
   });
 
@@ -213,7 +213,7 @@ describe("ISP bridge: changes PI charges for", () => {
     reset();
     expect(await charge(client(), quotes, "renew", "cust1")).toEqual({ ok: false, reason: "quote_expired" });
     expect(await quote(client(), quotes, "renew", "CUST1")).toEqual({
-      ok: true, found: 1, username: "cust1", total: 17, plan: "10M", currency: "USD", balance: 100,
+      ok: true, found: 1, username: "cust1", name: "Test One", total: 17, plan: "10M", currency: "USD", balance: 100,
     });
     expect(changes()).toEqual([]);
   });
@@ -299,7 +299,7 @@ describe("ISP bridge: plans and sessions", () => {
   const body = JSON.stringify({ kind: "username", value: "cust1" });
 
   it("gives the plans with their prices, and the sessions newest first", async () => {
-    expect((await handlePlans(client(), token, token, body)).answer).toEqual({ ok: true, found: 1, username: "cust1", plans: [{ name: "10M", price: "15" }] });
+    expect((await handlePlans(client(), token, token, body)).answer).toEqual({ ok: true, found: 1, username: "cust1", name: "Test One", plans: [{ name: "10M", price: "15" }] });
     expect((await handleSessions(client(), token, token, body)).answer).toMatchObject({
       sessions: [{ start: "2027-01-02 09:00", duration: "2h", total: "2 GB" }, { start: "2027-01-01 08:00" }],
     });
@@ -326,7 +326,7 @@ describe("ISP bridge: ping", () => {
   it("asks the panel's ping with a GET and passes its answer on, line by line", async () => {
     asked.length = 0;
     const { answer } = await run({ success: true, body: { result: "1 packet\n3 ms", password: "x", nested: { loss: 0 } } });
-    expect(answer).toEqual({ ok: true, found: 1, username: "cust1", lines: ["result: 1 packet", "result: 3 ms", "loss: 0"] });
+    expect(answer).toEqual({ ok: true, found: 1, username: "cust1", name: "Test One", lines: ["result: 1 packet", "result: 3 ms", "loss: 0"] });
     expect(asked.at(-1)).toBe("GET /api/user/ping/ cust1");
   });
 

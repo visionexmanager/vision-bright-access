@@ -309,10 +309,9 @@ export function ispAskValue(kind: IspIdKind, lang: IspLang): string {
 export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappable {
   const { lang } = pending;
   const kind = pending.kind ?? "username";
-  const lines = [
-    `*${t(T.action, lang)}:* ${t(ACTION_LABEL[pending.action], lang)}`,
-    `*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`,
-  ];
+  const lines = [`*${t(T.action, lang)}:* ${t(ACTION_LABEL[pending.action], lang)}`];
+  // A quote names the customer itself, as PI spells it: what was typed would only repeat it.
+  if (!quoted) lines.push(`*${t(T.by, lang)}* (${t(KIND_LABEL[kind], lang)}): ${pending.value ?? ""}`);
   if (PRICED.has(pending.action)) lines.push(quoted ?? t(T.priceAbove, lang), t(T.charges, lang));
   const body = clip(lines.join("\n"), 1024);
   return {

@@ -83,10 +83,17 @@ export function writeClient(o: PiClientOptions): PiClient {
   });
 }
 
-export type WriteAnswer = { ok: true; found: number; username?: string } | { ok: false; reason: string };
+export type WriteAnswer = ({ ok: true; found: number } & Partial<Who>) | { ok: false; reason: string };
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const text = (v: unknown, most: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, most) : undefined);
+
+/** PI's two spellings of one subscriber: the username, and the name beside it on the panel. */
+type Who = { username: string; name?: string };
+function whoIs(row: Parameters<typeof mapCustomer>[0]): Who {
+  const { username, fullName } = mapCustomer(row)!;
+  return { username, name: fullName };
+}
 
 export async function lookup(pi: PiClient, kind: "username" | "name", value: string): Promise<Answer> {
   const matches = await search(pi, kind, value);
@@ -142,16 +149,16 @@ export async function bulkAction(pi: PiClient, op: WriteOp, value: string): Prom
   if (matches === null) return { ok: false, reason: "unavailable" };
   const [row] = matches;
   if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
-  const { username } = mapCustomer(row)!;
-  const reply = await pi.request("POST", BULK_PATH, { body: bulkBody(op, username) });
+  const who = whoIs(row);
+  const reply = await pi.request("POST", BULK_PATH, { body: bulkBody(op, who.username) });
   // Nothing readable back (a 404 reads as null) or an explicit refusal is not a success.
   if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false, reason: "pi_refused" };
-  return { ok: true, found: 1, username };
+  return { ok: true, found: 1, ...who };
 }
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
-export type PingAnswer = { ok: true; found: number; username?: string; lines?: string[] } | { ok: false; reason: string };
+export type PingAnswer = ({ ok: true; found: number; lines?: string[] } & Partial<Who>) | { ok: false; reason: string };
 
 /** The panel's own Ping button: a GET, so the read-only client can send it. */
 const PING_PATH = "/api/user/ping/";
@@ -187,14 +194,14 @@ export async function ping(pi: PiClient, kind: "username" | "name", value: strin
   if (matches === null) return { ok: false, reason: "unavailable" };
   const [row] = matches;
   if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
-  const { username } = mapCustomer(row)!;
-  const reply = await pi.get(PING_PATH, { username });
+  const who = whoIs(row);
+  const reply = await pi.get(PING_PATH, { username: who.username });
   if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false, reason: "pi_refused" };
-  return { ok: true, found: 1, username, lines: pingLines(reply) };
+  return { ok: true, found: 1, ...who, lines: pingLines(reply) };
 }
 
 export type PricedAnswer =
-  | { ok: true; found: number; username?: string; total?: number; plan?: string; currency?: string; balance?: number }
+  | ({ ok: true; found: number; total?: number; plan?: string; currency?: string; balance?: number } & Partial<Who>)
   | { ok: false; reason: string; message?: string };
 
 /** What was quoted, waiting for the owner's confirm. In memory only: a restart forgets it. */
@@ -248,25 +255,26 @@ async function offer(pi: PiClient, op: PricedOp, username: string) {
   return { ok: true as const, body: renewBody(username, row.service_id), total: Math.round(total * 100) / 100, plan: text(row.servicename, 60) };
 }
 
-async function subscriberNamed(pi: PiClient, value: string): Promise<{ username: string; answer?: undefined } | { answer: PricedAnswer; username?: undefined }> {
+async function subscriberNamed(pi: PiClient, value: string): Promise<{ who: Who; answer?: undefined } | { answer: PricedAnswer; who?: undefined }> {
   const matches = await search(pi, "username", value);
   if (matches === null) return { answer: { ok: false, reason: "unavailable" } };
   const [row] = matches;
   if (matches.length !== 1 || !row) return { answer: { ok: true, found: matches.length } };
-  return { username: mapCustomer(row)!.username };
+  return { who: whoIs(row) };
 }
 
 /** The price of a charged change, remembered so the confirm can be held to it. */
 export async function quote(pi: PiClient, quotes: Quotes, op: PricedOp, value: string, now = Date.now()): Promise<PricedAnswer> {
-  const who = await subscriberNamed(pi, value);
-  if (who.answer) return who.answer;
+  const named = await subscriberNamed(pi, value);
+  if (named.answer) return named.answer;
+  const { who } = named;
   const { username } = who;
   quotes.delete(`${op}:${username}`);
   const asked = await offer(pi, op, username);
   if (!asked.ok) return asked;
   quotes.set(`${op}:${username}`, { print: JSON.stringify([asked.body, asked.total]), at: now });
   const wallet = unwrapObject(await pi.get(MONEY_PATH).catch(() => null));
-  return { ok: true, found: 1, username, total: asked.total, plan: asked.plan, currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
+  return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan, currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
 }
 
 /**
@@ -275,8 +283,9 @@ export async function quote(pi: PiClient, quotes: Quotes, op: PricedOp, value: s
  * anything but a clear yes or no is "unsure", never "failed".
  */
 export async function charge(pi: PiClient, quotes: Quotes, op: PricedOp, value: string, now = Date.now()): Promise<PricedAnswer> {
-  const who = await subscriberNamed(pi, value);
-  if (who.answer) return who.answer;
+  const named = await subscriberNamed(pi, value);
+  if (named.answer) return named.answer;
+  const { who } = named;
   const { username } = who;
   const key = `${op}:${username}`;
   const seen = quotes.get(key);
@@ -296,7 +305,7 @@ export async function charge(pi: PiClient, quotes: Quotes, op: PricedOp, value: 
   const row = rowFor(reply, username);
   if (row?.success === false) return refused(row.msg);
   if (row?.success !== true) return { ok: false, reason: "unsure" };
-  return { ok: true, found: 1, username, total: asked.total, plan: asked.plan };
+  return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan };
 }
 
 export interface Plan {
@@ -308,8 +317,8 @@ export interface Session {
   duration?: string;
   total?: string;
 }
-export type PlansAnswer = { ok: true; found: number; username?: string; plans?: Plan[] } | { ok: false; reason: string };
-export type SessionsAnswer = { ok: true; found: number; username?: string; sessions?: Session[] } | { ok: false; reason: string };
+export type PlansAnswer = ({ ok: true; found: number; plans?: Plan[] } & Partial<Who>) | { ok: false; reason: string };
+export type SessionsAnswer = ({ ok: true; found: number; sessions?: Session[] } & Partial<Who>) | { ok: false; reason: string };
 
 const PLANS_PATH = "/api/user/services/";
 const SESSIONS_PATH = "/api/sessions/list";
@@ -320,10 +329,10 @@ async function about<A extends object>(pi: PiClient, value: string, path: string
   if (matches === null) return { ok: false as const, reason: "unavailable" };
   const [row] = matches;
   if (matches.length !== 1 || !row) return { ok: true as const, found: matches.length };
-  const { username } = mapCustomer(row)!;
-  const reply = await pi.get(path, { username });
+  const who = whoIs(row);
+  const reply = await pi.get(path, { username: who.username });
   if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false as const, reason: "pi_refused" };
-  return { ok: true as const, found: 1, username, ...take(reply) };
+  return { ok: true as const, found: 1, ...who, ...take(reply) };
 }
 
 /** The plans PI offers this subscriber, with its prices. */

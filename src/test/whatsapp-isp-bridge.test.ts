@@ -16,7 +16,7 @@ describe("the ISP desk's connected executor", () => {
   it("sends only the question, with both tokens, and words the answer", async () => {
     const fetchImpl = answer({ ok: true, found: 1, subscriber: { username: "cust1", status: "ACTIVE", expires: "2027-01-01" } });
     const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })(status);
-    expect(result).toEqual({ ok: true, detail: "المستخدم: cust1\nالحالة: شغّال\nبتنتهي: 2027-01-01" });
+    expect(result).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nالحالة: شغّال\nبتنتهي: 2027-01-01" });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://visionex.app/internal/media/isp/status");
     expect(init.headers).toMatchObject({ authorization: "Bearer processor-token", "x-isp-token": "bridge-token" });
@@ -113,9 +113,9 @@ describe("the ISP desk's connected executor", () => {
     expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en")).toContain("Your balance: 41.5 USD");
   });
 
-  const offer = { ok: true, found: 1, username: "cust1", total: 17, plan: "10M", currency: "USD", balance: 100 };
+  const offer = { ok: true, found: 1, username: "cust1", name: "Test One", total: 17, plan: "10M", currency: "USD", balance: 100 };
   const renew = { action: "renew", kind: "username", value: "cust1" } as const;
-  const priced = "Username: cust1\nPlan: 10M\nPrice: 17 USD\nYour balance now: 100 USD";
+  const priced = "Username: cust1\nName: Test One\nPlan: 10M\nPrice: 17 USD\nYour balance now: 100 USD";
 
   it("asks the price on one route and charges on another", async () => {
     const fetchImpl = answer(offer);

@@ -37,8 +37,9 @@ export interface IspBridgeAnswer {
   /** How many subscribers matched; details come only when exactly one did. */
   found?: number;
   subscriber?: IspSubscriber;
-  /** A change: PI's spelling of the username it was sent for. */
+  /** One subscriber's username and name, as PI spells them. */
   username?: string;
+  name?: string;
   /** Ping: what PI answered, line by line. */
   lines?: string[];
   /** The whole-list answer. */
@@ -81,6 +82,15 @@ function usageLine(s: IspSubscriber, lang: IspLang): string {
   return `${ar ? "الاستهلاك" : "Usage"}: ${amount(s.usedGb)}${of} GB`;
 }
 
+/** Who an answer is about: the two things the panel shows, each under its own label. */
+function whoLines(who: { username?: string; name?: string }, lang: IspLang): string[] {
+  const ar = lang === "ar";
+  return [
+    `${ar ? "اسم المستخدم" : "Username"}: ${who.username}`,
+    ...(who.name ? [`${ar ? "الاسم" : "Name"}: ${who.name}`] : []),
+  ];
+}
+
 export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const ar = lang === "ar";
   const s = answer.subscriber;
@@ -91,8 +101,7 @@ export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string 
       : `${answer.found} subscribers match. Try the username.`;
   }
   const lines = [
-    `${ar ? "المستخدم" : "Username"}: ${s.username}`,
-    s.name ? `${ar ? "الاسم" : "Name"}: ${s.name}` : "",
+    ...whoLines(s, lang),
     `${ar ? "الحالة" : "Status"}: ${(STATUS[s.status] ?? STATUS.UNKNOWN)[lang]}`,
     s.online === undefined ? "" : `${ar ? "متصل هلق" : "Online now"}: ${s.online ? (ar ? "أي" : "Yes") : (ar ? "لأ" : "No")}`,
     s.package ? `${ar ? "الباقة" : "Plan"}: ${s.package}` : "",
@@ -152,7 +161,7 @@ export function ispPingDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const ar = lang === "ar";
   // PI puts its whole reply under "ping": a label that would be read out on every line.
   const lines = answer.lines?.length ? answer.lines.map((line) => line.replace(/^ping: /, "")) : [ar ? "PI ما رجّع تفاصيل." : "PI returned no details."];
-  return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
+  return [...whoLines(answer, lang), ...lines].join("\n");
 }
 
 export function ispPlansDetail(answer: IspBridgeAnswer, lang: IspLang): string {
@@ -161,7 +170,7 @@ export function ispPlansDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const lines = plans.length
     ? plans.map((p) => (p.price ? `${p.name}: ${p.price}` : p.name))
     : [ar ? "PI ما رجّع باقات." : "PI returned no plans."];
-  return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
+  return [...whoLines(answer, lang), ...lines].join("\n");
 }
 
 export function ispSessionsDetail(answer: IspBridgeAnswer, lang: IspLang): string {
@@ -174,7 +183,7 @@ export function ispSessionsDetail(answer: IspBridgeAnswer, lang: IspLang): strin
     ].filter(Boolean).join(ar ? "، " : ", "),
   );
   if (!lines.length) lines.push(ar ? "ما في جلسات." : "No sessions.");
-  return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
+  return [...whoLines(answer, lang), ...lines].join("\n");
 }
 
 /** What a charged change costs, or cost: one fact per line. */
@@ -182,7 +191,7 @@ export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const ar = lang === "ar";
   const of = answer.currency ? ` ${answer.currency}` : "";
   return [
-    `${ar ? "المستخدم" : "Username"}: ${answer.username}`,
+    ...whoLines(answer, lang),
     answer.plan ? `${ar ? "الباقة" : "Plan"}: ${answer.plan}` : "",
     `${ar ? "السعر" : "Price"}: ${amount(answer.total ?? 0)}${of}`,
     answer.balance === undefined ? "" : `${ar ? "رصيدك هلق" : "Your balance now"}: ${amount(answer.balance)}${of}`,
@@ -209,9 +218,9 @@ const AFTER_CHANGE: Record<string, Record<IspLang, string>> = {
   disconnect: { ar: "الراوتر بيرجع يتصل لحاله.", en: "The router reconnects on its own." },
 };
 
-function changeDetail(action: string, username: string, lang: IspLang): string {
-  const head = lang === "ar" ? `المستخدم: ${username}\nPI قبل الطلب.` : `Username: ${username}\nPI accepted the request.`;
-  return `${head} ${AFTER_CHANGE[action][lang]}`;
+function changeDetail(action: string, answer: IspBridgeAnswer, lang: IspLang): string {
+  const said = lang === "ar" ? "PI قبل الطلب." : "PI accepted the request.";
+  return [...whoLines(answer, lang), `${said} ${AFTER_CHANGE[action][lang]}`].join("\n");
 }
 
 export function ispExecutor(
@@ -267,7 +276,7 @@ export function ispExecutor(
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
       if (action === "plans") return { ok: true, detail: ispPlansDetail(answer, lang) };
       if (action === "sessions") return { ok: true, detail: ispSessionsDetail(answer, lang) };
-      return { ok: true, detail: changeDetail(action, answer.username, lang) };
+      return { ok: true, detail: changeDetail(action, answer, lang) };
     } catch {
       return { ok: false, reason: charging ? "unsure" : "failed" };
     } finally {
