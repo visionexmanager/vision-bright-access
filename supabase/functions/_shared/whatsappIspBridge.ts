@@ -52,6 +52,8 @@ export interface IspBridgeAnswer {
   partial?: boolean;
   money?: number;
   currency?: string;
+  plans?: { name: string; price?: string }[];
+  sessions?: { start: string; duration?: string; total?: string }[];
 }
 
 /** At most two decimals, with no trailing zeros for a screen reader to spell out. */
@@ -147,6 +149,28 @@ export function ispPingDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
 }
 
+export function ispPlansDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+  const ar = lang === "ar";
+  const plans = answer.plans ?? [];
+  const lines = plans.length
+    ? plans.map((p) => (p.price ? `${p.name}: ${p.price}` : p.name))
+    : [ar ? "PI ما رجّع باقات." : "PI returned no plans."];
+  return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
+}
+
+export function ispSessionsDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+  const ar = lang === "ar";
+  const lines = (answer.sessions ?? []).map((s) =>
+    [
+      s.start,
+      s.duration ? `${ar ? "المدة" : "duration"} ${s.duration}` : "",
+      s.total ? `${ar ? "الاستهلاك" : "usage"} ${s.total}` : "",
+    ].filter(Boolean).join(ar ? "، " : ", "),
+  );
+  if (!lines.length) lines.push(ar ? "ما في جلسات." : "No sessions.");
+  return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
+}
+
 /** The first line says nothing was renewed: the desk's heading reads "done". */
 export function ispRenewCheckDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const ar = lang === "ar";
@@ -180,8 +204,9 @@ export function ispExecutor(
     const list = action === "summary" || action === "expiring";
     const reads = list || action === "status" || action === "ping";
     const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
-    const check = action === "renewcheck" && kind === "username";
-    if (!reads && !change && !check) return { ok: false, reason: "unsupported" };
+    // Asked by exact username only.
+    const one = (action === "renewcheck" || action === "plans" || action === "sessions") && kind === "username";
+    if (!reads && !change && !one) return { ok: false, reason: "unsupported" };
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
@@ -207,7 +232,9 @@ export function ispExecutor(
       if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
-      if (check) return { ok: true, detail: ispRenewCheckDetail(answer, lang) };
+      if (action === "renewcheck") return { ok: true, detail: ispRenewCheckDetail(answer, lang) };
+      if (action === "plans") return { ok: true, detail: ispPlansDetail(answer, lang) };
+      if (action === "sessions") return { ok: true, detail: ispSessionsDetail(answer, lang) };
       return { ok: true, detail: changeDetail(action, answer.username, lang) };
     } catch {
       return { ok: false, reason: "failed" };

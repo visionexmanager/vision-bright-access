@@ -1,12 +1,12 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
  * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
- * /resetmac, /disconnect, /resetfup and /renewcheck to the media processor on the Docker bridge address. It is never published to the
+ * /resetmac, /disconnect, /resetfup, /renewcheck, /plans and /sessions to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { handlePing, handleRenewCheck, handleStatus, handleSummary, handleWrite, readOnlyClient, writeClient } from "./bridge.js";
+import { handlePing, handlePlans, handleRenewCheck, handleSessions, handleStatus, handleSummary, handleWrite, readOnlyClient, writeClient } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -23,6 +23,8 @@ const routes = {
   "/status": { handler: handleStatus, pi: reader },
   "/ping": { handler: handlePing, pi: reader },
   "/summary": { handler: handleSummary, pi: reader },
+  "/plans": { handler: handlePlans, pi: reader },
+  "/sessions": { handler: handleSessions, pi: reader },
   "/resetmac": { handler: handleWrite("resetmac"), pi: writer },
   "/disconnect": { handler: handleWrite("disconnect"), pi: writer },
   "/resetfup": { handler: handleWrite("resetfup"), pi: writer },

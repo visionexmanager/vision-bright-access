@@ -48,9 +48,16 @@ describe("the commands and ids", () => {
 
   it("offers every action as a row whose id round-trips, in both languages", () => {
     for (const lang of ["ar", "en"] as const) {
-      const menu = ispMenuMessage(lang);
-      expect(menu.interactive.type).toBe("list");
-      const rows = menu.interactive.type === "list" ? menu.interactive.action.sections[0].rows : [];
+      const [first, rest] = [ispMenuMessage(lang), ispMenuMessage(lang, true)].map((menu) => {
+        expect(menu.interactive.type).toBe("list");
+        return menu.interactive.type === "list" ? menu.interactive.action.sections[0].rows : [];
+      });
+      // Ten rows is WhatsApp's limit; the last of the first list opens the second.
+      expect(first).toHaveLength(10);
+      const more = first[first.length - 1];
+      expect(parseIspTap(more.id)).toEqual({ type: "more", lang });
+      expect(ispStep(null, tap(more.id), nonce).reply).toEqual(ispMenuMessage(lang, true));
+      const rows = [...first.slice(0, -1), ...rest];
       expect(rows).toHaveLength(ISP_ACTIONS.length);
       for (const row of rows) {
         expect([...row.title].length).toBeLessThanOrEqual(24);
@@ -181,7 +188,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "disconnect", "resetfup", "renewcheck", "summary", "expiring"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "disconnect", "resetfup", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);

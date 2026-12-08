@@ -120,6 +120,16 @@ describe("the ISP desk's connected executor", () => {
     expect(String(fetchImpl.mock.calls[0])).toContain("/isp/renewcheck");
   });
 
+  it("words plans and sessions, one per line", async () => {
+    const run = (action: "plans" | "sessions", body: object) =>
+      ispExecutor("en", { read, fetchImpl: answer({ ok: true, found: 1, username: "cust1", ...body }) })({ action, kind: "username", value: "cust1" });
+    expect(await run("plans", { plans: [{ name: "10M", price: "15" }] })).toEqual({ ok: true, detail: "Username: cust1\n10M: 15" });
+    expect(await run("sessions", { sessions: [{ start: "2027-01-01 08:00", duration: "2h", total: "1 GB" }] })).toEqual({
+      ok: true,
+      detail: "Username: cust1\n2027-01-01 08:00, duration 2h, usage 1 GB",
+    });
+  });
+
   it("is bounded again at the processor", () => {
     expect(checkIspRequest({ kind: "username", value: " a " })).toEqual({ ok: true, kind: "username", value: "a" });
     expect(checkIspRequest({ kind: "id", value: "a" }).ok).toBe(false);
