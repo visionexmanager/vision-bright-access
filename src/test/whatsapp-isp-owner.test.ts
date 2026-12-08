@@ -210,6 +210,8 @@ describe("the flow", () => {
       const shown = ispConfirmMessage(step.pending!, "Price: 17 USD").text;
       expect(shown).toContain("Price: 17 USD");
       expect(shown).toContain("charges your balance");
+      // The quote names the customer as PI spells it, so what was typed is not repeated.
+      expect(shown).not.toContain("ankiun120");
       const confirmed = ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce);
       expect(confirmed.run).toEqual({ action, kind: "username", value: "ankiun120" });
     }
