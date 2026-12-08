@@ -247,6 +247,7 @@ const T = {
   },
   speedsNew: { ar: "اختر سرعة الزبون الجديد:", en: "Choose the new customer's speed:" },
   taken: { ar: "اسم المستخدم هذا مستعمل، فما نفّذت شي. ابدأ من /isp.", en: "That username is taken, so nothing was done. Start from /isp." },
+  noNewSpeeds: { ar: "ما قدرت جيب لائحة السرعات من PI، فما نفّذت شي.", en: "I could not get the list of speeds from PI, so nothing was done." },
   noSpeeds: { ar: "PI ما عرض سرعات تانية لهالزبون.", en: "PI offers this account no other speed." },
   stale: {
     ar: "السعر تغيّر أو مرق عليه أكتر من 10 دقايق، فما نفّذت شي. ابدأ من /isp.",
@@ -511,6 +512,7 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   if (result.reason === "not_connected") return t(T.notConnected, lang);
   if (result.reason === "unsupported") return t(T.unsupported, lang);
   if (result.reason === "not_found") return t(T.notFound, lang);
+  if (result.reason === "no_speeds" && request.action === "newuser") return t(T.noNewSpeeds, lang);
   if (result.reason === "already") return t(request.action === "inactive" ? T.alreadyOff : T.alreadyOn, lang);
   const known = { refused: T.refused, taken: T.taken, no_speeds: T.noSpeeds, stale: T.stale, unsure: T.unsure } as const;
   const said = t(known[result.reason as keyof typeof known] ?? T.failed, lang);
