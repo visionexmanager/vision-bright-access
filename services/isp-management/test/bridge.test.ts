@@ -424,6 +424,65 @@ describe("ISP bridge: suspend and activate", () => {
   });
 });
 
+describe("ISP bridge: adding days", () => {
+  const sent: string[] = [];
+  let expires: string;
+  let total: unknown;
+  let moves: boolean;
+  const client = () =>
+    writeClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL, init?: RequestInit) => {
+        const path = new URL(String(url)).pathname;
+        if (path === "/api/token/") return new Response(JSON.stringify({ access: "t" }));
+        if (path === "/api/getmoney") return new Response(JSON.stringify({ success: true, body: { money: 100, currency: "USD" } }));
+        if (init?.method !== "POST") {
+          const data = [{ ...rows[0], expire_datetime: expires }];
+          return new Response(JSON.stringify({ success: true, body: { data, itemscount: 1 } }));
+        }
+        const body = String(init.body);
+        sent.push(body);
+        if (body.includes('"checkadddays"')) return new Response(JSON.stringify({ success: true, body: { data: [{ username: "cust1" }], total } }));
+        if (moves) expires = "2027-01-09 10:00";
+        return new Response(JSON.stringify({ success: true }));
+      }) as typeof fetch,
+    });
+  const quotes: Quotes = new Map();
+  const changes = () => sent.filter((b) => b.includes('"op":"adddays"'));
+  const reset = () => {
+    sent.length = 0;
+    quotes.clear();
+    expires = "2027-01-02 10:00";
+    total = 3.5;
+    moves = true;
+  };
+
+  it("prices the days without adding them, then adds the quoted number once", async () => {
+    reset();
+    expect(await quote(client(), quotes, "adddays", "cust1", Date.now(), 7)).toMatchObject({ days: 7, total: 3.5, expires: "2027-01-02" });
+    expect(changes()).toEqual([]);
+    expect(await charge(client(), quotes, "adddays", "cust1")).toMatchObject({ ok: true, days: 7, expires: "2027-01-09" });
+    expect(changes()).toEqual(['{"op":"adddays","ids":[{"username":"cust1","days":7}]}']);
+  });
+
+  it("is unsure when the end date does not move, and sends nothing without a price", async () => {
+    reset();
+    moves = false;
+    await quote(client(), quotes, "adddays", "cust1", Date.now(), 7);
+    expect(await charge(client(), quotes, "adddays", "cust1")).toEqual({ ok: false, reason: "unsure" });
+    reset();
+    total = undefined;
+    expect(await quote(client(), quotes, "adddays", "cust1", Date.now(), 7)).toEqual({ ok: false, reason: "no_price" });
+    expect(await quote(client(), quotes, "adddays", "cust1")).toEqual({ ok: false, reason: "bad_days" });
+    for (const days of [0, 366, "7"]) {
+      await expect(client().request("POST", "/api/user/bulk/actions/", { body: { op: "adddays", ids: [{ username: "cust1", days }] } })).rejects.toThrow();
+    }
+    expect(changes()).toEqual([]);
+  });
+});
+
 describe("ISP bridge: plans and sessions", () => {
   const client = () =>
     readOnlyClient({

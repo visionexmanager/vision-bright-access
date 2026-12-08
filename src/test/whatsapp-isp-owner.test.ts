@@ -8,6 +8,7 @@ import {
   ISP_ACTIONS,
   ispConfirmId,
   ispConfirmMessage,
+  ispDaysMessage,
   ispMenuMessage,
   ispResultText,
   ispSpeedsMessage,
@@ -209,7 +210,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -245,6 +246,28 @@ describe("the flow", () => {
     expect(ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce).run).toEqual({
       action: "changeservice", kind: "username", value: "ankiun120",
     });
+  });
+
+  it("asks how many days before the price, by list or typed number", () => {
+    let step = ispStep(null, tap("isp:a:adddays:ar"), nonce);
+    step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    expect(step.run).toBeNull();
+    const waiting = step.pending!;
+    const rows = (ispDaysMessage(waiting).interactive as { action: { sections: { rows: { id: string; title: string }[] }[] } }).action.sections[0].rows;
+    expect(rows.length).toBeLessThanOrEqual(10);
+    expect(rows.at(-1)?.title).toBe("إلغاء");
+
+    const price = (days: number) => ({ action: "adddays", kind: "username", value: "ankiun120", quote: true, days });
+    expect(ispStep(waiting, tap(rows[4].id), nonce).run).toEqual(price(7));
+    expect(ispStep(waiting, { type: "text", text: "٢٠" }, nonce).run).toEqual(price(20));
+    for (const bad of ["0", "999", "abc"]) expect(ispStep(waiting, { type: "text", text: bad }, nonce).run).toBeNull();
+
+    step = ispStep(waiting, tap(rows[0].id), nonce);
+    const titles = (ispConfirmMessage(step.pending!, "Price").interactive as { action: { buttons: { reply: { title: string } }[] } }).action.buttons.map((b) => b.reply.title);
+    expect(titles).toEqual(["تأكيد", "تغيير الأيام", "إلغاء"]);
+    // A day tapped on the older list belongs to a step that has moved on.
+    expect(ispStep(step.pending, tap(rows[4].id), nonce).run).toBeNull();
+    expect(ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce).run).toEqual({ action: "adddays", kind: "username", value: "ankiun120" });
   });
 
   it("keeps a long speed list inside WhatsApp's ten rows, page by page", () => {

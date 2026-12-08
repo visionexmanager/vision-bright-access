@@ -62,6 +62,9 @@ export interface IspBridgeAnswer {
   plans?: { name: string; price?: string }[];
   /** The plans that can be chosen, and whether choosing one renews or only changes the speed. */
   mode?: "r" | "c";
+  /** Adding days: how many, and when the account ends (now on a quote, after on a charge). */
+  days?: number;
+  expires?: string;
   speeds?: { id: number; name: string; price?: string }[];
   sessions?: { start: string; duration?: string; total?: string }[];
 }
@@ -197,6 +200,8 @@ export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   return [
     ...whoLines(answer, lang),
     answer.plan ? `${ar ? "الباقة" : "Plan"}: ${answer.plan}` : "",
+    answer.days ? `${ar ? "الأيام المضافة" : "Days added"}: ${answer.days}` : "",
+    answer.expires ? `${ar ? "بتنتهي" : "Ends"}: ${answer.expires}` : "",
     total < 0
       ? `${ar ? "بيرجع لرصيدك" : "Back to your balance"}: ${amount(-total)}${of}`
       : `${ar ? "السعر" : "Price"}: ${amount(total)}${of}`,
@@ -211,7 +216,7 @@ const NOTHING_SENT = new Set(["pi_failed", "unavailable", "unauthorised", "bad_j
 function pricedFailure(answer: IspBridgeAnswer, charging: boolean): IspResult {
   if (answer.reason === "pi_refused") return { ok: false, reason: "refused", detail: answer.message };
   if (answer.reason === "already") return { ok: false, reason: "already" };
-  if (answer.reason === "no_price" || answer.reason === "bad_service") return { ok: false, reason: "refused" };
+  if (["no_price", "bad_service", "bad_days"].includes(answer.reason ?? "")) return { ok: false, reason: "refused" };
   if (answer.reason === "quote_expired" || answer.reason === "price_changed") return { ok: false, reason: "stale" };
   // A processor that lost the bridge ("unreachable", "bridge_500") cannot say what happened.
   if (answer.reason === "unsure" || (charging && !NOTHING_SENT.has(answer.reason ?? ""))) return { ok: false, reason: "unsure" };
@@ -236,7 +241,7 @@ export function ispExecutor(
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   return async (request) => {
     const { action, kind } = request;
-    const priced = (action === "renew" || action === "resetfup" || action === "changeservice") && kind === "username";
+    const priced = ["renew", "resetfup", "changeservice", "adddays"].includes(action) && kind === "username";
     const switching = (action === "inactive" || action === "activate") && kind === "username";
     // Once a charge or a switch has gone out, silence is not a failure: it may have happened.
     const charging = (priced || switching) && !request.quote && !request.speeds;
@@ -269,7 +274,7 @@ export function ispExecutor(
           authorization: `Bearer ${processor.token}`,
           "x-isp-token": token,
         },
-        body: JSON.stringify(list ? {} : { kind, value: request.value, service: request.service }),
+        body: JSON.stringify(list ? {} : { kind, value: request.value, service: request.service, days: request.days }),
         signal: controller.signal,
       });
       const answer = (await response.json()) as IspBridgeAnswer;

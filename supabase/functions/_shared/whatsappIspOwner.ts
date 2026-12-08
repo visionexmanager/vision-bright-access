@@ -27,7 +27,7 @@ export type IspLang = "ar" | "en";
 
 // A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
 const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate"] as const;
+const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
 /** "changeservice" is reached from a renewal's "change speed", not from the menu. */
 export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice";
@@ -39,10 +39,13 @@ const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", 
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
 /** These ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
 
 /** Charged for by PI: the price is asked first and shown with the confirm. */
-const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice"]);
+const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice", "adddays"]);
+
+/** The day counts offered; any other from 1 to 365 can be typed. */
+const DAY_CHOICES = [1, 2, 3, 5, 7, 10, 15, 30] as const;
 
 /** Suspend and activate: who it is, and that it would change something, is asked before the confirm. */
 const SWITCHES: ReadonlySet<IspAction> = new Set<IspAction>(["inactive", "activate"]);
@@ -83,8 +86,9 @@ export interface IspRequest {
   /** Ask which plans can be chosen, and which page of them to show. */
   speeds?: boolean;
   page?: number;
-  /** The plan chosen, on the question that prices it. */
+  /** The plan chosen, or the days to add, on the question that prices it. */
   service?: number;
+  days?: number;
 }
 
 export type IspResult =
@@ -113,6 +117,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
   inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
   activate: { ar: "تفعيل الحساب", en: "Activate account" },
+  adddays: { ar: "إضافة أيام", en: "Add days" },
   resetfup: { ar: "تصفير الاستهلاك", en: "Reset FUP" },
   status: { ar: "حالة الزبون", en: "Customer status" },
 };
@@ -130,6 +135,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
   activate: { ar: "يرجّع حساب موقوف", en: "Brings a suspended account back" },
+  adddays: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   status: { ar: "قراءة فقط", en: "Read only" },
 };
@@ -199,6 +205,9 @@ const T = {
   activates: { ar: "إذا أكّدت، بيرجع فيه يتصل.", en: "Confirming lets the customer connect again." },
   alreadyOff: { ar: "الحساب موقوف من قبل، فما نفّذت شي.", en: "The account is already suspended, so nothing was done." },
   alreadyOn: { ar: "الحساب مش موقوف، فما نفّذت شي.", en: "The account is not suspended, so nothing was done." },
+  howManyDays: { ar: "كم يوم بدك تضيف؟ اختار من اللائحة أو اكتب الرقم.", en: "How many days? Choose from the list or type the number." },
+  daysButton: { ar: "عدد الأيام", en: "Days" },
+  otherDays: { ar: "تغيير الأيام", en: "Other days" },
   noSpeeds: { ar: "PI ما عرض سرعات تانية لهالزبون.", en: "PI offers this account no other speed." },
   stale: {
     ar: "السعر تغيّر أو مرق عليه أكتر من 10 دقايق، فما نفّذت شي. ابدأ من /isp.",
@@ -222,6 +231,8 @@ export const ispConfirmId = (nonce: string): string => `${ID_PREFIX}y:${nonce}`;
 export const ispRejectId = (nonce: string): string => `${ID_PREFIX}n:${nonce}`;
 export const ispSpeedsId = (nonce: string, page = 0): string => `${ID_PREFIX}v:${nonce}:${page}`;
 export const ispSpeedId = (nonce: string, mode: IspSpeedMode, service: number): string => `${ID_PREFIX}s:${nonce}:${mode}:${service}`;
+export const ispDaysId = (nonce: string, days: number): string => `${ID_PREFIX}d:${nonce}:${days}`;
+export const ispDayListId = (nonce: string): string => `${ID_PREFIX}w:${nonce}`;
 export const ISP_CANCEL_ID = `${ID_PREFIX}x`;
 
 export type IspTap =
@@ -232,6 +243,8 @@ export type IspTap =
   | { type: "reject"; nonce: string }
   | { type: "speeds"; nonce: string; page: number }
   | { type: "speed"; nonce: string; mode: IspSpeedMode; service: number }
+  | { type: "days"; nonce: string; days: number }
+  | { type: "daylist"; nonce: string }
   | { type: "cancel" };
 
 /** What a tapped id is, or null when it is not one of this desk's. */
@@ -257,6 +270,10 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   if (list) return { type: "speeds", nonce: list[1], page: Number(list[2]) };
   const one = /^isp:s:([A-Za-z0-9]{6,32}):([rc]):([1-9]\d{0,8})$/.exec(value);
   if (one) return { type: "speed", nonce: one[1], mode: one[2] as IspSpeedMode, service: Number(one[3]) };
+  const days = /^isp:d:([A-Za-z0-9]{6,32}):([1-9]\d{0,2})$/.exec(value);
+  if (days && Number(days[2]) <= 365) return { type: "days", nonce: days[1], days: Number(days[2]) };
+  const dayList = /^isp:w:([A-Za-z0-9]{6,32})$/.exec(value);
+  if (dayList) return { type: "daylist", nonce: dayList[1] };
   return null;
 }
 
@@ -351,6 +368,34 @@ export function ispAskValue(kind: IspIdKind, lang: IspLang): string {
   return t(kind === "username" ? T.askUsername : T.askName, lang);
 }
 
+/** A typed day count, in either set of digits, from 1 to 365. */
+function typedDays(text: string): number | null {
+  const ascii = text.trim().replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+  const n = /^\d{1,3}$/.test(ascii) ? Number(ascii) : 0;
+  return n >= 1 && n <= 365 ? n : null;
+}
+
+const daysWord = (n: number, lang: IspLang): string => {
+  if (lang === "en") return n === 1 ? "1 day" : `${n} days`;
+  return n === 1 ? "يوم واحد" : n === 2 ? "يومين" : n <= 10 ? `${n} أيام` : `${n} يوم`;
+};
+
+export function ispDaysMessage(pending: IspPending): Tappable {
+  const { lang, nonce } = pending;
+  const rows = DAY_CHOICES.map((n) => ({ id: ispDaysId(nonce, n), title: daysWord(n, lang) }));
+  rows.push({ id: ispRejectId(nonce), title: t(T.cancel, lang) });
+  const body = t(T.howManyDays, lang);
+  return {
+    interactive: {
+      type: "list",
+      header: { type: "text", text: t(ACTION_LABEL.adddays, lang) },
+      body: { text: body },
+      action: { button: t(T.daysButton, lang), sections: [{ title: t(T.daysButton, lang), rows }] },
+    },
+    text: body,
+  };
+}
+
 export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappable {
   const { lang } = pending;
   const kind = pending.kind ?? "username";
@@ -365,6 +410,12 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   }
   const body = clip(lines.join("\n"), 1024);
   const speeds = HAS_SPEEDS.has(pending.action);
+  // The middle button: another speed, or another number of days.
+  const other = speeds
+    ? { id: ispSpeedsId(pending.nonce), title: t(T.changeSpeed, lang) }
+    : pending.action === "adddays"
+      ? { id: ispDayListId(pending.nonce), title: t(T.otherDays, lang) }
+      : null;
   return {
     interactive: {
       type: "button",
@@ -372,8 +423,8 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
       action: {
         buttons: [
           { type: "reply", reply: { id: ispConfirmId(pending.nonce), title: t(T.confirm, lang) } },
-          ...(speeds ? [{ type: "reply" as const, reply: { id: ispSpeedsId(pending.nonce), title: t(T.changeSpeed, lang) } }] : []),
-          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(speeds ? T.cancel : T.reject, lang) } },
+          ...(other ? [{ type: "reply" as const, reply: other }] : []),
+          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(other ? T.cancel : T.reject, lang) } },
         ],
       },
     },
@@ -448,6 +499,12 @@ const idle = (reply: Tappable | string | null, pending: IspPending | null = null
   run: null,
 });
 
+/** A new nonce, so an older confirm for other days is dead, and the price is asked. */
+function priceDays(pending: IspPending, days: number, newNonce: () => string): IspStep {
+  const next: IspPending = { ...pending, nonce: newNonce() };
+  return { pending: next, reply: null, run: { action: "adddays", kind: next.kind, value: next.value ?? "", quote: true, days } };
+}
+
 /**
  * One move of the desk.
  *
@@ -512,6 +569,11 @@ export function ispStep(
     }
     if (tap.type === "reject") return idle(t(T.cancelled, lang), null);
     if (!pending.kind || !pending.value) return idle(t(T.expired, lang), null);
+    if (tap.type === "days" || tap.type === "daylist") {
+      if (pending.action !== "adddays") return idle(t(T.expired, lang), pending);
+      if (tap.type === "daylist") return idle(ispDaysMessage(pending), pending);
+      return priceDays(pending, tap.days, newNonce);
+    }
     if (tap.type === "speeds" || tap.type === "speed") {
       if (!HAS_SPEEDS.has(pending.action)) return idle(t(T.expired, lang), pending);
       const who = { kind: pending.kind, value: pending.value };
@@ -541,6 +603,8 @@ export function ispStep(
       return { pending: null, reply: null, run: { action: pending.action, kind: pending.kind, value } };
     }
     const next: IspPending = { ...pending, stage: "await_confirm", value, nonce: newNonce() };
+    // Days are chosen first; the price follows the choice.
+    if (next.action === "adddays") return idle(ispDaysMessage(next), next);
     if (PRICED.has(next.action) || SWITCHES.has(next.action)) return { pending: next, reply: null, run: { action: next.action, kind: next.kind, value, quote: true } };
     return idle(ispConfirmMessage(next), next);
   }
@@ -553,6 +617,10 @@ export function ispStep(
         reply: null,
         run: { action: pending.action, kind: pending.kind, value: pending.value },
       };
+    }
+    if (pending.action === "adddays") {
+      const days = typedDays(input.text);
+      return days ? priceDays(pending, days, newNonce) : idle(ispDaysMessage(pending), pending);
     }
     return idle(ispConfirmMessage(pending), pending);
   }
