@@ -1,6 +1,6 @@
 // What runs after the owner confirms a step on the ISP desk.
 //
-// "status", "summary" and "expiring" read, and "resetmac" unbinds one
+// "status", "ping", "summary" and "expiring" read, and "resetmac" unbinds one
 // subscriber's device, by exact username. The request goes to the media processor's `/isp/...`, which hands it
 // to the ISP bridge on the same server; the PI login never leaves that server.
 // Every other action answers "unsupported" without touching the network.
@@ -32,6 +32,8 @@ export interface IspBridgeAnswer {
   subscriber?: IspSubscriber;
   /** Reset MAC: PI's spelling of the username it was sent for. */
   username?: string;
+  /** Ping: what PI answered, line by line. */
+  lines?: string[];
   /** The whole-list answer. */
   total?: number;
   online?: number;
@@ -113,6 +115,14 @@ export function ispExpiringDetail(answer: IspBridgeAnswer, lang: IspLang): strin
   return [...lines, partialNote(answer, lang)].filter(Boolean).join("\n");
 }
 
+export function ispPingDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+  // Nobody, or more than one: the same words as a status question.
+  if (answer.found !== 1) return ispStatusDetail({ ok: true, found: answer.found }, lang);
+  const ar = lang === "ar";
+  const lines = answer.lines?.length ? answer.lines : [ar ? "PI ما رجّع تفاصيل." : "PI returned no details."];
+  return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
+}
+
 function resetMacDetail(username: string, lang: IspLang): string {
   return lang === "ar"
     ? `المستخدم: ${username}\nPI قبل الطلب. خلّي الزبون يطفي الراوتر ويشغّله.`
@@ -127,7 +137,8 @@ export function ispExecutor(
   return async (request) => {
     const { action, kind } = request;
     const list = action === "summary" || action === "expiring";
-    if (!list && action !== "status" && !(action === "resetmac" && kind === "username")) return { ok: false, reason: "unsupported" };
+    const reads = list || action === "status" || action === "ping";
+    if (!reads && !(action === "resetmac" && kind === "username")) return { ok: false, reason: "unsupported" };
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
@@ -150,6 +161,7 @@ export function ispExecutor(
       }
       if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang) };
       if (action === "expiring") return { ok: true, detail: ispExpiringDetail(answer, lang) };
+      if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
       return { ok: true, detail: resetMacDetail(answer.username, lang) };

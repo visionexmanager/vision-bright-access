@@ -120,6 +120,48 @@ export async function resetMac(pi: PiClient, value: string): Promise<ResetAnswer
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
+export type PingAnswer = { ok: true; found: number; username?: string; lines?: string[] } | { ok: false; reason: string };
+
+/** The panel's own Ping button: a GET, so the read-only client can send it. */
+const PING_PATH = "/api/user/ping/";
+const SECRET_KEY = /pass|secret|token|auth|cookie|key/i;
+const PING_LINES = 20;
+
+/**
+ * Whatever PI answered, as short lines for the owner to read. Its fields have not
+ * been observed, so nothing is interpreted; anything named like a secret is left out.
+ */
+export function pingLines(reply: unknown): string[] {
+  const lines: string[] = [];
+  const walk = (value: unknown, label: string, depth: number) => {
+    if (depth > 3 || value === null || value === undefined) return;
+    if (typeof value === "object") {
+      for (const [k, v] of Object.entries(value)) {
+        if (!SECRET_KEY.test(k)) walk(v, Array.isArray(value) ? label : k, depth + 1);
+      }
+      return;
+    }
+    for (const line of String(value).split(/\r?\n/)) {
+      if (line.trim() && lines.length < PING_LINES) lines.push(`${label ? `${label}: ` : ""}${line.trim()}`.slice(0, 200));
+    }
+  };
+  const wrapped = reply as { body?: unknown; message?: unknown } | null;
+  walk(wrapped && typeof wrapped === "object" && "body" in wrapped ? wrapped.body : reply, "", 0);
+  if (!lines.length) walk(wrapped?.message, "", 0);
+  return lines;
+}
+
+export async function ping(pi: PiClient, kind: "username" | "name", value: string): Promise<PingAnswer> {
+  const matches = await search(pi, kind, value);
+  if (matches === null) return { ok: false, reason: "unavailable" };
+  const [row] = matches;
+  if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
+  const { username } = mapCustomer(row)!;
+  const reply = await pi.get(PING_PATH, { username });
+  if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false, reason: "pi_refused" };
+  return { ok: true, found: 1, username, lines: pingLines(reply) };
+}
+
 export interface Expiring {
   username: string;
   name?: string;
@@ -239,4 +281,9 @@ export function handleStatus(pi: PiClient, expectedToken: string, offeredToken: 
 /** POST /resetmac. By username only: a name can fit more than the person meant. */
 export function handleResetMac(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<ResetAnswer>> {
   return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => resetMac(pi, value));
+}
+
+/** POST /ping. */
+export function handlePing(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PingAnswer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["username", "name"], (kind, value) => ping(pi, kind, value));
 }

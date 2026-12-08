@@ -11,6 +11,7 @@ export const ISP_TIMEOUT_MS = 25_000;
 /** The processor's path, the bridge route behind it, and how a customer may be named. */
 export const ISP_ROUTES = {
   "/isp/status": { bridge: "/status", kinds: ["username", "name"] },
+  "/isp/ping": { bridge: "/ping", kinds: ["username", "name"] },
   "/isp/summary": { bridge: "/summary", kinds: [] },
   "/isp/resetmac": { bridge: "/resetmac", kinds: ["username"] },
 };

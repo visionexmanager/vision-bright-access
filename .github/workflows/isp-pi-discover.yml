@@ -1,16 +1,10 @@
 name: ISP PI field discovery
 
-# Manual, main only. Runs deploy/pi-discover.mjs on the server with the login
-# already stored there. The script prints field names and types, never a value;
-# see its header. Read-only; with `ping` ticked it also sends the panel's Ping to
-# one online subscriber, which changes nothing, to learn what it answers.
+# Manual, main only, read-only. Runs deploy/pi-discover.mjs on the server with the
+# login already stored there. The script prints field names and types, never a
+# value; see its header.
 on:
   workflow_dispatch:
-    inputs:
-      ping:
-        description: Also send one Ping and describe the reply
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -47,15 +41,11 @@ jobs:
           chmod 600 ~/.ssh/config
 
       - name: Run on the server
-        env:
-          PING: ${{ inputs.ping }}
         shell: bash
         run: |
           set -euo pipefail
           # stderr is dropped: an unexpected error message could carry an address.
-          flag=""
-          [ "$PING" = "true" ] && flag="ping"
-          ssh target "sudo -n node --input-type=module - $flag" < services/isp-management/deploy/pi-discover.mjs 2>/dev/null
+          ssh target 'sudo -n node --input-type=module' < services/isp-management/deploy/pi-discover.mjs 2>/dev/null
 
       - name: Forget the key
         if: always()

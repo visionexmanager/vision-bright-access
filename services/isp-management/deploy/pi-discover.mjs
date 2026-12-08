@@ -2,13 +2,10 @@
 // read endpoints return. Its output goes to a PUBLIC log, so it prints only
 // endpoint paths, status codes, field NAMES with their types, the digit pattern
 // of dates and durations and the few codes of status-like fields. Never a name, a number, an
-// address, a count or any other value. The login is the only POST, unless the run
-// asks for `ping`: then the panel's own Ping is also sent, once, for one subscriber
-// who is online. Ping changes nothing. A refusal's sentence is printed with digits
-// zeroed, and so are the few places the panel's own public script says "ping".
+// address, a count or any other value. Only the login is a POST.
 import { readFileSync } from "node:fs";
 
-const envFile = process.argv.slice(2).find((a) => a.endsWith(".env")) ?? "/etc/visionex-isp/isp.env";
+const envFile = process.argv[2] ?? "/etc/visionex-isp/isp.env";
 const env = Object.fromEntries(
   readFileSync(envFile, "utf8")
     .split(/\r?\n/)
@@ -139,72 +136,14 @@ for (let status = 1; status <= 8; status += 1) {
   console.log(`list status=${status}: ${found.length ? `colours ${set("status")} expired ${set("expired")} blocked ${set("system_blocked")} cancelled ${set("line_cancelled")}` : "empty"}`);
 }
 
-// What does Ping answer? Field names and types, and which of a fixed set of
-// words its text carries. The subscriber's own names are blanked before the
-// reply is looked at, in case it uses one as a key.
-if (process.argv.includes("ping")) {
-  const subject = all.find((r) => r.status === "green" && typeof r.username === "string");
-  if (!subject) console.log("ping: nobody online to try");
-  else {
-    let status = 0;
-    let reply = "";
-    try {
-      const res = await fetch(`${base}/api/user/bulk/actions/`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ op: "ping", ids: [{ username: subject.username }] }),
-        signal: AbortSignal.timeout(60_000),
-        redirect: "error",
-      });
-      status = res.status;
-      reply = await res.text();
-    } catch {
-      /* status stays 0 */
-    }
-    for (const secret of [subject.username, subject.shortname]) {
-      if (typeof secret === "string" && secret.length > 2) reply = reply.split(secret).join("masked");
-    }
-    let body = null;
-    try {
-      body = JSON.parse(reply);
-    } catch {
-      /* not JSON */
-    }
-    console.log(`ping -> ${status} ${body === null ? "not json" : JSON.stringify(shape(body))}`);
-    const text = reply.toLowerCase();
-    const WORDS = ["ttl", "time=", "packet", "loss", "received", "transmitted", "unreachable", "timeout", "timed out", "reply", "avg", "min", "max", "offline", "online", "success", "fail", "error", "<br", "\\n"];
-    console.log(`ping words: ${JSON.stringify(WORDS.filter((w) => text.includes(w)))}`);
-    console.log(`ping success flag: ${typeof body?.success === "boolean" ? body.success : "none"}`);
-    // Why it was refused: PI's own sentence, only for a refusal and only if plain.
-    const why = body?.success === false && typeof body.message === "string" ? body.message.replace(/\d/g, "0").slice(0, 200) : "";
-    if (/^[A-Za-z0 _.,:;'"()\[\]{}?!-]+$/.test(why)) console.log(`ping refusal: ${why}`);
+// What Ping answers for someone online. The subscriber's own names are blanked
+// first, in case the reply uses one as a key.
+const subject = all.find((r) => r.status === "green" && typeof r.username === "string");
+if (subject) {
+  const r = await get("/api/user/ping/", { username: subject.username });
+  let text = JSON.stringify(r.body);
+  for (const secret of [subject.username, subject.shortname]) {
+    if (typeof secret === "string" && secret.length > 2) text = text.split(secret).join("masked");
   }
-
-  // How does the panel itself call it? Its script is public: no login is sent.
-  const page = async (path) => {
-    try {
-      const res = await fetch(new URL(path, base), { signal: AbortSignal.timeout(20_000) });
-      return res.ok ? await res.text() : "";
-    } catch {
-      return "";
-    }
-  };
-  const CHUNK = /static\/[A-Za-z0-9_\-./\[\]()%]+?\.js/g;
-  const html = await page("/");
-  const files = new Set(html.match(CHUNK) ?? []);
-  for (const manifest of [...files].filter((f) => f.endsWith("_buildManifest.js"))) {
-    for (const f of (await page(`/_next/${manifest}`)).match(CHUNK) ?? []) files.add(f);
-  }
-  const snippets = new Set();
-  for (const file of [...files].slice(0, 200)) {
-    const code = await page(`/_next/${file}`);
-    for (const found of code.matchAll(/(["'`])(ping|[^"'`\s]{0,60}\/ping\/?)\1/gi)) {
-      const around = code.slice(Math.max(0, found.index - 140), found.index + 180);
-      snippets.add(around.split(new URL(base).host).join("HOST").replace(/\d{1,3}(\.\d{1,3}){3}/g, "IP").replace(/[^ -~]/g, " "));
-      if (snippets.size >= 10) break;
-    }
-    if (snippets.size >= 10) break;
-  }
-  console.log(`ping script: ${files.size} files read, ${snippets.size} places`);
-  for (const s of snippets) console.log(`ping code: ${s}`);
+  report("GET /api/user/ping/ ?username (online)", { status: r.status, body: JSON.parse(text) });
 }
