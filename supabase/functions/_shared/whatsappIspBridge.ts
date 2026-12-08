@@ -60,6 +60,9 @@ export interface IspBridgeAnswer {
   balance?: number;
   message?: string;
   plans?: { name: string; price?: string }[];
+  /** The plans that can be chosen, and whether choosing one renews or only changes the speed. */
+  mode?: "r" | "c";
+  speeds?: { id: number; name: string; price?: string }[];
   sessions?: { start: string; duration?: string; total?: string }[];
 }
 
@@ -190,10 +193,13 @@ export function ispSessionsDetail(answer: IspBridgeAnswer, lang: IspLang): strin
 export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   const ar = lang === "ar";
   const of = answer.currency ? ` ${answer.currency}` : "";
+  const total = answer.total ?? 0;
   return [
     ...whoLines(answer, lang),
     answer.plan ? `${ar ? "الباقة" : "Plan"}: ${answer.plan}` : "",
-    `${ar ? "السعر" : "Price"}: ${amount(answer.total ?? 0)}${of}`,
+    total < 0
+      ? `${ar ? "بيرجع لرصيدك" : "Back to your balance"}: ${amount(-total)}${of}`
+      : `${ar ? "السعر" : "Price"}: ${amount(total)}${of}`,
     answer.balance === undefined ? "" : `${ar ? "رصيدك هلق" : "Your balance now"}: ${amount(answer.balance)}${of}`,
   ].filter(Boolean).join("\n");
 }
@@ -204,8 +210,7 @@ const NOTHING_SENT = new Set(["pi_failed", "unavailable", "unauthorised", "bad_j
 /** Why a charged change, or its price, did not come back. Nothing was sent except for "unsure". */
 function pricedFailure(answer: IspBridgeAnswer, charging: boolean): IspResult {
   if (answer.reason === "pi_refused") return { ok: false, reason: "refused", detail: answer.message };
-  if (answer.reason === "no_price") return { ok: false, reason: "refused" };
-  if (answer.reason === "choose_service") return { ok: false, reason: "choose_service" };
+  if (answer.reason === "no_price" || answer.reason === "bad_service") return { ok: false, reason: "refused" };
   if (answer.reason === "quote_expired" || answer.reason === "price_changed") return { ok: false, reason: "stale" };
   // A processor that lost the bridge ("unreachable", "bridge_500") cannot say what happened.
   if (answer.reason === "unsure" || (charging && !NOTHING_SENT.has(answer.reason ?? ""))) return { ok: false, reason: "unsure" };
@@ -230,9 +235,9 @@ export function ispExecutor(
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   return async (request) => {
     const { action, kind } = request;
-    const priced = (action === "renew" || action === "resetfup") && kind === "username";
+    const priced = (action === "renew" || action === "resetfup" || action === "changeservice") && kind === "username";
     // Once a charge has gone out, silence is not a failure: it may have happened.
-    const charging = priced && !request.quote;
+    const charging = priced && !request.quote && !request.speeds;
     const list = action === "summary" || action === "expiring";
     const reads = list || action === "status" || action === "ping";
     const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
@@ -240,7 +245,15 @@ export function ispExecutor(
     const one = (action === "renewcheck" || action === "plans" || action === "sessions") && kind === "username";
     if (!reads && !change && !one && !priced) return { ok: false, reason: "unsupported" };
     // The renewal check is the renewal's quote, and nothing after it.
-    const route = list ? "summary" : action === "renewcheck" ? "renewquote" : priced && request.quote ? `${action}quote` : action;
+    const route = list
+      ? "summary"
+      : request.speeds
+        ? "speeds"
+        : action === "renewcheck"
+          ? "renewquote"
+          : priced && request.quote
+            ? `${action}quote`
+            : action;
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
@@ -254,7 +267,7 @@ export function ispExecutor(
           authorization: `Bearer ${processor.token}`,
           "x-isp-token": token,
         },
-        body: JSON.stringify(list ? {} : { kind, value: request.value }),
+        body: JSON.stringify(list ? {} : { kind, value: request.value, service: request.service }),
         signal: controller.signal,
       });
       const answer = (await response.json()) as IspBridgeAnswer;
@@ -262,6 +275,13 @@ export function ispExecutor(
         if (!response.ok) return { ok: false, reason: charging ? "unsure" : "failed" };
         if (answer.ok !== true) return pricedFailure(answer, charging);
         if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
+        // Choices instead of a price: asked for, or needed before there is one.
+        if (answer.speeds) {
+          if (!answer.speeds.length || !answer.mode) return { ok: false, reason: "no_speeds" };
+          if (action !== "renewcheck") return { ok: true, speeds: { mode: answer.mode, list: answer.speeds } };
+          const head = lang === "ar" ? "اشتراكه خالص ولازم تختار السرعة من «تجديد الاشتراك»." : "This account has expired: choose the speed under Renew.";
+          return { ok: true, detail: [...whoLines(answer, lang), head, ...answer.speeds.map((p) => p.name)].join("\n") };
+        }
         const quoted = ispPriceDetail(answer, lang);
         if (action !== "renewcheck") return { ok: true, detail: quoted };
         return { ok: true, detail: `${lang === "ar" ? "ما تجدّد شي، هيدا فحص بس." : "Nothing was renewed; this is only a check."}\n${quoted}` };
