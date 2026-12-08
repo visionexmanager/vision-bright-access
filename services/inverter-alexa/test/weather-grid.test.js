@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createAlerter, evaluate, overPanels } from "../src/alerts.js";
-import { createBot, readNewGroup } from "../src/bot.js";
+import { createBot, describeUpdate, readNewGroup } from "../src/bot.js";
 import { GridChat } from "../src/grid-chat.js";
 import { advice, forecast, headroom, panelOutput, parseLocation, Weather } from "../src/weather.js";
 
@@ -221,4 +221,11 @@ test("a stranger's chat and an old request change nothing; removal forgets the g
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the log says what arrived and from what sort of chat, never who or what", () => {
+  const stranger = { message: { text: "/menu secret words", chat: { id: 12345, type: "private", first_name: "Name" } } };
+  const line = describeUpdate(stranger, [OWNER, ""]);
+  assert.deepEqual(line, { event: "update", kind: "message", from: "other", chat: "private" });
+  assert.deepEqual(describeUpdate(press("battery", OWNER), [OWNER]), { event: "update", kind: "button", from: "known", chat: "group" });
 });
