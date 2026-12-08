@@ -180,13 +180,20 @@ describe("the flow", () => {
   });
 
   it("runs a read as soon as the customer is named, and only a read", () => {
-    for (const action of ISP_ACTIONS.filter((a) => a !== "resetmac")) {
+    for (const action of ISP_ACTIONS.filter((a) => !["resetmac", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
       const read = action === "status" || action === "ping";
       expect(step.run).toEqual(read ? { action, kind: "username", value: "ankiun120" } : null);
       expect(step.pending?.stage).toBe(read ? undefined : "await_confirm");
+    }
+  });
+
+  it("answers a whole-list read on the tap, in the language of the menu", () => {
+    for (const action of ["summary", "expiring"] as const) {
+      const step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
+      expect(step).toEqual({ pending: null, reply: null, run: { action, kind: null, value: "" }, lang: "en" });
     }
   });
 

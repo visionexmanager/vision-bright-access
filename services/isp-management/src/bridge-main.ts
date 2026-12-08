@@ -1,12 +1,12 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
- * server's env file (mounted read-only) and serves POST /status and /resetmac to
- * the media processor on the Docker bridge address. It is never published to the
+ * server's env file (mounted read-only) and serves POST /status, /summary and
+ * /resetmac to the media processor on the Docker bridge address. It is never published to the
  * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { handleResetMac, handleStatus, readOnlyClient, resetMacClient } from "./bridge.js";
+import { handleResetMac, handleStatus, handleSummary, readOnlyClient, resetMacClient } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -16,8 +16,10 @@ if (!env.PI_BASE_URL || !env.PI_USERNAME || !env.PI_PASSWORD || token.length < 3
   process.exit(1);
 }
 const login = { baseUrl: new URL(env.PI_BASE_URL).origin, username: env.PI_USERNAME, password: env.PI_PASSWORD };
+const reader = readOnlyClient(login);
 const routes = {
-  "/status": { handler: handleStatus, pi: readOnlyClient(login) },
+  "/status": { handler: handleStatus, pi: reader },
+  "/summary": { handler: handleSummary, pi: reader },
   "/resetmac": { handler: handleResetMac, pi: resetMacClient(login) },
 };
 
@@ -27,7 +29,7 @@ createServer((req, res) => {
     res.end(JSON.stringify(body));
   };
   if (req.method === "GET" && req.url === "/health") return send(200, { ok: true });
-  const path = req.url === "/status" || req.url === "/resetmac" ? req.url : null;
+  const path = Object.hasOwn(routes, req.url ?? "") ? (req.url as keyof typeof routes) : null;
   if (req.method !== "POST" || !path) return send(404, { ok: false });
   let raw = "";
   req.on("data", (chunk) => {

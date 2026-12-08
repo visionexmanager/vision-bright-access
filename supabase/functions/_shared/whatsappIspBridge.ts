@@ -1,7 +1,7 @@
 // What runs after the owner confirms a step on the ISP desk.
 //
-// "status" reads, and "resetmac" unbinds one subscriber's device, by exact
-// username. The request goes to the media processor's `/isp/...`, which hands it
+// "status", "summary" and "expiring" read, and "resetmac" unbinds one
+// subscriber's device, by exact username. The request goes to the media processor's `/isp/...`, which hands it
 // to the ISP bridge on the same server; the PI login never leaves that server.
 // Every other action answers "unsupported" without touching the network.
 //
@@ -32,6 +32,15 @@ export interface IspBridgeAnswer {
   subscriber?: IspSubscriber;
   /** Reset MAC: PI's spelling of the username it was sent for. */
   username?: string;
+  /** The whole-list answer. */
+  total?: number;
+  active?: number;
+  expired?: number;
+  suspended?: number;
+  cancelled?: number;
+  expiringTotal?: number;
+  expiring?: { username: string; name?: string; days: number }[];
+  partial?: boolean;
 }
 
 const STATUS: Record<IspSubscriber["status"], Record<IspLang, string>> = {
@@ -63,6 +72,43 @@ export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string 
   return lines.filter(Boolean).join("\n");
 }
 
+const partialNote = (answer: IspBridgeAnswer, lang: IspLang): string =>
+  answer.partial ? (lang === "ar" ? "تنبيه: PI ما رجّع كل القائمة، فالعدد ناقص." : "Warning: PI did not return the whole list, so this is short.") : "";
+
+export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+  const ar = lang === "ar";
+  return [
+    `${ar ? "كل المشتركين" : "All subscribers"}: ${answer.total}`,
+    `${ar ? "شغّالين" : "Active"}: ${answer.active}`,
+    `${ar ? "منتهيين" : "Expired"}: ${answer.expired}`,
+    `${ar ? "موقوفين" : "Suspended"}: ${answer.suspended}`,
+    `${ar ? "ملغيين" : "Cancelled"}: ${answer.cancelled}`,
+    `${ar ? "بيخلصوا خلال 3 أيام" : "Expiring within 3 days"}: ${answer.expiringTotal}`,
+    partialNote(answer, lang),
+  ].filter(Boolean).join("\n");
+}
+
+const DAY: Record<IspLang, string[]> = {
+  ar: ["اليوم", "بكرا", "بعد يومين", "بعد 3 أيام"],
+  en: ["Today", "Tomorrow", "In 2 days", "In 3 days"],
+};
+
+/** One heading per day and one subscriber per line, so a screen reader reads it in order. */
+export function ispExpiringDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+  const ar = lang === "ar";
+  const list = answer.expiring ?? [];
+  if (!list.length) return [ar ? "ما حدا بيخلص خلال 3 أيام." : "Nobody expires within 3 days.", partialNote(answer, lang)].filter(Boolean).join("\n");
+  const lines: string[] = [];
+  DAY[lang].forEach((label, days) => {
+    const due = list.filter((s) => s.days === days);
+    if (!due.length) return;
+    lines.push(`*${label}*`, ...due.map((s) => (s.name ? `${s.username} - ${s.name}` : s.username)));
+  });
+  const rest = (answer.expiringTotal ?? list.length) - list.length;
+  if (rest > 0) lines.push(ar ? `وفي كمان ${rest}.` : `And ${rest} more.`);
+  return [...lines, partialNote(answer, lang)].filter(Boolean).join("\n");
+}
+
 function resetMacDetail(username: string, lang: IspLang): string {
   return lang === "ar"
     ? `المستخدم: ${username}\nPI قبل الطلب. خلّي الزبون يطفي الراوتر ويشغّله.`
@@ -76,27 +122,30 @@ export function ispExecutor(
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   return async (request) => {
     const { action, kind } = request;
-    if (action !== "status" && !(action === "resetmac" && kind === "username")) return { ok: false, reason: "unsupported" };
+    const list = action === "summary" || action === "expiring";
+    if (!list && action !== "status" && !(action === "resetmac" && kind === "username")) return { ok: false, reason: "unsupported" };
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const response = await (deps.fetchImpl ?? fetch)(`${processor.url}/isp/${action}`, {
+      const response = await (deps.fetchImpl ?? fetch)(`${processor.url}/isp/${list ? "summary" : action}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           authorization: `Bearer ${processor.token}`,
           "x-isp-token": token,
         },
-        body: JSON.stringify({ kind: request.kind, value: request.value }),
+        body: JSON.stringify(list ? {} : { kind, value: request.value }),
         signal: controller.signal,
       });
       const answer = (await response.json()) as IspBridgeAnswer;
       if (!response.ok || answer.ok !== true) {
         return { ok: false, reason: answer.reason === "not_configured" ? "not_connected" : "failed" };
       }
+      if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang) };
+      if (action === "expiring") return { ok: true, detail: ispExpiringDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
       return { ok: true, detail: resetMacDetail(answer.username, lang) };
