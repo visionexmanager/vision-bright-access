@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handleResetMac, handleStatus, readOnlyClient, resetMacClient } from "../src/bridge.js";
+import { handleResetMac, handleStatus, handleSummary, readOnlyClient, resetMacClient, summary } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -103,5 +103,54 @@ describe("ISP bridge: reset MAC", () => {
     }
     await expect(pi.request("PUT", "/api/user/bulk/actions/", { body: {} })).rejects.toThrow();
     expect(writes).toEqual([]);
+  });
+});
+
+describe("ISP bridge: summary", () => {
+  const row = (username: string, expire: string, flags: Record<string, number> = {}) => ({
+    username,
+    expire_datetime: `${expire} 10:00`,
+    expired: 0,
+    system_blocked: 0,
+    line_cancelled: 0,
+    ...flags,
+  });
+  const list = [
+    row("later", "2027-03-09"),
+    row("soon", "2027-03-04"),
+    row("today", "2027-03-01", { expired: 1 }),
+    row("past", "2027-02-27", { expired: 1 }),
+    row("blocked", "2027-03-02", { system_blocked: 1 }),
+    row("gone", "2027-03-02", { line_cancelled: 1 }),
+  ];
+  const client = (itemscount = list.length) =>
+    readOnlyClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL) =>
+        new Response(
+          JSON.stringify(
+            String(url).includes("/api/token/")
+              ? { access: "t" }
+              : String(url).includes("/getstats")
+                ? { online_count: 4, offline_count: 2 }
+                : { success: true, body: { data: list, itemscount } },
+          ),
+        )) as typeof fetch,
+    });
+  // 23:30 UTC on 28 February is already 1 March in Lebanon.
+  const now = new Date("2027-02-28T23:30:00Z");
+
+  it("counts everyone and lists who expires from today to three days on", async () => {
+    expect(await summary(client(), now)).toEqual({
+      ok: true, total: 6, online: 4, offline: 2, active: 2, expired: 2, suspended: 1, cancelled: 1, partial: false, expiringTotal: 2,
+      expiring: [{ username: "today", name: undefined, days: 0 }, { username: "soon", name: undefined, days: 3 }],
+    });
+  });
+
+  it("says when PI holds more than it returned, and refuses a wrong token", async () => {
+    expect(await summary(client(900), now)).toMatchObject({ partial: true });
+    expect((await handleSummary(client(), token, "wrong")).code).toBe(401);
   });
 });

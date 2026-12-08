@@ -1,9 +1,8 @@
 /**
- * What stands behind the owner's WhatsApp ISP desk: "customer status" and
- * "reset MAC".
+ * What stands behind the owner's WhatsApp ISP desk: "customer status", the
+ * subscriber summary with who is about to expire, and "reset MAC".
  *
- * Status is one question, one GET: PI's own subscriber list, searched. The client
- * given to it is built so that nothing but the login can be anything other than
+ * The reads are GETs of PI's own subscriber list. The client given to them is built so that nothing but the login can be anything other than
  * a GET. Reset MAC has its own client, which can send exactly one other request:
  * that operation, for one username. Nothing here logs the question or the answer.
  */
@@ -121,9 +120,89 @@ export async function resetMac(pi: PiClient, value: string): Promise<ResetAnswer
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
+export interface Expiring {
+  username: string;
+  name?: string;
+  /** Whole days from today in Lebanon: 0 is today. */
+  days: number;
+}
+export type Summary =
+  | {
+      ok: true;
+      total: number;
+      /** The panel's own two numbers; absent when it would not give them. */
+      online?: number;
+      offline?: number;
+      active: number;
+      expired: number;
+      suspended: number;
+      cancelled: number;
+      expiringTotal: number;
+      expiring: Expiring[];
+      /** PI returned fewer rows than it says it holds, so the counts are low. */
+      partial: boolean;
+    }
+  | { ok: false; reason: string };
+
+export const EXPIRING_DAYS = 3;
+const EXPIRING_LIMIT = 40;
+const DAY_MS = 86_400_000;
+
+/** Every subscriber in the owner's own list, counted, and those who expire from today on. */
+export async function summary(pi: PiClient, now: Date = new Date()): Promise<Summary> {
+  const { path, sizeParam } = PI_CONTRACT.usersList;
+  const body = await pi.get(path, { ...LIST_QUERY, [sizeParam]: 5000 });
+  const rows = unwrapList(body);
+  if (body === null || !rows.length) return { ok: false, reason: "unavailable" };
+  const today = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now));
+  const counts = { ACTIVE: 0, EXPIRED: 0, SUSPENDED: 0, TERMINATED: 0, UNKNOWN: 0 };
+  const expiring: Expiring[] = [];
+  let total = 0;
+  for (const row of rows) {
+    const customer = mapCustomer(row);
+    if (!customer) continue;
+    total += 1;
+    counts[customer.status] += 1;
+    const days = (Date.parse(String(row.expire_datetime ?? "").slice(0, 10)) - today) / DAY_MS;
+    if ((customer.status === "ACTIVE" || customer.status === "EXPIRED") && days >= 0 && days <= EXPIRING_DAYS) {
+      expiring.push({ username: customer.username, name: customer.fullName, days });
+    }
+  }
+  expiring.sort((a, b) => a.days - b.days || a.username.localeCompare(b.username));
+  const held = Number(unwrapObject(body)?.itemscount);
+  // A nicety beside the list: the answer stands without it.
+  const stats = unwrapObject(await pi.get(PI_CONTRACT.stats.path).catch(() => null));
+  const count = (v: unknown) => (typeof v === "number" ? v : undefined);
+  return {
+    ok: true,
+    total,
+    online: count(stats?.online_count),
+    offline: count(stats?.offline_count),
+    active: counts.ACTIVE,
+    expired: counts.EXPIRED,
+    suspended: counts.SUSPENDED,
+    cancelled: counts.TERMINATED,
+    expiringTotal: expiring.length,
+    expiring: expiring.slice(0, EXPIRING_LIMIT),
+    partial: Number.isFinite(held) && held > rows.length,
+  };
+}
+
 type Handled<A> = { code: number; answer: A | { ok: false; reason: string } };
 
-/** The token check and the bounds every route shares. */
+const tokenMatches = (expected: string, offered: string) => !!expected && timingSafeEqual(digest(expected), digest(offered));
+
+/** POST /summary: no question to ask, so only the token. */
+export async function handleSummary(pi: PiClient, expectedToken: string, offeredToken: string): Promise<Handled<Summary>> {
+  if (!tokenMatches(expectedToken, offeredToken)) return { code: 401, answer: { ok: false, reason: "unauthorised" } };
+  try {
+    return { code: 200, answer: await summary(pi) };
+  } catch {
+    return { code: 200, answer: { ok: false, reason: "pi_failed" } };
+  }
+}
+
+/** The token check and the bounds the routes that name a customer share. */
 async function handle<A>(
   expectedToken: string,
   offeredToken: string,
@@ -131,7 +210,7 @@ async function handle<A>(
   kinds: readonly string[],
   run: (kind: "username" | "name", value: string) => Promise<A>,
 ): Promise<Handled<A>> {
-  if (!expectedToken || !timingSafeEqual(digest(expectedToken), digest(offeredToken))) {
+  if (!tokenMatches(expectedToken, offeredToken)) {
     return { code: 401, answer: { ok: false, reason: "unauthorised" } };
   }
   let body: { kind?: unknown; value?: unknown };

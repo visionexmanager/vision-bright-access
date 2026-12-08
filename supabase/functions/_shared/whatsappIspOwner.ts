@@ -2,7 +2,8 @@
 // for, then a confirm.
 //
 //   /isp ─▶ list of actions ─▶ username | name ─▶ the identifier ─▶ confirm | reject
-//                                                  (reads stop here and run)
+//                                                  (reads stop here and run;
+//                                                   list actions run on the tap)
 //
 // Everything here is pure. The webhook loads and stores the one waiting step
 // (`whatsapp_isp_pending`), sends what this returns, and runs the executor only
@@ -25,18 +26,23 @@ import type { Tappable } from "./whatsappInteractive.ts";
 export type IspLang = "ar" | "en";
 
 export const ISP_ACTIONS = [
+  "summary",
+  "expiring",
+  "status",
   "ping",
   "resetmac",
   "renew",
   "disconnect",
   "inactive",
   "resetfup",
-  "status",
 ] as const;
 export type IspAction = (typeof ISP_ACTIONS)[number];
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
 const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping"]);
+
+/** Reads about the whole list: there is no customer to ask for. */
+const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
 /** Actions that change a subscriber ask for the exact username: a name can fit someone else. */
 const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac"]);
@@ -59,7 +65,8 @@ export interface IspPending {
 /** What to run once the owner has confirmed. */
 export interface IspRequest {
   action: IspAction;
-  kind: IspIdKind;
+  /** Null, with an empty value, for an action about the whole list. */
+  kind: IspIdKind | null;
   value: string;
 }
 
@@ -73,6 +80,8 @@ export const ISP_PENDING_MINUTES = 10;
 // ── Words ───────────────────────────────────────────────────────────────────
 
 const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
+  summary: { ar: "ملخص المشتركين", en: "Subscriber summary" },
+  expiring: { ar: "رح يخلصوا قريبًا", en: "Expiring soon" },
   ping: { ar: "فحص الاتصال (Ping)", en: "Ping" },
   resetmac: { ar: "تصفير الـ MAC", en: "Reset MAC" },
   renew: { ar: "تجديد الاشتراك", en: "Renew" },
@@ -83,6 +92,8 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
 };
 
 const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
+  summary: { ar: "المتصلين والمنتهيين والموقوفين", en: "Online, expired and suspended counts" },
+  expiring: { ar: "اليوم وخلال 3 أيام", en: "Today and the next 3 days" },
   ping: { ar: "هل الزبون متصل ويرد", en: "Is the customer reachable" },
   resetmac: { ar: "فك ربط الجهاز الحالي", en: "Unbind the current device" },
   renew: { ar: "يخصم من رصيدك", en: "Charges your balance" },
@@ -296,7 +307,8 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   // where a boolean-literal discriminant does not narrow.
   if (!("reason" in result)) {
     const head = `${t(T.done, lang)}: ${t(ACTION_LABEL[request.action], lang)}`;
-    return result.detail ? `${head}\n${clip(result.detail, 600)}` : head;
+    // WhatsApp takes 4096; a list of who expires needs most of it.
+    return result.detail ? `${head}\n${clip(result.detail, 3500)}` : head;
   }
   if (result.reason === "not_connected") return t(T.notConnected, lang);
   if (result.reason === "unsupported") return t(T.unsupported, lang);
@@ -316,8 +328,10 @@ export interface IspStep {
   pending: IspPending | null;
   /** What to send, if anything. A plain string is sent as text. */
   reply: Tappable | string | null;
-  /** Set only by a Confirm that matched the waiting step. */
+  /** Set by a Confirm that matched the waiting step, or by a read. */
   run: IspRequest | null;
+  /** The language to answer in when nothing was waiting to say it. */
+  lang?: IspLang;
 }
 
 const idle = (reply: Tappable | string | null, pending: IspPending | null = null): IspStep => ({
@@ -351,6 +365,9 @@ export function ispStep(
 
     if (tap.type === "action") {
       // A list can be tapped with nothing waiting: the menu itself is the start.
+      if (WHOLE_LIST.has(tap.action)) {
+        return { pending: null, reply: null, run: { action: tap.action, kind: null, value: "" }, lang: tap.lang };
+      }
       if (USERNAME_ONLY.has(tap.action)) {
         return idle(`*${t(ACTION_LABEL[tap.action], tap.lang)}*\n${ispAskValue("username", tap.lang)}`, {
           action: tap.action,

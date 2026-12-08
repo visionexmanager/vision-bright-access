@@ -23,6 +23,27 @@ describe("the ISP desk's connected executor", () => {
     expect(JSON.parse(String(init.body))).toEqual({ kind: "username", value: "cust1" });
   });
 
+  it("asks for the whole list without naming anyone, and words both answers", async () => {
+    const body = {
+      ok: true, total: 5, online: 2, offline: 3, active: 3, expired: 1, suspended: 1, cancelled: 0, expiringTotal: 3, partial: false,
+      expiring: [{ username: "cust1", name: "Test One", days: 0 }, { username: "cust2", days: 2 }],
+    };
+    const fetchImpl = answer(body);
+    const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(await run({ action: "summary", kind: null, value: "" })).toEqual({
+      ok: true,
+      detail: "All subscribers: 5\nOnline now: 2\nOffline: 3\nActive: 3\nExpired: 1\nSuspended: 1\nCancelled: 0\nExpiring within 3 days: 3",
+    });
+    expect(await run({ action: "expiring", kind: null, value: "" })).toEqual({
+      ok: true,
+      detail: "*Today*\ncust1 - Test One\n*In 2 days*\ncust2\nAnd 1 more.",
+    });
+    const [url, init] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
+    expect(url).toBe("https://visionex.app/internal/media/isp/summary");
+    expect(init.body).toBe("{}");
+    expect(checkIspRequest({}, ISP_ROUTES["/isp/summary"].kinds)).toEqual({ ok: true });
+  });
+
   it("sends Reset MAC to its own route and names who it was sent for", async () => {
     const fetchImpl = answer({ ok: true, found: 1, username: "cust1" });
     const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });

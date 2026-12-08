@@ -1,5 +1,5 @@
-// Passing the owner's ISP desk requests ("customer status", "reset MAC") to the
-// ISP bridge, a small container on this server that holds the PI login (deploy-isp-bridge.yml).
+// Passing the owner's ISP desk requests ("customer status", the summary, "reset
+// MAC") to the ISP bridge, a small container on this server that holds the PI login (deploy-isp-bridge.yml).
 //
 // This service gets no ISP authority of its own: the caller's `x-isp-token` is
 // handed on and the bridge decides. Pure, like translate.mjs; the route in
@@ -11,11 +11,14 @@ export const ISP_TIMEOUT_MS = 25_000;
 /** The processor's path, the bridge route behind it, and how a customer may be named. */
 export const ISP_ROUTES = {
   "/isp/status": { bridge: "/status", kinds: ["username", "name"] },
+  "/isp/summary": { bridge: "/summary", kinds: [] },
   "/isp/resetmac": { bridge: "/resetmac", kinds: ["username"] },
 };
 
 /** The request, or the reason it is refused. */
 export function checkIspRequest(body, kinds = ISP_ROUTES["/isp/status"].kinds) {
+  // A route that names no customer passes nothing on.
+  if (!kinds.length) return { ok: true };
   const kind = body?.kind;
   const value = typeof body?.value === "string" ? body.value.trim() : "";
   if (!kinds.includes(kind)) return { ok: false, reason: "bad_kind" };

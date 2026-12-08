@@ -757,7 +757,8 @@ async function handleIspOwner(
   }
 
   if (step.run) {
-    const result = await ispExecutor(pending?.lang ?? "ar")(step.run);
+    const lang = step.lang ?? pending?.lang ?? "ar";
+    const result = await ispExecutor(lang)(step.run);
     await db.from("audit_logs").insert({
       action: "owner_isp_action",
       entity_type: "owner_command",
@@ -769,7 +770,7 @@ async function handleIspOwner(
         phoneNumberId: to.phoneNumberId!,
         token: to.token!,
         to: to.to,
-        body: ispResultText(step.run, result, pending?.lang ?? "ar"),
+        body: ispResultText(step.run, result, lang),
       });
     }
   }
