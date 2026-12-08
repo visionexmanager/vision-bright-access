@@ -1,7 +1,8 @@
 // The owner's ISP desk on WhatsApp: `/isp`, a list of actions, then who it is
 // for, then a confirm.
 //
-//   /isp ─▶ list of actions ─▶ username | name ─▶ "send it" ─▶ confirm | reject
+//   /isp ─▶ list of actions ─▶ username | name ─▶ the identifier ─▶ confirm | reject
+//                                                  (reads stop here and run)
 //
 // Everything here is pure. The webhook loads and stores the one waiting step
 // (`whatsapp_isp_pending`), sends what this returns, and runs the executor only
@@ -11,7 +12,8 @@
 //
 // * Owner only. The webhook checks the sender against the configured number
 //   before any of this is reached; a customer's `/isp` is an ordinary message.
-// * Nothing happens without a confirm, whatever the action. The confirm button
+// * Nothing that changes a subscriber happens without a confirm. "status" and
+//   "ping" only read, so they run on the identifier. The confirm button
 //   carries a nonce that names the one waiting step, so a tap on an old
 //   message, or on a step since replaced, does nothing.
 // * What the owner types is data. It is validated, bounded, shown back inside
@@ -32,6 +34,9 @@ export const ISP_ACTIONS = [
   "status",
 ] as const;
 export type IspAction = (typeof ISP_ACTIONS)[number];
+
+/** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
+const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping"]);
 
 /** Actions that change a subscriber ask for the exact username: a name can fit someone else. */
 const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac"]);
@@ -396,6 +401,9 @@ export function ispStep(
   if (pending.stage === "await_value" && pending.kind) {
     const value = cleanIdentifier(pending.kind, input.text);
     if (!value) return idle(t(pending.kind === "username" ? T.badUsername : T.badName, lang), pending);
+    if (READ_ONLY.has(pending.action)) {
+      return { pending: null, reply: null, run: { action: pending.action, kind: pending.kind, value } };
+    }
     const next: IspPending = { ...pending, stage: "await_confirm", value, nonce: newNonce() };
     return idle(ispConfirmMessage(next), next);
   }

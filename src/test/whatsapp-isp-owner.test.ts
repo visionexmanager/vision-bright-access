@@ -27,10 +27,10 @@ const tap = (id: string) => {
   return { type: "tap", tap: parsed } as const;
 };
 
-/** Walk /isp → Ping → Username | Name → value, returning the step waiting for Confirm. */
+/** Walk /isp → Renew → Username | Name → value, returning the step waiting for Confirm. */
 function toConfirm(lang: "ar" | "en" = "ar", kind: "username" | "name" = "username", value = "ankiun120"): IspPending {
   let step: IspStep = ispStep(null, { type: "command", lang }, nonce);
-  step = ispStep(step.pending, tap(`isp:a:ping:${lang}`), nonce);
+  step = ispStep(step.pending, tap(`isp:a:renew:${lang}`), nonce);
   step = ispStep(step.pending, tap(`isp:k:${kind}`), nonce);
   step = ispStep(step.pending, { type: "text", text: value }, nonce);
   expect(step.pending?.stage).toBe("await_confirm");
@@ -131,7 +131,7 @@ describe("the flow", () => {
   it("runs exactly one request, only on the matching Confirm, and clears the step", () => {
     const pending = toConfirm("en", "username", "ankiun120");
     const step = ispStep(pending, tap(ispConfirmId(pending.nonce)), nonce);
-    expect(step.run).toEqual({ action: "ping", kind: "username", value: "ankiun120" });
+    expect(step.run).toEqual({ action: "renew", kind: "username", value: "ankiun120" });
     expect(step.pending).toBeNull();
     // A second tap finds nothing waiting and runs nothing.
     expect(ispStep(step.pending, tap(ispConfirmId(pending.nonce)), nonce).run).toBeNull();
@@ -163,7 +163,7 @@ describe("the flow", () => {
   it("confirms by typed word as well as by button", () => {
     const pending = toConfirm("ar", "name", "علي خضر");
     expect(ispStep(pending, { type: "text", text: "تأكيد" }, nonce).run).toEqual({
-      action: "ping", kind: "name", value: "علي خضر",
+      action: "renew", kind: "name", value: "علي خضر",
     });
   });
 
@@ -177,6 +177,17 @@ describe("the flow", () => {
     expect(step.run).toBeNull();
     const confirmed = ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce);
     expect(confirmed.run).toEqual({ action: "resetmac", kind: "username", value: "ankiun120" });
+  });
+
+  it("runs a read as soon as the customer is named, and only a read", () => {
+    for (const action of ISP_ACTIONS.filter((a) => a !== "resetmac")) {
+      let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
+      step = ispStep(step.pending, tap("isp:k:username"), nonce);
+      step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+      const read = action === "status" || action === "ping";
+      expect(step.run).toEqual(read ? { action, kind: "username", value: "ankiun120" } : null);
+      expect(step.pending?.stage).toBe(read ? undefined : "await_confirm");
+    }
   });
 
   it("asks again for a bad identifier and keeps the step", () => {
