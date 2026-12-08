@@ -82,6 +82,8 @@ export function configFromEnv(env = process.env) {
     // For the estimates; zero means "not told", and the answer says so.
     batteryWh: Number(env.BATTERY_WH) || 0,
     heaterWatts: Number(env.HEATER_WATTS) || 0,
+    location: env.LOCATION || "",
+    panelWatts: Number(env.PANEL_WATTS) || 0,
     stateDir: env.STATE_DIR || "/data",
     port: Number.parseInt(env.PORT || "8787", 10),
     host: env.HOST || "127.0.0.1",

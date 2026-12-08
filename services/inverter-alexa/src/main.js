@@ -2,13 +2,15 @@
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { startAlerts } from "./alerts.js";
-import { KEYBOARD, startBot } from "./bot.js";
+import { GRID_KEYBOARD, KEYBOARD, startBot } from "./bot.js";
 import { DessClient } from "./dess.js";
+import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
 import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
 import { telegram } from "./telegram.js";
+import { parseLocation, Weather } from "./weather.js";
 
 const config = configFromEnv();
 const monitor = new Monitor({
@@ -46,6 +48,13 @@ if (alertsOn) {
   const history = new History({ file: join(config.stateDir, "history.json"), log });
   const mute = { until: 0 }; // set from the chat, read by the alerts
   const settings = { batteryWh: config.batteryWh, heaterWatts: config.heaterWatts };
-  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), history, mute, log });
-  startBot({ ...chat, monitor, history, mute, settings, log });
+  const gridChat = new GridChat({ file: join(config.stateDir, "grid-chat.json"), log });
+  const announceGrid = async (text, options) => {
+    if (gridChat.id) await telegram({ token: chat.token, chatId: gridChat.id, keyboard: GRID_KEYBOARD })(text, options);
+  };
+  const place = parseLocation(config.location);
+  const weather = place ? new Weather({ ...place, panelWatts: config.panelWatts }) : undefined;
+  log({ event: weather ? "weather_on" : "weather_off" });
+  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, history, mute, log });
+  startBot({ ...chat, monitor, history, mute, settings, gridChat, weather, log });
 }
