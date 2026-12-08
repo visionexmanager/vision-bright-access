@@ -211,7 +211,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["refill", "addon", "newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -247,6 +247,23 @@ describe("the flow", () => {
     expect(ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce).run).toEqual({
       action: "changeservice", kind: "username", value: "ankiun120",
     });
+  });
+
+  it("shows what can be bought, prices the pick, and ignores another list's pick", () => {
+    let step = ispStep(null, tap("isp:a:refill:ar"), nonce);
+    step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    const asked = { action: "refill", kind: "username", value: "ankiun120", quote: true };
+    expect(step.run).toEqual(asked);
+    const list = ispSpeedsMessage(step.pending!, { mode: "f", list: [{ id: 3, name: "50 GB", price: "5" }] });
+    expect(JSON.stringify(list.interactive)).toContain(`isp:s:${step.pending!.nonce}:f:3`);
+    expect(list.text).toContain("اختر كمية التعبئة");
+    expect(ispStep(step.pending, tap(`isp:s:${step.pending!.nonce}:r:3`), nonce).run).toBeNull();
+    const picked = ispStep(step.pending, tap(`isp:s:${step.pending!.nonce}:f:3`), nonce);
+    expect(picked.run).toEqual({ ...asked, service: 3 });
+    expect(picked.pending!.nonce).not.toBe(step.pending!.nonce);
+    const buttons = (ispConfirmMessage(picked.pending!, "Price").interactive as { action: { buttons: { reply: { title: string } }[] } }).action.buttons;
+    expect(buttons.map((b) => b.reply.title)).toEqual(["تأكيد", "تغيير الكمية", "إلغاء"]);
+    expect(ispStep(picked.pending, tap(ispConfirmId(picked.pending!.nonce)), nonce).run).toEqual({ action: "refill", kind: "username", value: "ankiun120" });
   });
 
   it("asks how many days before the price, by list or typed number", () => {

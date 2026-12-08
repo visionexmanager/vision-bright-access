@@ -67,6 +67,13 @@ none of these has been sent by us unless the desk says it works. All go to
   such list: its plans come from `GET /api/user/services/` and are changed with
   `changeservice`. The panel sends `service` as text in `checkchangeservice` and as a
   number in `changeservice`.
+- Refill: `GET /api/user/get_refill_service/?username=` lists `{id, quotagb,
+  price}`; bought with `{op:"refill", data:{username, period:<id>}}`.
+- Add-on: `GET /api/user/get_addon_packages/?username=` lists `{id, name, period,
+  price}`, `GET /api/user/addons/?username=` what the account has
+  (`package_id, expiry_date, auto_renew`); bought with `{op:"addon",
+  data:{username, period:<id>, auto_renew}}`, `auto_renew` left as it was. Done
+  only when the add-on's end date then shows or moves.
 - New user: `GET /api/user/` with no username gave no plans (2026-12-08), so the
   desk lists them from `GET /api/user/services/` of a running account, and posts the required fields with the form's defaults. A 4xx is a refusal.
 - Add days: the desk sends the list form with one account (`ids:[{username, days}]`),

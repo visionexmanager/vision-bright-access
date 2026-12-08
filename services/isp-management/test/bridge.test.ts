@@ -483,6 +483,90 @@ describe("ISP bridge: adding days", () => {
   });
 });
 
+describe("ISP bridge: refill and add-on", () => {
+  const sent: string[] = [];
+  let price: unknown;
+  let owned: { package_id: number; expiry_date: string; auto_renew: boolean }[];
+  let moves: boolean;
+  let ownedStatus: number;
+  const client = () =>
+    writeClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL, init?: RequestInit) => {
+        const at = new URL(String(url));
+        const answer = (body: unknown, status = 200) => new Response(JSON.stringify({ success: true, body }), { status });
+        if (at.pathname === "/api/token/") return new Response(JSON.stringify({ access: "t" }));
+        if (at.pathname === "/api/getmoney") return answer({ money: 100, currency: "USD" });
+        if (init?.method === "POST") {
+          const body = String(init.body);
+          sent.push(body);
+          if (moves && body.includes('"op":"addon"')) owned = [{ package_id: 4, expiry_date: "2027-02-01", auto_renew: owned[0]?.auto_renew ?? false }];
+          return answer(undefined);
+        }
+        if (at.pathname.startsWith("/api/user/")) expect(at.searchParams.get("username")).toBe("cust1");
+        if (at.pathname === "/api/user/get_refill_service/") return answer([{ id: 3, quotagb: 50, price }, { id: 9, quotagb: 0, price: 1 }]);
+        if (at.pathname === "/api/user/get_addon_packages/") return answer([{ id: 4, name: "IPTV", period: 1, price }]);
+        if (at.pathname === "/api/user/addons/") return answer(owned, ownedStatus);
+        return answer({ data: [rows[0]], itemscount: 1 });
+      }) as typeof fetch,
+    });
+  const quotes: Quotes = new Map();
+  const reset = () => {
+    sent.length = 0;
+    quotes.clear();
+    price = 5;
+    owned = [];
+    moves = true;
+    ownedStatus = 200;
+  };
+
+  it("lists what can be bought, prices the pick, then buys it once", async () => {
+    reset();
+    expect(await quote(client(), quotes, "refill", "cust1")).toMatchObject({ ok: true, mode: "f", speeds: [{ id: 3, name: "50 GB", price: "5" }] });
+    expect(await quote(client(), quotes, "refill", "cust1", Date.now(), 3)).toMatchObject({ plan: "50 GB", total: 5, balance: 100 });
+    expect(sent).toEqual([]);
+    expect(await charge(client(), quotes, "refill", "cust1")).toMatchObject({ ok: true, plan: "50 GB", total: 5 });
+    expect(await charge(client(), quotes, "refill", "cust1")).toEqual({ ok: false, reason: "quote_expired" });
+    expect(sent).toEqual(['{"op":"refill","data":{"username":"cust1","period":3}}']);
+  });
+
+  it("keeps an add-on's own renewing, and calls it done only when its end date moves", async () => {
+    reset();
+    owned = [{ package_id: 4, expiry_date: "2027-01-01", auto_renew: true }];
+    expect(await quote(client(), quotes, "addon", "cust1", Date.now(), 4)).toMatchObject({ plan: "IPTV (1 month)", total: 5 });
+    expect(await charge(client(), quotes, "addon", "cust1")).toMatchObject({ ok: true });
+    expect(sent).toEqual(['{"op":"addon","data":{"username":"cust1","period":4,"auto_renew":true}}']);
+    reset();
+    moves = false;
+    await quote(client(), quotes, "addon", "cust1", Date.now(), 4);
+    expect(await charge(client(), quotes, "addon", "cust1")).toEqual({ ok: false, reason: "unsure" });
+    expect(sent).toEqual(['{"op":"addon","data":{"username":"cust1","period":4,"auto_renew":false}}']);
+  });
+
+  it("buys nothing without a price, after a price moved, or in any other shape", async () => {
+    reset();
+    expect(await quote(client(), quotes, "refill", "cust1", Date.now(), 8)).toEqual({ ok: false, reason: "bad_service" });
+    price = undefined;
+    expect(await quote(client(), quotes, "refill", "cust1", Date.now(), 3)).toEqual({ ok: false, reason: "no_price" });
+    price = 5;
+    await quote(client(), quotes, "refill", "cust1", Date.now(), 3);
+    price = 6;
+    expect(await charge(client(), quotes, "refill", "cust1")).toEqual({ ok: false, reason: "price_changed" });
+    ownedStatus = 404;
+    expect(await quote(client(), quotes, "addon", "cust1", Date.now(), 4)).toEqual({ ok: false, reason: "unavailable" });
+    for (const body of [
+      { op: "refill", data: { username: "cust1", period: "3" } },
+      { op: "refill", data: { username: "cust1", period: 3, extra: 1 } },
+      { op: "addon", data: { username: "cust1", period: 4 } },
+    ]) {
+      await expect(client().request("POST", "/api/user/bulk/actions/", { body })).rejects.toThrow();
+    }
+    expect(sent).toEqual([]);
+  });
+});
+
 describe("ISP bridge: new user", () => {
   const sent: string[] = [];
   let list: object[];

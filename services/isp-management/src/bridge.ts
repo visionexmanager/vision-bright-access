@@ -52,7 +52,10 @@ const BULK_PATH = "/api/user/bulk/actions/";
 export const WRITE_OPS = ["resetmac", "disconnect"] as const;
 export type WriteOp = (typeof WRITE_OPS)[number];
 /** The changes PI charges for. Before each, the panel asks what it costs (changes nothing). */
-export type PricedOp = "renew" | "resetfup" | "changeservice" | "adddays";
+export type PricedOp = "renew" | "resetfup" | "changeservice" | "adddays" | ExtraOp;
+/** Bought from a list PI prices per account: extra quota, or an add-on. */
+export type ExtraOp = "refill" | "addon";
+const isExtra = (op: PricedOp): op is ExtraOp => op === "refill" || op === "addon";
 /** Every operation whose body is `ids: [{ username }]`; renew and the speed change have their own. */
 const BY_NAME: readonly unknown[] = [...WRITE_OPS, "resetfup", "renewcheck", "checkresetfup", "inactive"];
 const bulkBody = (op: unknown, username: unknown) => ({ op, ids: [{ username }] });
@@ -62,6 +65,8 @@ const changeCheckBody = (username: unknown, service: unknown) => ({ op: "checkch
 const changeBody = (username: unknown, service: unknown) => ({ op: "changeservice", data: { username, service } });
 // The panel's form for a list of accounts, here a list of one: its answer is the known one.
 const daysBody = (op: "checkadddays" | "adddays", username: unknown, days: unknown) => ({ op, ids: [{ username, days }] });
+const refillBody = (username: unknown, period: unknown) => ({ op: "refill", data: { username, period } });
+const addonBody = (username: unknown, period: unknown, auto_renew: unknown) => ({ op: "addon", data: { username, period, auto_renew } });
 export const isDays = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= 365;
 const isServiceId = (v: unknown) => (typeof v === "number" && Number.isInteger(v)) || (typeof v === "string" && /^\d{1,9}$/.test(v));
 
@@ -110,11 +115,13 @@ export function writeClient(o: PiClientOptions): PiClient {
       }
       if (method === "POST" && pathname === BULK_PATH) {
         const sent = String(init?.body ?? "");
-        type One = { username?: unknown; service?: unknown; days?: unknown };
+        type One = { username?: unknown; service?: unknown; days?: unknown; period?: unknown; auto_renew?: unknown };
         const asked = JSON.parse(sent) as One & { op?: unknown; ids?: One[]; data?: One };
         const { op } = asked;
-        const one = (op === "checkchangeservice" ? asked : op === "changeservice" ? asked.data : asked.ids?.[0]) ?? {};
-        const { username, service, days } = one as One;
+        const named = op === "changeservice" || op === "refill" || op === "addon";
+        const one = (op === "checkchangeservice" ? asked : named ? asked.data : asked.ids?.[0]) ?? {};
+        const { username, service, days, period, auto_renew } = one as One;
+        const isItem = typeof period === "number" && isServiceId(period);
         // Byte for byte: another operation, a second id or an extra field is refused.
         const expected =
           op === "renew"
@@ -125,7 +132,11 @@ export function writeClient(o: PiClientOptions): PiClient {
                 ? typeof service === "number" && isServiceId(service) && changeBody(username, service)
                 : op === "checkadddays" || op === "adddays"
                   ? isDays(days) && daysBody(op, username, days)
-                  : BY_NAME.includes(op) && bulkBody(op, username);
+                  : op === "refill"
+                    ? isItem && refillBody(username, period)
+                    : op === "addon"
+                      ? isItem && typeof auto_renew === "boolean" && addonBody(username, period, auto_renew)
+                      : BY_NAME.includes(op) && bulkBody(op, username);
         if (expected && typeof username === "string" && username && sent === JSON.stringify(expected)) return f(url, init);
       }
       return Promise.reject(new Error("not allowed"));
@@ -382,7 +393,7 @@ export interface Speed {
   price?: string;
 }
 /** "r": the plan is chosen as part of renewing. "c": the plan of a running account is changed. "n": a new account's. */
-export type SpeedMode = "r" | "c" | "n";
+export type SpeedMode = "r" | "c" | "n" | "f" | "a";
 
 export type PricedAnswer =
   | ({
@@ -473,6 +484,39 @@ async function choices(pi: PiClient, username: string) {
   return { ok: true as const, mode: "c" as SpeedMode, speeds: speedsFrom(unwrapList(reply) as PlanRow[]).filter((p) => p.id !== current) };
 }
 
+const REFILLS_PATH = "/api/user/get_refill_service/";
+const ADDONS_PATH = "/api/user/get_addon_packages/";
+/** The add-ons an account already has, with when each ends. */
+const OWNED_PATH = "/api/user/addons/";
+
+type ItemRow = { id?: unknown; quotagb?: unknown; name?: unknown; period?: unknown; price?: unknown };
+
+function itemName(op: ExtraOp, row: ItemRow): string | undefined {
+  if (op === "refill") return Number(row.quotagb) > 0 ? `${Number(row.quotagb)} GB` : undefined;
+  const name = text(row.name, 50);
+  const months = Number(row.period);
+  return name && months > 0 ? `${name} (${months} ${months === 1 ? "month" : "months"})` : name;
+}
+
+/** The quotas or add-ons PI offers this account. */
+async function items(pi: PiClient, op: ExtraOp, username: string) {
+  const reply = await pi.get(op === "refill" ? REFILLS_PATH : ADDONS_PATH, { username });
+  if (reply === null) return { ok: false as const, reason: "unavailable" };
+  const speeds: Speed[] = [];
+  for (const row of unwrapList(reply) as ItemRow[]) {
+    const name = itemName(op, row);
+    if (isServiceId(row.id) && name) speeds.push({ id: Number(row.id), name, price: text(String(row.price ?? ""), 20) });
+  }
+  return { ok: true as const, mode: (op === "refill" ? "f" : "a") as SpeedMode, speeds: speeds.slice(0, 60) };
+}
+
+async function ownedAddon(pi: PiClient, username: string, id: number) {
+  const reply = await pi.get(OWNED_PATH, { username });
+  if (reply === null) return null;
+  const has = unwrapList(reply).find((row) => Number(row.package_id) === id);
+  return { ends: has ? String(has.expiry_date ?? "") : undefined, autoRenew: !!has?.auto_renew };
+}
+
 /** Asks PI what a charged change would cost, and builds the one request that would make it. */
 async function offer(pi: PiClient, op: PricedOp, username: string, choice?: number) {
   if (op === "adddays") {
@@ -485,6 +529,21 @@ async function offer(pi: PiClient, op: PricedOp, username: string, choice?: numb
     // No row for this account, or no total, is no price.
     if (!row || total === undefined || total === null || !Number.isFinite(Number(total))) return { ok: false as const, reason: "no_price" };
     return { ok: true as const, body: daysBody("adddays", username, choice), total: Number(total), plan: undefined };
+  }
+  if (isExtra(op)) {
+    // Nothing has a price until one is picked.
+    if (choice === undefined) return { ok: false as const, reason: "choose_service" };
+    const open = await items(pi, op, username);
+    if (!open.ok) return open;
+    const chosen = open.speeds.find((p) => p.id === choice);
+    if (!chosen) return { ok: false as const, reason: "bad_service" };
+    const total = Number(chosen.price);
+    if (chosen.price === undefined || !Number.isFinite(total)) return { ok: false as const, reason: "no_price" };
+    if (op === "refill") return { ok: true as const, body: refillBody(username, choice), total, plan: chosen.name };
+    // Whether it renews by itself stays as it is: off for an add-on not yet had.
+    const owned = await ownedAddon(pi, username, choice);
+    if (!owned) return { ok: false as const, reason: "unavailable" };
+    return { ok: true as const, body: addonBody(username, choice, owned.autoRenew), total, plan: chosen.name, had: owned.ends };
   }
   const service = choice;
   if (op === "changeservice") {
@@ -556,7 +615,7 @@ export async function quote(pi: PiClient, quotes: Quotes, op: PricedOp, value: s
   const asked = await offer(pi, op, username, choice);
   // No plan to renew on until one is chosen: answer with the choices instead of a price.
   if (!asked.ok && asked.reason === "choose_service") {
-    const open = await choices(pi, username);
+    const open = isExtra(op) ? await items(pi, op, username) : await choices(pi, username);
     return open.ok ? { found: 1, ...who, ...open } : open;
   }
   if (!asked.ok) return asked;
@@ -600,8 +659,14 @@ export async function charge(pi: PiClient, quotes: Quotes, op: PricedOp, value: 
     if (!after?.expires || after.expires === named.expires) return { ok: false, reason: "unsure" };
     return { ok: true, found: 1, ...who, days: seen.choice, expires: after.expires, total: asked.total };
   }
-  // A speed change is about one account and may answer without a row for it.
-  const done = row ? row.success === true : op === "changeservice" && reply?.success === true;
+  if (op === "addon") {
+    // The add-on's own end date is the answer, as the end date is for added days.
+    const after = await ownedAddon(pi, username, seen.choice!).catch(() => null);
+    if (!after?.ends || after.ends === ("had" in asked ? asked.had : undefined)) return { ok: false, reason: "unsure" };
+    return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan };
+  }
+  // A change about one account may answer without a row for it.
+  const done = row ? row.success === true : (op === "changeservice" || op === "refill") && reply?.success === true;
   if (!done) return { ok: false, reason: "unsure" };
   return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan };
 }
@@ -796,7 +861,7 @@ export const handleSwitch =
       busy ? switchAccount(pi, busy, op, value) : switchPreview(pi, op, value),
     );
 
-/** POST /renewquote, /renew, /resetfupquote, /resetfup, /changeservicequote, /changeservice, /adddaysquote, /adddays. */
+/** POST /renewquote, /renew, /resetfupquote, /resetfup, /changeservicequote, /changeservice, /adddaysquote, /adddays, /refillquote, /refill, /addonquote, /addon. */
 export const handlePriced =
   (op: PricedOp, step: typeof quote | typeof charge, quotes: Quotes) =>
   (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PricedAnswer>> =>

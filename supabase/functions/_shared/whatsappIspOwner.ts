@@ -27,7 +27,7 @@ export type IspLang = "ar" | "en";
 
 // A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
 const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser"] as const;
+const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser", "refill", "addon"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
 /** "changeservice" is reached from a renewal's "change speed", not from the menu. */
 export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice";
@@ -39,10 +39,13 @@ const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", 
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
 /** These ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
 
 /** Charged for by PI: the price is asked first and shown with the confirm. */
-const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice", "adddays"]);
+const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice", "adddays", "refill", "addon"]);
+
+/** Bought from a list: the list is shown first, and the pick is priced. */
+const PICKED: Partial<Record<IspAction, IspSpeedMode>> = { refill: "f", addon: "a" };
 
 /** The day counts offered; any other from 1 to 365 can be typed. */
 const DAY_CHOICES = [1, 2, 3, 5, 7, 10, 15, 30] as const;
@@ -53,8 +56,8 @@ const SWITCHES: ReadonlySet<IspAction> = new Set<IspAction>(["inactive", "activa
 /** Their confirm also offers another plan. */
 const HAS_SPEEDS: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "changeservice"]);
 
-/** "r": the plan is part of the renewal. "c": a running account changes plan, without renewing. "n": a new account's. */
-export type IspSpeedMode = "r" | "c" | "n";
+/** "r": the plan is part of the renewal. "c": a running account changes plan, without renewing. "n": a new account's. "f": extra quota. "a": an add-on. */
+export type IspSpeedMode = "r" | "c" | "n" | "f" | "a";
 export interface IspSpeeds {
   mode: IspSpeedMode;
   list: { id: number; name: string; price?: string }[];
@@ -125,6 +128,8 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   renewcheck: { ar: "فحص التجديد", en: "Renewal check" },
   renew: { ar: "تجديد الاشتراك", en: "Renew" },
   changeservice: { ar: "تغيير السرعة", en: "Change speed" },
+  refill: { ar: "تعبئة كوتا (Refill)", en: "Refill quota" },
+  addon: { ar: "إضافة (Add-on)", en: "Add-on" },
   disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
   inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
   activate: { ar: "تفعيل الحساب", en: "Activate account" },
@@ -144,6 +149,8 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   renewcheck: { ar: "قبل ما تجدّد، بدون تجديد", en: "Before renewing; renews nothing" },
   renew: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   changeservice: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
+  refill: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
+  addon: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
   activate: { ar: "يرجّع حساب موقوف", en: "Brings a suspended account back" },
@@ -212,6 +219,16 @@ const T = {
     en: "This account is still running, so a new speed changes it without renewing. Choose:",
   },
   speedsButton: { ar: "السرعات", en: "Speeds" },
+  pickRefill: { ar: "اختر كمية التعبئة:", en: "Choose the extra quota:" },
+  refillButton: { ar: "الكميات", en: "Quotas" },
+  otherRefill: { ar: "تغيير الكمية", en: "Other quota" },
+  noRefills: { ar: "PI ما عرض ولا كمية تعبئة لهالزبون، فما نفّذت شي.", en: "PI offers no quota for this customer, so nothing was done." },
+  pickAddon: { ar: "اختر الإضافة:", en: "Choose the add-on:" },
+  addonButton: { ar: "الإضافات", en: "Add-ons" },
+  otherAddon: { ar: "إضافة تانية", en: "Other add-on" },
+  noAddons: { ar: "PI ما عرض ولا إضافة لهالزبون، فما نفّذت شي.", en: "PI offers no add-on for this customer, so nothing was done." },
+  morePicks: { ar: "المزيد", en: "More" },
+  itemPrice: { ar: "السعر", en: "Price" },
   moreSpeeds: { ar: "سرعات أكتر", en: "More speeds" },
   speedPrice: { ar: "سعر الباقة", en: "Plan price" },
   suspends: { ar: "إذا أكّدت، بينقطع الإنترنت عنه وبيضل موقوف لحتى تفعّله.", en: "Confirming cuts the customer off until you activate the account." },
@@ -308,7 +325,7 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   if (no) return { type: "reject", nonce: no[1] };
   const list = /^isp:v:([A-Za-z0-9]{6,32}):(\d)$/.exec(value);
   if (list) return { type: "speeds", nonce: list[1], page: Number(list[2]) };
-  const one = /^isp:s:([A-Za-z0-9]{6,32}):([rcn]):([1-9]\d{0,8})$/.exec(value);
+  const one = /^isp:s:([A-Za-z0-9]{6,32}):([rcnfa]):([1-9]\d{0,8})$/.exec(value);
   if (one) return { type: "speed", nonce: one[1], mode: one[2] as IspSpeedMode, service: Number(one[3]) };
   const days = /^isp:d:([A-Za-z0-9]{6,32}):([1-9]\d{0,2})$/.exec(value);
   if (days && Number(days[2]) <= 365) return { type: "days", nonce: days[1], days: Number(days[2]) };
@@ -458,7 +475,9 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
     ? { id: ispSpeedsId(pending.nonce), title: t(T.changeSpeed, lang) }
     : pending.action === "adddays"
       ? { id: ispDayListId(pending.nonce), title: t(T.otherDays, lang) }
-      : null;
+      : PICKED[pending.action]
+        ? { id: ispSpeedsId(pending.nonce), title: t(pending.action === "refill" ? T.otherRefill : T.otherAddon, lang) }
+        : null;
   return {
     interactive: {
       type: "button",
@@ -480,21 +499,24 @@ export function ispSpeedsMessage(pending: IspPending, speeds: IspSpeeds, page = 
   const { lang, nonce } = pending;
   const pages = Math.max(1, Math.ceil(speeds.list.length / 8));
   const shown = speeds.list.slice((page % pages) * 8, (page % pages) * 8 + 8);
+  const picked = speeds.mode === "f" || speeds.mode === "a";
   const rows: { id: string; title: string; description?: string }[] = shown.map((p) => {
-    const price = p.price ? `${t(T.speedPrice, lang)}: ${p.price}` : "";
+    const price = p.price ? `${t(picked ? T.itemPrice : T.speedPrice, lang)}: ${p.price}` : "";
     // A name too long for the title is said whole underneath.
     const description = clip([[...p.name].length > 24 ? p.name : "", price].filter(Boolean).join(" · "), 72);
     return { id: ispSpeedId(nonce, speeds.mode, p.id), title: clip(p.name, 24), ...(description ? { description } : {}) };
   });
-  if (pages > 1) rows.push({ id: ispSpeedsId(nonce, ((page % pages) + 1) % pages), title: t(T.moreSpeeds, lang) });
+  if (pages > 1) rows.push({ id: ispSpeedsId(nonce, ((page % pages) + 1) % pages), title: t(picked ? T.morePicks : T.moreSpeeds, lang) });
   rows.push({ id: ispRejectId(nonce), title: t(T.cancel, lang) });
-  const body = t({ r: T.speedsRenew, c: T.speedsChange, n: T.speedsNew }[speeds.mode], lang);
+  const body = t({ r: T.speedsRenew, c: T.speedsChange, n: T.speedsNew, f: T.pickRefill, a: T.pickAddon }[speeds.mode], lang);
+  const header = { r: T.changeSpeed, c: T.changeSpeed, n: ACTION_LABEL.newuser, f: ACTION_LABEL.refill, a: ACTION_LABEL.addon }[speeds.mode];
+  const button = t(speeds.mode === "f" ? T.refillButton : speeds.mode === "a" ? T.addonButton : T.speedsButton, lang);
   return {
     interactive: {
       type: "list",
-      header: { type: "text", text: speeds.mode === "n" ? t(ACTION_LABEL.newuser, lang) : t(T.changeSpeed, lang) },
+      header: { type: "text", text: t(header, lang) },
       body: { text: body },
-      action: { button: t(T.speedsButton, lang), sections: [{ title: t(T.speedsButton, lang), rows }] },
+      action: { button, sections: [{ title: button, rows }] },
     },
     text: [body, ...rows.map((row) => row.title)].join("\n"),
   };
@@ -513,6 +535,7 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   if (result.reason === "unsupported") return t(T.unsupported, lang);
   if (result.reason === "not_found") return t(T.notFound, lang);
   if (result.reason === "no_speeds" && request.action === "newuser") return t(T.noNewSpeeds, lang);
+  if (result.reason === "no_speeds" && PICKED[request.action]) return t(request.action === "refill" ? T.noRefills : T.noAddons, lang);
   if (result.reason === "already") return t(request.action === "inactive" ? T.alreadyOff : T.alreadyOn, lang);
   const known = { refused: T.refused, taken: T.taken, no_speeds: T.noSpeeds, stale: T.stale, unsure: T.unsure } as const;
   const said = t(known[result.reason as keyof typeof known] ?? T.failed, lang);
@@ -705,8 +728,18 @@ export function ispStep(
       if (tap.type === "daylist") return idle(ispDaysMessage(pending), pending);
       return priceDays(pending, tap.days, newNonce);
     }
+    const mode = PICKED[pending.action];
+    if (mode && (tap.type === "speeds" || tap.type === "speed")) {
+      const asked = { action: pending.action, kind: pending.kind, value: pending.value, quote: true };
+      if (tap.type === "speeds") return { pending, reply: null, run: { ...asked, page: tap.page } };
+      if (tap.mode !== mode) return idle(t(T.expired, lang), pending);
+      // A new nonce: the confirm on screen was for another pick.
+      return { pending: { ...pending, nonce: newNonce() }, reply: null, run: { ...asked, service: tap.service } };
+    }
     if (tap.type === "speeds" || tap.type === "speed") {
-      if (!HAS_SPEEDS.has(pending.action)) return idle(t(T.expired, lang), pending);
+      if (!HAS_SPEEDS.has(pending.action) || (tap.type === "speed" && tap.mode !== "r" && tap.mode !== "c")) {
+        return idle(t(T.expired, lang), pending);
+      }
       const who = { kind: pending.kind, value: pending.value };
       if (tap.type === "speeds") {
         return { pending, reply: null, run: { action: pending.action, ...who, speeds: true, page: tap.page } };

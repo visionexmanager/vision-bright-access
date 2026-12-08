@@ -61,7 +61,7 @@ export interface IspBridgeAnswer {
   message?: string;
   plans?: { name: string; price?: string }[];
   /** The plans that can be chosen, and whether choosing one renews or only changes the speed. */
-  mode?: "r" | "c" | "n";
+  mode?: "r" | "c" | "n" | "f" | "a";
   /** Adding days: how many, and when the account ends (now on a quote, after on a charge). */
   days?: number;
   expires?: string;
@@ -195,7 +195,7 @@ export function ispSessionsDetail(answer: IspBridgeAnswer, lang: IspLang): strin
 }
 
 /** What a charged change costs, or cost: one fact per line. */
-export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang, action = ""): string {
   const ar = lang === "ar";
   const of = answer.currency ? ` ${answer.currency}` : "";
   const total = answer.total ?? 0;
@@ -203,7 +203,9 @@ export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang): string {
     ...whoLines(answer, lang),
     answer.phone ? `${ar ? "التلفون" : "Phone"}: ${answer.phone}` : "",
     answer.address ? `${ar ? "العنوان" : "Address"}: ${answer.address}` : "",
-    answer.plan ? `${ar ? "الباقة" : "Plan"}: ${answer.plan}` : "",
+    answer.plan
+      ? `${action === "refill" ? (ar ? "الكمية" : "Quota") : action === "addon" ? (ar ? "الإضافة" : "Add-on") : ar ? "الباقة" : "Plan"}: ${answer.plan}`
+      : "",
     answer.days ? `${ar ? "الأيام المضافة" : "Days added"}: ${answer.days}` : "",
     answer.expires ? `${ar ? "بتنتهي" : "Ends"}: ${answer.expires}` : "",
     total < 0
@@ -246,7 +248,7 @@ export function ispExecutor(
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   return async (request) => {
     const { action, kind } = request;
-    const priced = ["renew", "resetfup", "changeservice", "adddays"].includes(action) && kind === "username";
+    const priced = ["renew", "resetfup", "changeservice", "adddays", "refill", "addon"].includes(action) && kind === "username";
     const switching = (action === "inactive" || action === "activate") && kind === "username";
     // Once a charge or a switch has gone out, silence is not a failure: it may have happened.
     const creating = action === "newuser" && kind === "username";
@@ -307,7 +309,7 @@ export function ispExecutor(
           const plan = answer.plan ? [`${lang === "ar" ? "الباقة" : "Plan"}: ${answer.plan}`] : [];
           return { ok: true, detail: [...whoLines(answer, lang), ...plan, made].join("\n") };
         }
-        const quoted = ispPriceDetail(answer, lang);
+        const quoted = ispPriceDetail(answer, lang, action);
         if (action !== "renewcheck") return { ok: true, detail: quoted };
         return { ok: true, detail: `${lang === "ar" ? "ما تجدّد شي، هيدا فحص بس." : "Nothing was renewed; this is only a check."}\n${quoted}` };
       }
