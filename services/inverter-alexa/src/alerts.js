@@ -60,7 +60,7 @@ function morning(percent, low, today) {
 }
 
 /** Where the load stands against the panels, or null when there is nothing to say. */
-export function overPanels(r, hour) {
+export function overPanels(r, hour, autoCut = false) {
   if (hour < 8 || hour >= 17 || r.pvWatts === undefined || !(r.loadWatts >= HEAVY_LOAD_WATTS)) return null;
   const draining = (r.dischargeAmps ?? 0) * (r.batteryVolts ?? 0) > DRAIN_WATTS;
   // With a full battery the panels give only what is used, so "close" means nothing.
@@ -71,7 +71,8 @@ export function overPanels(r, hour) {
   return {
     text:
       `انتبه: المصروف ${over ? "أعلى من" : "قرّب من"} إنتاج الألواح. البيت عم يصرف ${arPower(r.loadWatts)}، ` +
-      `والألواح عم تعطي ${arPower(r.pvWatts)}.${source} طفّي الحمل التقيل.`,
+      `والألواح عم تعطي ${arPower(r.pvWatts)}.${source} ` +
+      (autoCut && draining ? "إذا ضل هيك كم دقيقة، بفصل المفتاح." : "طفّي الحمل التقيل."),
     urgent: draining,
   };
 }
@@ -83,7 +84,7 @@ export function overPanels(r, hour) {
  * forecast, when there is one) only adds to those.
  * @returns {{state:object, alerts:{text:string, urgent:boolean, grid?:boolean}[]}}
  */
-export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at = 0 }, history, sky) {
+export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at = 0, autoCut = false }, history, sky) {
   const first = !previous;
   const state = { ...previous };
   const alerts = [];
@@ -153,7 +154,7 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
   }
 
   // Said once, then again only after the load has stayed clear for a while.
-  const short = overPanels(r, hour);
+  const short = overPanels(r, hour, autoCut);
   if (held(state, "shortSince", Boolean(short), at, SHORT_MINUTES) && !state.shortSaid) {
     say(short.text, short.urgent);
     state.shortSaid = true;
@@ -207,12 +208,13 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
 /**
  * @param {{monitor:{current:Function}, announce:(text:string, options:{silent:boolean})=>Promise<void>,
  *          announceGrid?:(text:string, options:{silent:boolean})=>Promise<void>, weather?:{get:Function},
+ *          loadSwitch?:{active:boolean, step:Function},
  *          timeZone?:string, now?:()=>number, log?:(event:object)=>void,
  *          history?:object, mute?:{until:number}}} deps
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({
-  monitor, announce, announceGrid, weather, history, mute = { until: 0 },
+  monitor, announce, announceGrid, weather, loadSwitch, history, mute = { until: 0 },
   timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
 }) {
   let state;
@@ -220,8 +222,9 @@ export function createAlerter({
   let downSince = null;
 
   return async function tick() {
-    const clock = { ...wallClock(now(), timeZone), at: now() };
+    const clock = { ...wallClock(now(), timeZone), at: now(), autoCut: Boolean(loadSwitch?.active) };
     let result;
+    let switched = [];
     // The forecast only decorates the reports; it never delays or stops an alert.
     const sky = await weather?.get().catch(() => null);
     try {
@@ -229,11 +232,23 @@ export function createAlerter({
       downSince = null;
       history?.record(view);
       result = evaluate(state, view, clock, history, sky);
+      // Acted on before anything is sent: a Telegram outage must not stop it.
+      switched = (await loadSwitch?.step(view, clock, sky)) ?? [];
     } catch {
       // The platform itself is unreachable: treated like a silent inverter.
       downSince ??= now();
       if (now() - downSince < SILENT_MINUTES * 60_000) return;
       result = evaluate(state, { readings: {}, ageMinutes: SILENT_MINUTES }, clock);
+    }
+
+    // What the switch did is told on its own, once, whatever happens to the rest.
+    if (switched.length) {
+      const hush = (quiet(clock.hour) || clock.at < mute.until) && !switched.some((a) => a.urgent);
+      try {
+        await announce(switched.map((a) => a.text).join("\n"), { silent: hush });
+      } catch (error) {
+        log({ event: "alert_failed", message: String(error?.message ?? "").slice(0, 80) });
+      }
     }
 
     const due = result.alerts;

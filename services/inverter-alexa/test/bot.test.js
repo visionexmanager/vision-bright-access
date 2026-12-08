@@ -19,7 +19,7 @@ test("only questions from the configured chat are heard", () => {
 
 test("every button asks something the bot understands", () => {
   const all = KEYBOARD.inline_keyboard.flat();
-  assert.equal(all.length, 15);
+  assert.equal(all.length, 19);
   for (const { callback_data } of all) assert.ok(readQuestion(press(callback_data), CHAT), callback_data);
 });
 

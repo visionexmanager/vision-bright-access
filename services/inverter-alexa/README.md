@@ -4,7 +4,8 @@ A private Alexa custom skill that answers spoken questions about the owner's
 SmartESS / DESS Monitor solar inverter (battery, house load, solar power, grid).
 It runs as its own container on the Visionex server, shares nothing with the
 website, and only ever **reads** from the SmartESS cloud (no control action
-exists in the code).
+exists in the code). The one thing it can act on is a switch behind Alexa, and
+only when two secret URLs are configured (see «فصل الأحمال التقيلة»).
 
 ```
 Echo ──(Amazon signs the request)──▶ https://visionex.app/internal/inverter-alexa/alexa
@@ -88,6 +89,35 @@ adjust the patterns if a value is missing.
 زرّين: «الطقس والإنتاج» (طقس 3 أيام وتقدير كل يوم) و«قديش فيني حمّل؟». وبينضاف سطر عالطقس لتقرير الصبح ولملخص المسا. الطقس من Open-Meteo، مجاني وبلا مفتاح، والمكان بينبعت مقرّب لحوالي 10 كيلومتر.
 
 بدها سرّين بـ GitHub وبعدين `deploy`: `INVERTER_LOCATION` (خط العرض وخط الطول، بينهن فاصلة) و`INVERTER_PANEL_WATTS` (مجموع قدرة الألواح بالواط). التقدير بيفترض ألواح صوب الجنوب بميلان 30 درجة.
+
+### فصل الأحمال التقيلة
+
+مفتاح واي فاي مربوط بأليكسا، السيرفر بيطفيه وبيشغّله برابطين سريين، كل رابط بيشغّل روتين بأليكسا. **ما تحط عليه البراد ولا شي ما بيتحمّل يضل مطفي**، وتأكد إنو قدرة المفتاح بتكفّي الأحمال.
+
+**الإعداد (مرة واحدة):**
+
+1. على موقع «URL Routine Trigger» (virtualsmarthome.xyz) اعمل trigger للطفي وتاني للتشغيل، وفعّل المهارة بتطبيق أليكسا.
+2. بتطبيق أليكسا اعمل روتينين: لما يشتغل trigger الطفي طفّي المفتاح، ولما يشتغل التاني شغّلو.
+3. احفظ الرابطين، كل واحد بأمر، وبعدين شغّل `deploy`:
+
+```powershell
+gh secret set INVERTER_SWITCH_OFF_URL
+```
+
+```powershell
+gh secret set INVERTER_SWITCH_ON_URL
+```
+
+4. بتلغرام جرّب «طفّي المفتاح» و«شغّل المفتاح»، وبعدين اكبس «شغّل الفصل التلقائي». هو مطفي لحد ما تشغّلو.
+
+**كيف بيتصرف:**
+
+- بيفصل لما حمل 800 واط أو أكتر ياخد أكتر من 300 واط من البطارية لست دقايق، بأي ساعة.
+- بعد ست دقايق بيتأكد إنو المصروف نزل. إذا ما نزل بيخبّرك وما بيرجّع يشغّل.
+- بيرجّع يشغّل لما تجي الدولة أو الشمس تكفّي الحمل يلي نزل، ويضل هيك عشر دقايق، وبس بين 8 و5 (بتتغير بسر `INVERTER_SWITCH_HOURS`).
+- بيستنى 20 دقيقة على الأقل بعد الفصل، والمدة بتطول إذا انفصل أكتر من مرة. بعد 4 مرات بيوم بيتركو مطفي لبكرا.
+- ما بيتصرف على قراءة قديمة، والمنصة بتتأخر كم دقيقة: **هيدا توفير للبطارية، مش حماية للإنفيرتر**.
+- جدول أليكسا بيضل ماشي لحالو، وما بيعرف السيرفر عنو.
 
 ### مجموعة كهربا الدولة
 
