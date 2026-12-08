@@ -1,9 +1,9 @@
 // What runs after the owner confirms a step on the ISP desk.
 //
-// Only "status" is connected, and it only reads. The question goes to the media
-// processor's `/isp/status`, which hands it to the ISP bridge on the same server;
-// the PI login never leaves that server. Every other action answers
-// "unsupported": nothing on this path can change a subscriber.
+// "status" reads, and "resetmac" unbinds one subscriber's device, by exact
+// username. The request goes to the media processor's `/isp/...`, which hands it
+// to the ISP bridge on the same server; the PI login never leaves that server.
+// Every other action answers "unsupported" without touching the network.
 //
 // The name asked about and the answer are never logged.
 
@@ -30,6 +30,8 @@ export interface IspBridgeAnswer {
   /** How many subscribers matched; details come only when exactly one did. */
   found?: number;
   subscriber?: IspSubscriber;
+  /** Reset MAC: PI's spelling of the username it was sent for. */
+  username?: string;
 }
 
 const STATUS: Record<IspSubscriber["status"], Record<IspLang, string>> = {
@@ -61,20 +63,27 @@ export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string 
   return lines.filter(Boolean).join("\n");
 }
 
+function resetMacDetail(username: string, lang: IspLang): string {
+  return lang === "ar"
+    ? `المستخدم: ${username}\nPI قبل الطلب. خلّي الزبون يطفي الراوتر ويشغّله.`
+    : `Username: ${username}\nPI accepted the request. Have the customer restart the router.`;
+}
+
 export function ispExecutor(
   lang: IspLang,
   deps: { read?: EnvReader; fetchImpl?: typeof fetch } = {},
 ): IspExecutor {
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   return async (request) => {
-    if (request.action !== "status") return { ok: false, reason: "unsupported" };
+    const { action, kind } = request;
+    if (action !== "status" && !(action === "resetmac" && kind === "username")) return { ok: false, reason: "unsupported" };
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const response = await (deps.fetchImpl ?? fetch)(`${processor.url}/isp/status`, {
+      const response = await (deps.fetchImpl ?? fetch)(`${processor.url}/isp/${action}`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -88,7 +97,9 @@ export function ispExecutor(
       if (!response.ok || answer.ok !== true) {
         return { ok: false, reason: answer.reason === "not_configured" ? "not_connected" : "failed" };
       }
-      return { ok: true, detail: ispStatusDetail(answer, lang) };
+      if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
+      if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
+      return { ok: true, detail: resetMacDetail(answer.username, lang) };
     } catch {
       return { ok: false, reason: "failed" };
     } finally {

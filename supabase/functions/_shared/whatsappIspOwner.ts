@@ -33,6 +33,9 @@ export const ISP_ACTIONS = [
 ] as const;
 export type IspAction = (typeof ISP_ACTIONS)[number];
 
+/** Actions that change a subscriber ask for the exact username: a name can fit someone else. */
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac"]);
+
 export const ISP_ID_KINDS = ["username", "name"] as const;
 export type IspIdKind = (typeof ISP_ID_KINDS)[number];
 
@@ -57,7 +60,7 @@ export interface IspRequest {
 
 export type IspResult =
   | { ok: true; detail?: string }
-  | { ok: false; reason: "not_connected" | "unsupported" | "failed" };
+  | { ok: false; reason: "not_connected" | "unsupported" | "not_found" | "failed" };
 
 /** How long a step waits before it is forgotten, in minutes. */
 export const ISP_PENDING_MINUTES = 10;
@@ -120,6 +123,10 @@ const T = {
   unsupported: {
     ar: "هذه العملية غير مفعّلة بعد في الخدمة، فلم أنفّذ شيئًا.",
     en: "That action is not enabled in the service yet, so nothing was run.",
+  },
+  notFound: {
+    ar: "ما لقيت مشتركًا عندك باسم المستخدم هذا، فلم أنفّذ شيئًا.",
+    en: "No subscriber of yours has that username, so nothing was run.",
   },
   failed: { ar: "فشل التنفيذ. لم أتأكد أن شيئًا تغيّر.", en: "It failed. I cannot confirm anything changed." },
   done: { ar: "تم التنفيذ", en: "Done" },
@@ -288,6 +295,7 @@ export function ispResultText(request: IspRequest, result: IspResult, lang: IspL
   }
   if (result.reason === "not_connected") return t(T.notConnected, lang);
   if (result.reason === "unsupported") return t(T.unsupported, lang);
+  if (result.reason === "not_found") return t(T.notFound, lang);
   return t(T.failed, lang);
 }
 
@@ -338,6 +346,16 @@ export function ispStep(
 
     if (tap.type === "action") {
       // A list can be tapped with nothing waiting: the menu itself is the start.
+      if (USERNAME_ONLY.has(tap.action)) {
+        return idle(`*${t(ACTION_LABEL[tap.action], tap.lang)}*\n${ispAskValue("username", tap.lang)}`, {
+          action: tap.action,
+          kind: "username",
+          stage: "await_value",
+          value: null,
+          nonce: newNonce(),
+          lang: tap.lang,
+        });
+      }
       const next: IspPending = {
         action: tap.action,
         kind: null,

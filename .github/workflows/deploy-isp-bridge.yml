@@ -1,8 +1,8 @@
 name: Deploy ISP bridge
 
-# Manual, main only. Builds and runs the small read-only container behind the
-# owner's WhatsApp "customer status" (services/isp-management/src/bridge.ts). It
-# listens on the Docker bridge address only, so the media processor reaches it
+# Manual, main only. Builds and runs the small container behind the owner's
+# WhatsApp ISP desk: "customer status" and "reset MAC", the only change it can
+# make (services/isp-management/src/bridge.ts). It listens on the Docker bridge address only, so the media processor reaches it
 # and the internet does not. The PI login is the server's own env file, mounted
 # read-only. `remove` stops it.
 on:

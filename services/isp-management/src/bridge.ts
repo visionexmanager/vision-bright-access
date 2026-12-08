@@ -1,9 +1,11 @@
 /**
- * The read-only answer behind the owner's WhatsApp "customer status".
+ * What stands behind the owner's WhatsApp ISP desk: "customer status" and
+ * "reset MAC".
  *
- * One question, one GET: PI's own subscriber list, searched. The client given to
- * it is built so that nothing but the login can be anything other than a GET.
- * Nothing here logs the question or the answer.
+ * Status is one question, one GET: PI's own subscriber list, searched. The client
+ * given to it is built so that nothing but the login can be anything other than
+ * a GET. Reset MAC has its own client, which can send exactly one other request:
+ * that operation, for one username. Nothing here logs the question or the answer.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { PiClient, type PiClientOptions } from "./providers/pi/client.js";
@@ -37,17 +39,34 @@ export function readOnlyClient(o: PiClientOptions): PiClient {
   });
 }
 
-export async function lookup(pi: PiClient, kind: "username" | "name", value: string): Promise<Answer> {
-  const { path, searchParam, sizeParam } = PI_CONTRACT.usersList;
-  // The panel searches by username only, so a name is matched here over the whole list.
-  const body = await pi.get(path, { ...LIST_QUERY, ...(kind === "username" ? { [searchParam]: value, [sizeParam]: 100 } : { [sizeParam]: 5000 }) });
-  if (body === null) return { ok: false, reason: "unavailable" };
-  const wanted = value.toLowerCase();
-  const matches = unwrapList(body).filter((row) => {
-    const customer = mapCustomer(row);
-    if (!customer) return false;
-    return kind === "username" ? customer.username.toLowerCase() === wanted : (customer.fullName ?? "").toLowerCase().includes(wanted);
+/** PI's bulk-action route, and the one body this bridge may send to it (captured from the panel). */
+const BULK_PATH = "/api/user/bulk/actions/";
+const resetMacBody = (username: string) => ({ op: "resetmac", ids: [{ username }] });
+
+export function resetMacClient(o: PiClientOptions): PiClient {
+  const f = o.fetchImpl ?? fetch;
+  return new PiClient({
+    ...o,
+    fetchImpl: (url, init) => {
+      const method = init?.method ?? "GET";
+      const { pathname } = new URL(String(url));
+      if (method === "GET" || (method === "POST" && pathname === "/api/token/")) return f(url, init);
+      if (method === "POST" && pathname === BULK_PATH) {
+        const sent = String(init?.body ?? "");
+        const username = (JSON.parse(sent) as { ids?: { username?: unknown }[] }).ids?.[0]?.username;
+        // Byte for byte: another operation, a second id or an extra field is refused.
+        if (typeof username === "string" && username && sent === JSON.stringify(resetMacBody(username))) return f(url, init);
+      }
+      return Promise.reject(new Error("not allowed"));
+    },
   });
+}
+
+export type ResetAnswer = { ok: true; found: number; username?: string } | { ok: false; reason: string };
+
+export async function lookup(pi: PiClient, kind: "username" | "name", value: string): Promise<Answer> {
+  const matches = await search(pi, kind, value);
+  if (matches === null) return { ok: false, reason: "unavailable" };
   const [row] = matches;
   if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
   const customer = mapCustomer(row)!;
@@ -70,10 +89,48 @@ export async function lookup(pi: PiClient, kind: "username" | "name", value: str
   };
 }
 
+/** The subscribers in the owner's own list that match, or null when PI gave no list. */
+async function search(pi: PiClient, kind: "username" | "name", value: string) {
+  const { path, searchParam, sizeParam } = PI_CONTRACT.usersList;
+  // The panel searches by username only, so a name is matched here over the whole list.
+  const body = await pi.get(path, { ...LIST_QUERY, ...(kind === "username" ? { [searchParam]: value, [sizeParam]: 100 } : { [sizeParam]: 5000 }) });
+  if (body === null) return null;
+  const wanted = value.toLowerCase();
+  return unwrapList(body).filter((row) => {
+    const customer = mapCustomer(row);
+    if (!customer) return false;
+    return kind === "username" ? customer.username.toLowerCase() === wanted : (customer.fullName ?? "").toLowerCase().includes(wanted);
+  });
+}
+
+/**
+ * Reset one subscriber's MAC. The username must be in the owner's own list,
+ * exactly, and what is sent is PI's spelling of it, not what was typed.
+ */
+export async function resetMac(pi: PiClient, value: string): Promise<ResetAnswer> {
+  const matches = await search(pi, "username", value);
+  if (matches === null) return { ok: false, reason: "unavailable" };
+  const [row] = matches;
+  if (matches.length !== 1 || !row) return { ok: true, found: matches.length };
+  const { username } = mapCustomer(row)!;
+  const reply = await pi.request("POST", BULK_PATH, { body: resetMacBody(username) });
+  // Nothing readable back (a 404 reads as null) or an explicit refusal is not a success.
+  if (reply === null || (reply as { success?: unknown }).success === false) return { ok: false, reason: "pi_refused" };
+  return { ok: true, found: 1, username };
+}
+
 const digest = (s: string) => createHash("sha256").update(s).digest();
 
-/** POST /status, as a plain function so it is testable without a socket. */
-export async function handleStatus(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<{ code: number; answer: Answer }> {
+type Handled<A> = { code: number; answer: A | { ok: false; reason: string } };
+
+/** The token check and the bounds every route shares. */
+async function handle<A>(
+  expectedToken: string,
+  offeredToken: string,
+  rawBody: string,
+  kinds: readonly string[],
+  run: (kind: "username" | "name", value: string) => Promise<A>,
+): Promise<Handled<A>> {
   if (!expectedToken || !timingSafeEqual(digest(expectedToken), digest(offeredToken))) {
     return { code: 401, answer: { ok: false, reason: "unauthorised" } };
   }
@@ -84,13 +141,23 @@ export async function handleStatus(pi: PiClient, expectedToken: string, offeredT
     return { code: 400, answer: { ok: false, reason: "bad_json" } };
   }
   const value = typeof body.value === "string" ? body.value.trim() : "";
-  if ((body.kind !== "username" && body.kind !== "name") || !value || value.length > 80) {
+  if (typeof body.kind !== "string" || !kinds.includes(body.kind) || !value || value.length > 80) {
     return { code: 422, answer: { ok: false, reason: "bad_request" } };
   }
   try {
-    return { code: 200, answer: await lookup(pi, body.kind, value) };
+    return { code: 200, answer: await run(body.kind as "username" | "name", value) };
   } catch {
     // The reason can carry an address or a response, so it stays here.
     return { code: 200, answer: { ok: false, reason: "pi_failed" } };
   }
+}
+
+/** POST /status, as a plain function so it is testable without a socket. */
+export function handleStatus(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<Answer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["username", "name"], (kind, value) => lookup(pi, kind, value));
+}
+
+/** POST /resetmac. By username only: a name can fit more than the person meant. */
+export function handleResetMac(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<ResetAnswer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => resetMac(pi, value));
 }

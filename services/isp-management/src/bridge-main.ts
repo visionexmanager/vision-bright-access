@@ -1,11 +1,12 @@
 /**
  * The container deploy-isp-bridge.yml runs. It reads the PI login from the
- * server's env file (mounted read-only) and serves POST /status to the media
- * processor on the Docker bridge address. It is never published to the internet.
+ * server's env file (mounted read-only) and serves POST /status and /resetmac to
+ * the media processor on the Docker bridge address. It is never published to the
+ * internet.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { handleStatus, readOnlyClient } from "./bridge.js";
+import { handleResetMac, handleStatus, readOnlyClient, resetMacClient } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
@@ -14,7 +15,11 @@ if (!env.PI_BASE_URL || !env.PI_USERNAME || !env.PI_PASSWORD || token.length < 3
   console.error("isp-bridge: configuration is incomplete");
   process.exit(1);
 }
-const pi = readOnlyClient({ baseUrl: new URL(env.PI_BASE_URL).origin, username: env.PI_USERNAME, password: env.PI_PASSWORD });
+const login = { baseUrl: new URL(env.PI_BASE_URL).origin, username: env.PI_USERNAME, password: env.PI_PASSWORD };
+const routes = {
+  "/status": { handler: handleStatus, pi: readOnlyClient(login) },
+  "/resetmac": { handler: handleResetMac, pi: resetMacClient(login) },
+};
 
 createServer((req, res) => {
   const send = (code: number, body: unknown) => {
@@ -22,15 +27,17 @@ createServer((req, res) => {
     res.end(JSON.stringify(body));
   };
   if (req.method === "GET" && req.url === "/health") return send(200, { ok: true });
-  if (req.method !== "POST" || req.url !== "/status") return send(404, { ok: false });
+  const path = req.url === "/status" || req.url === "/resetmac" ? req.url : null;
+  if (req.method !== "POST" || !path) return send(404, { ok: false });
   let raw = "";
   req.on("data", (chunk) => {
     raw += chunk;
     if (raw.length > 1024) req.destroy();
   });
   req.on("end", async () => {
-    const { code, answer } = await handleStatus(pi, token, String(req.headers["x-isp-token"] ?? ""), raw);
-    console.log(`isp-bridge: status ${code} ${answer.ok ? "ok" : answer.reason}`);
+    const { handler, pi } = routes[path];
+    const { code, answer } = await handler(pi, token, String(req.headers["x-isp-token"] ?? ""), raw);
+    console.log(`isp-bridge: ${path.slice(1)} ${code} ${"reason" in answer ? answer.reason : "ok"}`);
     send(code, answer);
   });
 }).listen(Number(process.env.PORT ?? 8099));
