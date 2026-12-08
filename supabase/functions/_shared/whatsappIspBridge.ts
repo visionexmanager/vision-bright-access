@@ -119,7 +119,8 @@ export function ispPingDetail(answer: IspBridgeAnswer, lang: IspLang): string {
   // Nobody, or more than one: the same words as a status question.
   if (answer.found !== 1) return ispStatusDetail({ ok: true, found: answer.found }, lang);
   const ar = lang === "ar";
-  const lines = answer.lines?.length ? answer.lines : [ar ? "PI ما رجّع تفاصيل." : "PI returned no details."];
+  // PI puts its whole reply under "ping": a label that would be read out on every line.
+  const lines = answer.lines?.length ? answer.lines.map((line) => line.replace(/^ping: /, "")) : [ar ? "PI ما رجّع تفاصيل." : "PI returned no details."];
   return [`${ar ? "المستخدم" : "Username"}: ${answer.username}`, ...lines].join("\n");
 }
 
