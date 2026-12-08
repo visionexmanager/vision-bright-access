@@ -4,6 +4,7 @@
 // answered; everyone else gets silence.
 import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
+import { LoadSwitch } from "./load-switch.js";
 import { gridHours, heater, runtime, week } from "./insights.js";
 import { wallClock } from "./monitor.js";
 import { answer, messages } from "./speech.js";
@@ -19,6 +20,8 @@ const ROWS = [
   [["grid", "كهربا الدولة"], ["gridhours", "ساعات الدولة"]],
   [["today", "إنتاج اليوم"], ["week", "تقرير الأسبوع"]],
   [["status", "كل شي"]],
+  [["swoff", "طفّي المفتاح"], ["swon", "شغّل المفتاح"]],
+  [["autoon", "شغّل الفصل التلقائي"], ["autooff", "وقّف الفصل التلقائي"]],
   [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
 ];
 const QUESTIONS = ROWS.flat();
@@ -60,9 +63,27 @@ export function readNewGroup({ message, my_chat_member: change }, chatId) {
   return added || asked ? { id: String(chat.id), title: String(chat.title ?? "").slice(0, 60) } : null;
 }
 
-async function answerFor(topic, { monitor, history, weather, settings, mute, timeZone, now }) {
+// Buttons that act on the house. Only the owner's chat reaches them.
+async function switchAnswer(topic, loadSwitch) {
+  if (!loadSwitch.configured) return "المفتاح مش مضبوط بعد: ناقص رابطين.";
+  if (topic === "autoon") {
+    loadSwitch.setAuto(true);
+    return "الفصل التلقائي شغّال. بفصل المفتاح بس لما البطارية عم تدفع فرق حمل تقيل، وبخبّرك بكل خطوة.";
+  }
+  if (topic === "autooff") {
+    loadSwitch.setAuto(false);
+    return "وقّفت الفصل التلقائي. ما رح طفّي ولا شغّل شي لحالي." +
+      (loadSwitch.data.cut ? " انتبه: المفتاح بعدو مطفي من فصل سابق." : "");
+  }
+  const action = topic === "swon" ? "on" : "off";
+  if (!(await loadSwitch.manual(action))) return "ما قدرت ابعت الأمر. جرّب من أليكسا.";
+  return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
+}
+
+async function answerFor(topic, { monitor, history, weather, loadSwitch, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
+  if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
   if (topic === "mute") {
     mute.until = now() + MUTE_MS;
     return "تمام، التنبيهات العادية رح توصل بلا رنّة لساعتين، للمجموعة كلها. المهمة بتضل ترن.";
@@ -132,10 +153,10 @@ async function gridAnswer(topic, { monitor, history, timeZone, now }) {
  */
 export function createBot({
   token, chatId, monitor, history = new History(), settings = {}, mute = { until: 0 },
-  gridChat = new GridChat(), weather, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
   log = () => {},
 }) {
-  const sources = { monitor, history, weather, settings, mute, timeZone, now };
+  const sources = { monitor, history, weather, loadSwitch, settings, mute, timeZone, now };
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
   const sendGrid = (text, options) =>
     telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);

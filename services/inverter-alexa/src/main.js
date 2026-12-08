@@ -6,6 +6,7 @@ import { GRID_KEYBOARD, KEYBOARD, startBot } from "./bot.js";
 import { DessClient } from "./dess.js";
 import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
+import { LoadSwitch, parseHours } from "./load-switch.js";
 import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
@@ -55,6 +56,14 @@ if (alertsOn) {
   const place = parseLocation(config.location);
   const weather = place ? new Weather({ ...place, panelWatts: config.panelWatts }) : undefined;
   log({ event: weather ? "weather_on" : "weather_off" });
-  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, history, mute, log });
-  startBot({ ...chat, monitor, history, mute, settings, gridChat, weather, log });
+  const loadSwitch = new LoadSwitch({
+    offUrl: config.switchOffUrl,
+    onUrl: config.switchOnUrl,
+    hours: parseHours(config.switchHours),
+    file: join(config.stateDir, "switch.json"),
+    log,
+  });
+  log({ event: loadSwitch.configured ? "switch_ready" : "switch_not_set" });
+  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, history, mute, log });
+  startBot({ ...chat, monitor, history, mute, settings, gridChat, weather, loadSwitch, log });
 }
