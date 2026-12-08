@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handlePing, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient } from "../src/bridge.js";
+import { handlePing, handleRenewCheck, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -68,6 +68,16 @@ describe("ISP bridge: reset MAC", () => {
       }) as typeof fetch,
     });
   const reset = (body: unknown, pi = client(), offered = token) => handleWrite("resetmac")(pi, token, offered, JSON.stringify(body));
+
+  it("asks PI about a renewal with the check operation, never the renewal", async () => {
+    writes.length = 0;
+    const ask = (reply: unknown) => handleRenewCheck(client(reply), token, token, JSON.stringify({ kind: "username", value: "CUST1" }));
+    const { answer } = await ask({ success: true, body: { price: 15, password: "x" } });
+    expect(answer).toEqual({ ok: true, found: 1, username: "cust1", lines: ["price: 15"] });
+    expect(writes).toEqual(['/api/user/bulk/actions/ {"op":"renewcheck","ids":[{"username":"cust1"}]}']);
+    expect((await ask({ success: false, message: "Not enough balance" })).answer).toMatchObject({ lines: ["Not enough balance"] });
+    await expect(client().request("POST", "/api/user/bulk/actions/", { body: { op: "renew", ids: [{ username: "cust1" }] } })).rejects.toThrow();
+  });
 
   it("sends disconnect and reset FUP the same way, each with its own operation", async () => {
     writes.length = 0;

@@ -13,8 +13,8 @@
 //
 // * Owner only. The webhook checks the sender against the configured number
 //   before any of this is reached; a customer's `/isp` is an ordinary message.
-// * Nothing that changes a subscriber happens without a confirm. "status" and
-//   "ping" only read, so they run on the identifier. The confirm button
+// * Nothing that changes a subscriber happens without a confirm. "status",
+//   "ping" and "renewcheck" change nothing, so they run on the identifier. The confirm button
 //   carries a nonce that names the one waiting step, so a tap on an old
 //   message, or on a step since replaced, does nothing.
 // * What the owner types is data. It is validated, bounded, shown back inside
@@ -31,6 +31,7 @@ export const ISP_ACTIONS = [
   "status",
   "ping",
   "resetmac",
+  "renewcheck",
   "renew",
   "disconnect",
   "inactive",
@@ -39,13 +40,13 @@ export const ISP_ACTIONS = [
 export type IspAction = (typeof ISP_ACTIONS)[number];
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
-const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping"]);
+const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck"]);
 
 /** Reads about the whole list: there is no customer to ask for. */
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring"]);
 
-/** Actions that change a subscriber ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup"]);
+/** Changes, and the renewal check, ask for the exact username: a name can fit someone else. */
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["resetmac", "disconnect", "resetfup", "renewcheck"]);
 
 export const ISP_ID_KINDS = ["username", "name"] as const;
 export type IspIdKind = (typeof ISP_ID_KINDS)[number];
@@ -84,6 +85,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   expiring: { ar: "رح يخلصوا قريبًا", en: "Expiring soon" },
   ping: { ar: "فحص الاتصال (Ping)", en: "Ping" },
   resetmac: { ar: "تصفير الـ MAC", en: "Reset MAC" },
+  renewcheck: { ar: "فحص التجديد", en: "Renewal check" },
   renew: { ar: "تجديد الاشتراك", en: "Renew" },
   disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
   inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
@@ -96,6 +98,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   expiring: { ar: "اليوم وخلال 3 أيام", en: "Today and the next 3 days" },
   ping: { ar: "هل الزبون متصل ويرد", en: "Is the customer reachable" },
   resetmac: { ar: "فك ربط الجهاز الحالي", en: "Unbind the current device" },
+  renewcheck: { ar: "قبل ما تجدّد، بدون تجديد", en: "Before renewing; renews nothing" },
   renew: { ar: "يخصم من رصيدك", en: "Charges your balance" },
   disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
   inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
