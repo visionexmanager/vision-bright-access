@@ -60,16 +60,16 @@ describe("the ISP desk's connected executor", () => {
     expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/resetmac");
   });
 
-  it("sends disconnect and reset FUP to their own routes, never by name", async () => {
+  it("sends disconnect to its own route, never by name", async () => {
     const fetchImpl = answer({ ok: true, found: 1, username: "cust1" });
     const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
-    for (const action of ["disconnect", "resetfup"] as const) {
+    for (const action of ["disconnect"] as const) {
       expect(await run({ ...status, action })).toMatchObject({ ok: true, detail: expect.stringContaining("cust1") });
       expect((fetchImpl.mock.calls.at(-1) as unknown as [string])[0]).toBe(`https://visionex.app/internal/media/isp/${action}`);
       expect(await run({ action, kind: "name", value: "Test" })).toEqual({ ok: false, reason: "unsupported" });
       expect(checkIspRequest({ kind: "name", value: "Test" }, ISP_ROUTES[`/isp/${action}`].kinds).ok).toBe(false);
     }
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("does not call an unknown username done, and never resets by name", async () => {
@@ -84,7 +84,8 @@ describe("the ISP desk's connected executor", () => {
 
   it("never reaches the network for any other action that would change something", async () => {
     const fetchImpl = answer({ ok: true });
-    for (const action of ["renew", "inactive"] as const) {
+    // Reset FUP is charged for, so it stays off until the price is shown first.
+    for (const action of ["renew", "inactive", "resetfup"] as const) {
       const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ ...status, action });
       expect(result).toEqual({ ok: false, reason: "unsupported" });
     }

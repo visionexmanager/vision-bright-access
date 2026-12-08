@@ -42,6 +42,34 @@ talks to PI's API only, which keeps PI's billing/expiry/provisioning logic the s
    Only `$username` and `$customerId` are substituted; `path` must start with `/api/`; unknown keys are rejected.
    The file is operator-supplied configuration (keep it outside Git if it contains anything account-specific).
 
+## Request bodies, read from the panel's script (2026-12-08)
+
+Read from the public script of a signed-in panel page; no action was clicked, so
+none of these has been sent by us unless the desk says it works. All go to
+`POST /api/user/bulk/actions/` as `{"op": ..., ...}` unless noted. `u` is one username.
+
+| Action | Preview (changes nothing) | Change | Money |
+| --- | --- | --- | --- |
+| Renew | `renewcheck`, `ids:[{username:u}]` | `renew`, `ids:[{username:u, service:<service_id>}]` | charged |
+| Change service | `checkchangeservice`, `username:u, service:<service_id>` | `changeservice`, `data:{username:u, service:<number>}` | charged or refunded |
+| Reset FUP | `checkresetfup`, `ids:[{username:u}]` | `resetfup`, `ids:[{username:u}]` | charged |
+| Add days | `checkadddays`, `data:{username:u, days}` | `adddays`, `data:{username:u, days}` | charged |
+| Suspend or activate | none | `inactive`, `ids:[{username:u}]` | none seen |
+| Reset MAC, disconnect | none | `resetmac` / `disconnect`, `ids:[{username:u}]` | none seen |
+| Refill, add-on | lists under `/api/user/get_refill_service/`, `get_addon_packages/` | `refill` / `addon`, `data:{username:u, period}` (add-on also `auto_renew`) | charged |
+| Rename | none | `rename`, `username, "old-username"` | none seen |
+
+- `renewcheck` answers `body.data[]` with `username, service_id, price, freetime_price,
+  static_price, addon_price, servicename`, and `services[]` when the account has
+  expired and a service has to be chosen. The charge is the sum of the four prices.
+- `checkchangeservice` answers `body` with `price, freetime_price, pending_refills,
+  current_period_price, pending_refills_price`; a negative total is refunded to the reseller.
+- `inactive` is a **toggle**: an active user is blocked and disconnected, a blocked one is
+  re-activated. The list shows a deactivated user with `status: "grey"` (list filter
+  `status=4`), so read it before sending. `system_blocked` is a different thing.
+- New user: `POST /api/user/` with the form's fields; required are `username, password,
+  confirm-password, name`, and `service` is the chosen plan.
+
 ## Safety properties
 * A record is accepted only if it is the one requested (id or username matches).
 * Status that cannot be recognised is `UNKNOWN`; the action engine refuses to act on `UNKNOWN`.
