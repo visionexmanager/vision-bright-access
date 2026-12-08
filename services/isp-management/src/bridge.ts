@@ -256,14 +256,27 @@ export async function switchAccount(pi: PiClient, busy: Set<string>, op: SwitchO
 /** A new account waiting for the confirm. In memory only: the password is written nowhere. */
 export type Drafts = Map<string, { password: string; name: string; phone: string; address: string; service: number; plan: string; total: number; at: number }>;
 
-/** The plans a new account can have, if the username is free. Only the plan list is read from the form. */
+/**
+ * The owner's plans, as PI lists them for one of their running accounts: the
+ * add-user form's own request answered with none.
+ */
+async function ownPlans(pi: PiClient): Promise<PlanRow[] | null> {
+  const { path, sizeParam } = PI_CONTRACT.usersList;
+  const body = await pi.get(path, { ...LIST_QUERY, [sizeParam]: 100 });
+  const running = unwrapList(body).find((row) => row.status === "green" || row.status === "red");
+  if (!running) return null;
+  const reply = await pi.get(PLANS_PATH, { username: whoIs(running).username });
+  return reply === null ? null : (unwrapList(reply) as PlanRow[]);
+}
+
+/** The plans a new account can have, if the username is free. */
 export async function newUserPlans(pi: PiClient, value: string): Promise<PricedAnswer> {
   if (!NEW_USERNAME.test(value)) return { ok: false, reason: "bad_user" };
   const matches = await search(pi, "username", value);
   if (matches === null) return { ok: false, reason: "unavailable" };
   if (matches.length) return { ok: false, reason: "taken" };
-  const form = unwrapObject(await pi.get(NEW_USER_PATH));
-  const services = Array.isArray(form?.services) ? (form.services as PlanRow[]) : [];
+  const services = await ownPlans(pi);
+  if (services === null) return { ok: false, reason: "unavailable" };
   return { ok: true, found: 1, username: value, mode: "n", speeds: speedsFrom(services) };
 }
 

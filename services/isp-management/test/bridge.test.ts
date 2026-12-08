@@ -503,10 +503,12 @@ describe("ISP bridge: new user", () => {
           if (appears) list = [...rows, { ...rows[0], username: "fresh1" }];
           return new Response(JSON.stringify({ success: true }), { status });
         }
-        if (at.pathname === "/api/user/") {
-          // Asked without a username, so no account's details come back.
-          expect(at.search).toBe("");
-          return new Response(JSON.stringify({ success: true, body: { services: [{ id: 1, service_id: 7, shortname: "10M", price }] } }));
+        // The one-account form answers with passwords, so it is never asked.
+        expect(at.pathname).not.toBe("/api/user/");
+        if (at.pathname === "/api/user/services/") {
+          // Read through a running account of the owner's.
+          expect(at.searchParams.get("username")).toBe("cust1");
+          return new Response(JSON.stringify({ success: true, body: [{ id: 1, service_id: 7, shortname: "10M", price }] }));
         }
         return new Response(JSON.stringify({ success: true, body: { data: list, itemscount: list.length } }));
       }) as typeof fetch,
