@@ -1,6 +1,6 @@
-// A member of staff on the owner's ISP desk reads and nothing else. Whatever
-// they tap or type, no step may run or wait on anything that changes a
-// subscriber, charges, or touches the reminders.
+// A member of staff on the owner's ISP desk reads, and resets a MAC behind a
+// confirm. Whatever they tap or type, no step may run or wait on anything else
+// that changes a subscriber, charges, or touches the reminders.
 
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
@@ -42,9 +42,9 @@ const NOT_FOR_STAFF: IspAction[] = ([...ISP_ACTIONS, "changeservice", "remindon"
 );
 
 describe("what staff can reach", () => {
-  it("lists reads only, and not one action that changes anything", () => {
-    expect([...ISP_STAFF_ACTIONS]).toEqual(["summary", "expiring", "status", "ping", "sessions"]);
-    for (const hidden of ["renew", "resetmac", "disconnect", "resetfup", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders", "changeservice", "remindon", "remindoff", "plans", "renewcheck"]) {
+  it("lists the reads and Reset MAC, and not one action that charges or changes a plan, price or date", () => {
+    expect([...ISP_STAFF_ACTIONS]).toEqual(["summary", "expiring", "status", "ping", "sessions", "resetmac"]);
+    for (const hidden of ["renew", "disconnect", "resetfup", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders", "changeservice", "remindon", "remindoff", "plans", "renewcheck"]) {
       expect(ISP_STAFF_ACTIONS as readonly string[]).not.toContain(hidden);
     }
   });
@@ -75,6 +75,27 @@ describe("what staff can do", () => {
     expect(step.run).toMatchObject({ action: "status", kind: "username", value: "ankiun120" });
     expect(step.run?.quote).toBeUndefined();
     expect(step.pending).toBeNull();
+  });
+
+  it("resets a MAC only by exact username, and only after a confirm that carries the step's nonce", () => {
+    let step: IspStep = ispStaffStep(null, tap("isp:a:resetmac:ar"), nonce);
+    expect(step.pending).toMatchObject({ action: "resetmac", kind: "username", stage: "await_value" });
+    step = ispStaffStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    // Typing the name does not run it: the confirm comes first.
+    expect(step.run).toBeNull();
+    expect(step.pending).toMatchObject({ action: "resetmac", stage: "await_confirm", value: "ankiun120" });
+    const waiting = step.pending!;
+    // A tap that is not this step's confirm, and an unrelated word, change nothing.
+    expect(ispStaffStep(waiting, tap("isp:y:someoneelse01"), nonce).run).toBeNull();
+    expect(ispStaffStep(waiting, { type: "text", text: "hello" }, nonce).run).toBeNull();
+    // Reject cancels.
+    expect(ispStaffStep(waiting, tap(`isp:n:${waiting.nonce}`), nonce)).toMatchObject({ run: null, pending: null });
+    // The confirm runs one thing: Reset MAC for that username, with no price asked.
+    const done = ispStaffStep(waiting, tap(`isp:y:${waiting.nonce}`), nonce);
+    expect(done.run).toEqual({ action: "resetmac", kind: "username", value: "ankiun120" });
+    expect(done.pending).toBeNull();
+    // The same confirm cannot be used twice: nothing waits any more.
+    expect(ispStaffStep(null, tap(`isp:y:${waiting.nonce}`), nonce).run).toBeNull();
   });
 
   it("runs the whole-list reads on the tap", () => {
