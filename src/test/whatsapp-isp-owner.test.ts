@@ -410,7 +410,8 @@ describe("the webhook wiring", () => {
   const source = readFileSync("supabase/functions/whatsapp-webhook/index.ts", "utf8").replace(/\r\n/g, "\n");
 
   it("reaches the desk only behind the owner check", () => {
-    const calls = [...source.matchAll(/handleIspOwner\(db,/g)].map((m) => m.index!);
+    // The owner's two calls. The staff call is checked in whatsapp-isp-staff.test.ts.
+    const calls = [...source.matchAll(/handleIspOwner\(db,[^\n]*/g)].filter((m) => !m[0].includes("staff: true")).map((m) => m.index!);
     expect(calls).toHaveLength(2);
     for (const at of calls) {
       const before = source.slice(Math.max(0, at - 700), at);

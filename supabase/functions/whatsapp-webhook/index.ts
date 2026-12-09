@@ -34,6 +34,17 @@ import {
   type IspPending,
 } from "../_shared/whatsappIspOwner.ts";
 import { ispDue, ispExecutor } from "../_shared/whatsappIspBridge.ts";
+import {
+  ISP_STAFF_ACTIONS,
+  ISP_STAFF_MAX,
+  ispSenderDigits,
+  ispStaffAnswer,
+  ispStaffKey,
+  ispStaffNumber,
+  ispStaffStep,
+  parseIspStaffCommand,
+  type IspStaffCommand,
+} from "../_shared/whatsappIspStaff.ts";
 import { ispReminderStatus, ispReminderStore } from "../_shared/whatsappIspReminder.ts";
 import { notifyBuyerByReference } from "../_shared/subscriptionOrderNotify.ts";
 import {
@@ -719,11 +730,12 @@ async function handleIspOwner(
   db: ReturnType<typeof service>,
   input: IspInput,
   to: { token?: string; phoneNumberId?: string; to: string },
+  who: { key: string; staff: boolean } = { key: "owner", staff: false },
 ): Promise<boolean> {
   const { data } = await db
     .from("whatsapp_isp_pending")
     .select("action, kind, stage, value, nonce, lang, extra, expires_at")
-    .eq("key", "owner")
+    .eq("key", who.key)
     .maybeSingle();
   const row = data as (IspPending & { expires_at: string }) | null;
   const expired = !!row && new Date(row.expires_at).getTime() <= Date.now();
@@ -737,11 +749,11 @@ async function handleIspOwner(
   if (input.type === "text" && !pending && !(row && ispAwaitsPassword(row))) return false;
 
   const nonce = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
-  const step = ispStep(pending, input, nonce, expired);
+  const step = (who.staff ? ispStaffStep : ispStep)(pending, input, nonce, expired);
 
   if (step.pending) {
     const { error: kept } = await db.from("whatsapp_isp_pending").upsert({
-      key: "owner",
+      key: who.key,
       action: step.pending.action,
       kind: step.pending.kind,
       stage: step.pending.stage,
@@ -759,7 +771,7 @@ async function handleIspOwner(
       return true;
     }
   } else {
-    await db.from("whatsapp_isp_pending").delete().eq("key", "owner");
+    await db.from("whatsapp_isp_pending").delete().eq("key", who.key);
   }
 
   const canSend = !!to.token && !!to.phoneNumberId;
@@ -771,13 +783,15 @@ async function handleIspOwner(
     }
   }
 
+  // Staff read. The wrapper already refuses the rest; this is the second lock on the same door.
+  if (step.run && who.staff && !(ISP_STAFF_ACTIONS as readonly string[]).includes(step.run.action)) return true;
   if (step.run) {
     const lang = step.lang ?? pending?.lang ?? "ar";
     // The reminders are this side's: PI only says who is due.
     const reminding = step.run.action === "reminders" || step.run.action === "remindon" || step.run.action === "remindoff";
     const result: IspResult & { enabled?: boolean } = reminding ? await ispReminderDesk(db, step.run.action, step.run.value, lang) : await ispExecutor(lang)(step.run);
     await db.from("audit_logs").insert({
-      action: "owner_isp_action",
+      action: who.staff ? "staff_isp_action" : "owner_isp_action",
       entity_type: "owner_command",
       entity_id: null,
       metadata: { action: step.run.action, kind: step.run.kind, ok: !("reason" in result), reason: "reason" in result ? result.reason : null },
@@ -797,7 +811,7 @@ async function handleIspOwner(
         if (canSend) await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, ispConfirmMessage(step.pending, result.detail));
         return true;
       }
-      await db.from("whatsapp_isp_pending").delete().eq("key", "owner").eq("nonce", step.pending.nonce);
+      await db.from("whatsapp_isp_pending").delete().eq("key", who.key).eq("nonce", step.pending.nonce);
     }
     if (canSend) {
       await sendWhatsAppText({
@@ -809,6 +823,61 @@ async function handleIspOwner(
     }
   }
   return true;
+}
+
+/** Who may read on the desk. Only the owner's number reaches this. Numbers are never logged. */
+async function ispStaffAdmin(
+  db: ReturnType<typeof service>,
+  command: IspStaffCommand,
+  owner: string | null,
+  to: { token?: string; phoneNumberId?: string; to: string },
+): Promise<void> {
+  const read = async (): Promise<string[] | null> => {
+    const { data, error } = await db.from("isp_desk_staff").select("phone").order("added_at");
+    return error ? null : (data ?? []).map((row) => String(row.phone));
+  };
+  let outcome: Parameters<typeof ispStaffAnswer>[1] = "listed";
+  let phones = (await read()) ?? [];
+  let stored: string | null = null;
+  if (command.op !== "list") {
+    stored = ispStaffNumber(command.number);
+    if (!stored) outcome = "invalid";
+    else if (isOwner(stored, owner)) outcome = "owner";
+    else if (command.op === "add") {
+      if (phones.includes(stored)) outcome = "already";
+      else if (phones.length >= ISP_STAFF_MAX) outcome = "full";
+      else {
+        const { error } = await db.from("isp_desk_staff").insert({ phone: stored });
+        outcome = error ? "failed" : "added";
+        if (!error) phones = [...phones, stored];
+      }
+    } else if (!phones.includes(stored)) outcome = "missing";
+    else {
+      const { error } = await db.from("isp_desk_staff").delete().eq("phone", stored);
+      outcome = error ? "failed" : "removed";
+      if (!error) {
+        phones = phones.filter((phone) => phone !== stored);
+        await db.from("whatsapp_isp_pending").delete().eq("key", ispStaffKey(stored));
+      }
+    }
+  }
+  await db.from("audit_logs").insert({
+    action: "owner_isp_staff",
+    entity_type: "owner_command",
+    entity_id: null,
+    metadata: { op: command.op, outcome, count: phones.length },
+  });
+  if (to.token && to.phoneNumberId) {
+    await sendWhatsAppText({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to, body: ispStaffAnswer(command, outcome, phones, stored) });
+  }
+}
+
+/** The sender's number when it is on the staff list, else null. A primary-key read. */
+async function ispStaffNumberOf(db: ReturnType<typeof service>, from: string): Promise<string | null> {
+  const digits = ispSenderDigits(from);
+  if (digits.length < 8 || digits.length > 15) return null;
+  const { data } = await db.from("isp_desk_staff").select("phone").eq("phone", digits).maybeSingle();
+  return data ? digits : null;
 }
 
 async function ispReminderDesk(
@@ -1470,6 +1539,34 @@ Deno.serve(async (req) => {
       // A tap on Approve / Reject. The id names the order, so it is decided by its
       // own reference exactly like `/approve VX-…`; the button's title is never
       // read as a bare yes. Only the owner's number gets here.
+      // The owner adds and removes the people who may read on the ISP desk.
+      if (incoming.text && isOwner(incoming.from, configuredOwner)) {
+        const staffCommand = parseIspStaffCommand(incoming.text);
+        if (staffCommand) {
+          await ispStaffAdmin(db, staffCommand, configuredOwner, { token, phoneNumberId, to: incoming.from });
+          continue;
+        }
+      }
+
+      // A member of staff: the same desk, the reads only, a waiting step of their own.
+      // Anyone else's `/isp` stays an ordinary message. Long texts are never a username, so they cost no lookup.
+      if (!isOwner(incoming.from, configuredOwner) && (incoming.selection || (incoming.text && incoming.text.length <= 80))) {
+        const staffTap = incoming.selection ? parseIspTap(incoming.selection) : null;
+        const staffText = !incoming.selection ? incoming.text : null;
+        const staffCommand = staffText ? parseIspCommand(staffText) : null;
+        const staffInput: IspInput | null = staffTap
+          ? { type: "tap", tap: staffTap }
+          : staffCommand
+            ? { type: "command", lang: staffCommand.lang }
+            : staffText && !staffText.trim().startsWith("/")
+              ? { type: "text", text: staffText }
+              : null;
+        if (staffInput) {
+          const staffNumber = await ispStaffNumberOf(db, incoming.from);
+          if (staffNumber && (await handleIspOwner(db, staffInput, { token, phoneNumberId, to: incoming.from }, { key: ispStaffKey(staffNumber), staff: true }))) continue;
+        }
+      }
+
       if (incoming.selection && isOwner(incoming.from, configuredOwner)) {
         const ispTap = parseIspTap(incoming.selection);
         if (ispTap) {

@@ -396,13 +396,14 @@ export function cleanIdentifier(kind: IspIdKind, raw: string | null | undefined)
 const clip = (text: string, limit: number): string =>
   [...text].length <= limit ? text : `${[...text].slice(0, limit - 1).join("").trimEnd()}…`;
 
-export function ispMenuMessage(lang: IspLang, more = false): Tappable {
-  const rows = (more ? MORE_PAGE : FIRST_PAGE).map((action) => ({
+/** `only`: the staff desk's own short list, with no "more" row. */
+export function ispMenuMessage(lang: IspLang, more = false, only?: readonly IspAction[]): Tappable {
+  const rows = (only ?? (more ? MORE_PAGE : FIRST_PAGE)).map((action) => ({
     id: ispActionId(action, lang),
     title: clip(t(ACTION_LABEL[action], lang), 24),
     description: clip(t(ACTION_HINT[action], lang), 72),
   }));
-  if (!more) rows.push({ id: `${ID_PREFIX}more:${lang}`, title: t(T.more, lang), description: t(T.moreHint, lang) });
+  if (!more && !only) rows.push({ id: `${ID_PREFIX}more:${lang}`, title: t(T.more, lang), description: t(T.moreHint, lang) });
   const text = [
     `*${t(T.menuHeader, lang)}*`,
     t(T.menuBody, lang),
