@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { startAlerts } from "./alerts.js";
+import { BatteryEstimator } from "./battery.js";
 import { GRID_KEYBOARD, KEYBOARD, startBot } from "./bot.js";
 import { DessClient } from "./dess.js";
 import { GridChat } from "./grid-chat.js";
@@ -14,9 +15,15 @@ import { telegram } from "./telegram.js";
 import { parseLocation, Weather } from "./weather.js";
 
 const config = configFromEnv();
+const battery = new BatteryEstimator({
+  file: join(config.stateDir, "battery.json"),
+  batteryWh: config.batteryWh,
+  log: (event) => console.log(JSON.stringify(event)),
+});
 const monitor = new Monitor({
   client: new DessClient({ username: config.username, password: config.password, profile: config.profile }),
   serial: config.serial,
+  battery,
 });
 if (!config.skillId) {
   console.error(JSON.stringify({ event: "no_skill_id", note: "every Alexa request is refused until ALEXA_SKILL_ID is set" }));
@@ -43,6 +50,7 @@ monitor.warm().then(
 // Alerts are off until both values are configured.
 const alertsOn = Boolean(config.telegramToken && config.telegramChatId);
 console.log(JSON.stringify({ event: alertsOn ? "alerts_on" : "alerts_off" }));
+console.log(JSON.stringify({ event: battery.calibrated ? "battery_estimate_on" : battery.enabled ? "battery_estimate_waiting" : "battery_estimate_off" }));
 if (alertsOn) {
   const chat = { token: config.telegramToken, chatId: config.telegramChatId };
   const log = (event) => console.log(JSON.stringify(event));
@@ -65,5 +73,5 @@ if (alertsOn) {
   });
   log({ event: loadSwitch.configured ? "switch_ready" : "switch_not_set" });
   startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, history, mute, log });
-  startBot({ ...chat, monitor, history, mute, settings, gridChat, weather, loadSwitch, log });
+  startBot({ ...chat, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, log });
 }
