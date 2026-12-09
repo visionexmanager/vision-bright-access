@@ -57,14 +57,21 @@ export function readBatterySync({ message }, chatId) {
   if (!found) return null;
   const given = found[1]?.trim();
   if (given === undefined || given === "") return { ask: true };
-  const value = /^(\d{1,3}(?:[.,]\d)?)\s*%?$/.exec(given);
-  const percent = value ? Number(value[1].replace(",", ".")) : NaN;
-  return { ask: false, percent: percent >= 0 && percent <= 100 ? percent : null };
+  // One number, or one per battery ("74 82"): the banks are taken as equal in
+  // size, so the bank is the average.
+  const parts = given.split(/\s+/).map((word) => {
+    const value = /^(\d{1,3}(?:[.,]\d)?)%?$/.exec(word);
+    const percent = value ? Number(value[1].replace(",", ".")) : NaN;
+    return percent >= 0 && percent <= 100 ? percent : null;
+  });
+  if (parts.length > 2 || parts.some((part) => part === null)) return { ask: false, percent: null };
+  if (parts.length === 1) return { ask: false, percent: parts[0] };
+  return { ask: false, percent: Math.round(((parts[0] + parts[1]) / 2) * 10) / 10, parts };
 }
 
 async function batteryAnswer(sync, { battery, monitor }) {
   if (!battery?.enabled) return "سعة البطاريات مش مضبوطة بعد، فما فيني أحسب النسبة.";
-  if (!sync.ask && sync.percent === null) return "ما فهمت الرقم. ابعت مثلاً: /bms 93";
+  if (!sync.ask && sync.percent === null) return "ما فهمت الرقم. ابعت مثلاً: /bms 93 أو /bms 74 82 (رقم كل بطارية).";
   let inverter;
   try {
     const { readings } = await monitor.current();
@@ -79,10 +86,11 @@ async function batteryAnswer(sync, { battery, monitor }) {
       : `لسا ما ضبطت النسبة، فعم عرض رقم الإنفيرتر.${said} ابعت /bms مع الرقم اللي عالـ BMS لأبدأ أحسبها بنفسي.`;
   }
   const { before, after } = battery.calibrate(sync.percent);
+  const of = sync.parts ? ` (معدّل ${sync.parts[0]} و${sync.parts[1]})` : "";
   if (before === null) {
-    return `تمام، ضبطت البطارية على ${Math.round(after)} بالمية.${said} من هلق بحسبها من الشحن والتفريغ. كل فترة ابعت /bms مع رقم الـ BMS لأضبطها.`;
+    return `تمام، ضبطت البطارية على ${Math.round(after)} بالمية${of}.${said} من هلق بحسبها من الشحن والتفريغ. كل فترة ابعت /bms مع رقم الـ BMS لأضبطها.`;
   }
-  return `ضبطتها على ${Math.round(after)} بالمية. تقديري كان ${Math.round(before)}.${said}`;
+  return `ضبطتها على ${Math.round(after)} بالمية${of}. تقديري كان ${Math.round(before)}.${said}`;
 }
 
 /** What an update asks, or null if it is not a question from `chatId`. */
