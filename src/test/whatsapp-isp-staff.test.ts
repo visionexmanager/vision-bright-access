@@ -43,8 +43,8 @@ const NOT_FOR_STAFF: IspAction[] = ([...ISP_ACTIONS, "changeservice", "remindon"
 
 describe("what staff can reach", () => {
   it("lists reads only, and not one action that changes anything", () => {
-    expect([...ISP_STAFF_ACTIONS]).toEqual(["summary", "expiring", "status", "ping", "plans", "sessions", "renewcheck"]);
-    for (const hidden of ["renew", "resetmac", "disconnect", "resetfup", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders", "changeservice", "remindon", "remindoff"]) {
+    expect([...ISP_STAFF_ACTIONS]).toEqual(["summary", "expiring", "status", "ping", "sessions"]);
+    for (const hidden of ["renew", "resetmac", "disconnect", "resetfup", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders", "changeservice", "remindon", "remindoff", "plans", "renewcheck"]) {
       expect(ISP_STAFF_ACTIONS as readonly string[]).not.toContain(hidden);
     }
   });
@@ -83,8 +83,8 @@ describe("what staff can do", () => {
     }
   });
 
-  it("asks the exact username for plans, sessions and the renewal check", () => {
-    for (const action of ["plans", "sessions", "renewcheck"] as const) {
+  it("asks the exact username for the last sessions", () => {
+    for (const action of ["sessions"] as const) {
       const step = ispStaffStep(null, tap(`isp:a:${action}:ar`), nonce);
       expect(step.pending).toMatchObject({ action, stage: "await_value" });
       const done = ispStaffStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -215,6 +215,8 @@ describe("where the webhook and the database put it", () => {
     expect(desk).not.toMatch(/eq\("key", "owner"\)/);
     expect(desk).toContain("who.key");
     expect(desk).toContain("ISP_STAFF_ACTIONS");
+    // The owner's own balance is not for staff: the executor leaves it out of the summary.
+    expect(desk).toContain("ispExecutor(lang, { hideMoney: who.staff })");
     expect(desk).not.toMatch(/console\./);
     expect(webhook.slice(webhook.indexOf("async function ispStaffAdmin("), webhook.indexOf("async function ispReminderDesk("))).not.toMatch(/console\./);
   });
