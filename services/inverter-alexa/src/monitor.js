@@ -44,7 +44,8 @@ export class Monitor {
    * @param {{client:{listDevices:Function,lastData:Function}, serial?:string, now?:()=>number}} options
    *   serial picks one inverter; default is every online one, added together.
    */
-  constructor({ client, serial = "", timeZone = "Asia/Beirut", now = () => Date.now() }) {
+  constructor({ client, serial = "", timeZone = "Asia/Beirut", now = () => Date.now(), battery = null }) {
+    this.battery = battery;
     this.timeZone = timeZone;
     this.client = client;
     this.serial = serial;
@@ -109,6 +110,7 @@ export class Monitor {
     if (!answered.length && failures.length) throw failures[0];
     const readings = combine(answered.length ? answered.map(interpret) : [{}]);
     if (typeof energyToday === "number") readings.energyTodayKwh = energyToday;
+    this.battery?.apply(readings);
     this.cache = { at: this.now(), rows: answered[0] ?? [], readings, answered: answered.length };
     return this.cache;
   }

@@ -40,7 +40,50 @@ const GRID_QUESTIONS = [["grid", "كهربا الدولة"], ["gridhours", "سا
 const GRID_TOPICS = new Set(GRID_QUESTIONS.map(([topic]) => topic));
 export const GRID_KEYBOARD = keyboard([GRID_QUESTIONS]);
 
-const COMMANDS = [["menu", "أزرار الأسئلة"], ...QUESTIONS].map(([command, description]) => ({ command, description }));
+const COMMANDS = [["menu", "أزرار الأسئلة"], ...QUESTIONS, ["bms", "اضبط نسبة البطارية من شاشة الـ BMS"]]
+  .map(([command, description]) => ({ command, description }));
+
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+
+/**
+ * `/bms 93` from the owner's chat: the number the BMS shows. `/bms` alone asks
+ * what the bot thinks. Null for anything else; `percent: null` when the number
+ * is missing or not between 0 and 100.
+ */
+export function readBatterySync({ message }, chatId) {
+  if (!message || String(message.chat?.id) !== String(chatId)) return null;
+  const text = (message.text ?? "").replace(/[٠-٩]/g, (d) => ARABIC_DIGITS.indexOf(d)).replace("٫", ".");
+  const found = /^\/bms(?:@\w+)?(?:\s+(.*))?$/i.exec(text.trim());
+  if (!found) return null;
+  const given = found[1]?.trim();
+  if (given === undefined || given === "") return { ask: true };
+  const value = /^(\d{1,3}(?:[.,]\d)?)\s*%?$/.exec(given);
+  const percent = value ? Number(value[1].replace(",", ".")) : NaN;
+  return { ask: false, percent: percent >= 0 && percent <= 100 ? percent : null };
+}
+
+async function batteryAnswer(sync, { battery, monitor }) {
+  if (!battery?.enabled) return "سعة البطاريات مش مضبوطة بعد، فما فيني أحسب النسبة.";
+  if (!sync.ask && sync.percent === null) return "ما فهمت الرقم. ابعت مثلاً: /bms 93";
+  let inverter;
+  try {
+    const { readings } = await monitor.current();
+    inverter = readings.inverterBatteryPercent ?? readings.batteryPercent;
+  } catch {
+    // The answer does not depend on it.
+  }
+  const said = inverter === undefined ? "" : ` الإنفيرتر بيقول ${Math.round(inverter)} بالمية.`;
+  if (sync.ask) {
+    return battery.calibrated
+      ? `تقديري هلق ${Math.round(battery.data.percent)} بالمية.${said} لتضبطه ابعت /bms مع الرقم اللي عالـ BMS.`
+      : `لسا ما ضبطت النسبة، فعم عرض رقم الإنفيرتر.${said} ابعت /bms مع الرقم اللي عالـ BMS لأبدأ أحسبها بنفسي.`;
+  }
+  const { before, after } = battery.calibrate(sync.percent);
+  if (before === null) {
+    return `تمام، ضبطت البطارية على ${Math.round(after)} بالمية.${said} من هلق بحسبها من الشحن والتفريغ. كل فترة ابعت /bms مع رقم الـ BMS لأضبطها.`;
+  }
+  return `ضبطتها على ${Math.round(after)} بالمية. تقديري كان ${Math.round(before)}.${said}`;
+}
 
 /** What an update asks, or null if it is not a question from `chatId`. */
 export function readQuestion({ message, callback_query: query }, chatId, topics = TOPICS) {
@@ -152,7 +195,7 @@ async function gridAnswer(topic, { monitor, history, timeZone, now }) {
  * @returns {()=>Promise<void>} one round of waiting for questions
  */
 export function createBot({
-  token, chatId, monitor, history = new History(), settings = {}, mute = { until: 0 },
+  token, chatId, monitor, battery = null, history = new History(), settings = {}, mute = { until: 0 },
   gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
   log = () => {},
 }) {
@@ -234,6 +277,11 @@ export function createBot({
     for (const update of updates) {
       log(describeUpdate(update, [String(chatId), gridChat.id]));
       if (await setUp(update)) continue;
+      const sync = readBatterySync(update, chatId);
+      if (sync) {
+        await send(await batteryAnswer(sync, { battery, monitor }), { silent: true });
+        continue;
+      }
       let question = readQuestion(update, chatId);
       const fromGrid = !question && Boolean(gridChat.id);
       if (fromGrid) question = readQuestion(update, gridChat.id, GRID_TOPICS);
