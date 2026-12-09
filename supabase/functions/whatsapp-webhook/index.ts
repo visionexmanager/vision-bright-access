@@ -23,6 +23,8 @@ import {
   ISP_PENDING_MINUTES,
   ispAwaitsPassword,
   ispConfirmMessage,
+  ispExpiringPicker,
+  ispFollowUp,
   ispReminderMessage,
   type IspResult,
   ispResultText,
@@ -814,12 +816,19 @@ async function handleIspOwner(
       await db.from("whatsapp_isp_pending").delete().eq("key", who.key).eq("nonce", step.pending.nonce);
     }
     if (canSend) {
-      await sendWhatsAppText({
-        phoneNumberId: to.phoneNumberId!,
-        token: to.token!,
-        to: to.to,
-        body: ispResultText(step.run, result, lang),
-      });
+      const dest = { phoneNumberId: to.phoneNumberId, token: to.token, to: to.to };
+      const text = ispResultText(step.run, result, lang);
+      const done = !("reason" in result);
+      const follow = done ? ispFollowUp(step.run, text, lang, who.staff) : null;
+      if (follow?.inline) {
+        await sendTappable(dest, follow.message);
+      } else {
+        await sendWhatsAppText({ phoneNumberId: to.phoneNumberId!, token: to.token!, to: to.to, body: text });
+        if (follow) await sendTappable(dest, follow.message);
+      }
+      // Those who expire soon can be tapped, to renew or to do anything else for them.
+      const picker = done && step.run.action === "expiring" && "customers" in result && result.customers ? ispExpiringPicker(result.customers, lang) : null;
+      if (picker) await sendTappable(dest, picker);
     }
   }
   return true;

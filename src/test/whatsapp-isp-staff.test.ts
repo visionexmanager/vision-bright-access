@@ -257,3 +257,39 @@ describe("where the webhook and the database put it", () => {
     expect(sql).toMatch(/key ~ '\^staff:\[0-9\]\{8,15\}\$'/);
   });
 });
+
+describe("staff and the owner's groups, cards and follow-ups", () => {
+  const rowIds = (reply: IspStep["reply"]) => ((reply as { interactive: { action: { sections: { rows: { id: string }[] }[] } } }).interactive.action.sections[0].rows).map((r) => r.id);
+
+  it("get their flat list for the owner's groups and menu, never the groups", () => {
+    for (const id of ["isp:g:account:ar", "isp:g:subs:en", "isp:m:ar", "isp:more:ar"]) {
+      const step = ispStaffStep(null, tap(id), nonce);
+      expect(step.run).toBeNull();
+      expect(step.pending).toBeNull();
+      expect(rowIds(step.reply).sort()).toEqual(ISP_STAFF_ACTIONS.map((a) => `isp:a:${a}:${id.endsWith("en") ? "en" : "ar"}`).sort());
+    }
+  });
+
+  it("get a customer's card with only what they may do, and the 'other actions' page gives nothing more", () => {
+    for (const id of ["isp:u:ar:cust1", "isp:o:ar:cust1"]) {
+      const ids = rowIds(ispStaffStep(null, tap(id), nonce).reply);
+      for (const row of ids.filter((r) => r.startsWith("isp:c:"))) {
+        expect(ISP_STAFF_ACTIONS as readonly string[]).toContain(row.split(":")[2]);
+      }
+      expect(ids.join()).not.toMatch(/renew|adddays|edit|disconnect|resetfup|inactive|activate|refill|addon/);
+    }
+  });
+
+  it("refuse every owner action tapped from a card, whoever the customer is", () => {
+    for (const action of ["renew", "renewcheck", "adddays", "refill", "addon", "edit", "disconnect", "resetfup", "inactive", "activate", "plans"]) {
+      const step = ispStaffStep(null, tap(`isp:c:${action}:ar:cust1`), nonce);
+      expect(step.run, action).toBeNull();
+      expect(step.pending, action).toBeNull();
+    }
+  });
+
+  it("run a read tapped from a card, and wait for the confirm of a MAC reset", () => {
+    expect(ispStaffStep(null, tap("isp:c:status:ar:cust1"), nonce)).toMatchObject({ run: { action: "status", kind: "username", value: "cust1" } });
+    expect(ispStaffStep(null, tap("isp:c:resetmac:ar:cust1"), nonce)).toMatchObject({ run: null, pending: { action: "resetmac", stage: "await_confirm" } });
+  });
+});
