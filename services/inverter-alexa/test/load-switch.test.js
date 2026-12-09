@@ -9,6 +9,7 @@ import { createAlerter, overPanels } from "../src/alerts.js";
 import { createBot } from "../src/bot.js";
 import { GridChat } from "../src/grid-chat.js";
 import { LoadSwitch, parseHours } from "../src/load-switch.js";
+import { sunWindow } from "../src/sun.js";
 
 const OFF = "https://switch.example/off?key=SECRET";
 const ON = "https://switch.example/on?key=SECRET";
@@ -113,6 +114,33 @@ test("the grid brings it back, a full battery asks the weather, and night does n
   assert.equal(night.said.filter((t) => /المفتاح بعدو مطفي/.test(t)).length, 1);
   await night.run(900, 915, { ...dropped, gridOn: true }, { hour: 9, day: "2026-12-08" });
   assert.deepEqual(night.calls, ["off", "on"]);
+});
+
+test("with the sun as its hours it comes back only inside the Alexa schedule", async () => {
+  const minute = (iso) => Date.parse(iso) / 60_000;
+  const grid = { ...dropped, gridOn: true };
+  // Winter: sunrise 06:30, sunset 16:31, so on from about 07:30 to about 15:15 (local, UTC+2).
+  const hours = sunWindow(33.4, 35.35);
+
+  const noon = rig({ hours });
+  const a = minute("2026-12-09T10:00:00Z");
+  await noon.run(a, a + 6, heavy);
+  await noon.run(a + 7, a + 60, grid);
+  assert.deepEqual(noon.calls, ["off", "on"], "at midday the grid is reason enough");
+
+  const dusk = rig({ hours });
+  const b = minute("2026-12-09T13:10:00Z"); // 15:10, five minutes before the end of the window
+  await dusk.run(b, b + 6, heavy);
+  await dusk.run(b + 7, b + 80, grid);
+  assert.deepEqual(dusk.calls, ["off"], "the Alexa schedule has turned it off by now; it is not put back");
+  assert.equal(dusk.said.filter((t) => /المفتاح بعدو مطفي/.test(t)).length, 1);
+  assert.match(dusk.said.find((t) => /المفتاح بعدو مطفي/.test(t)), /15:\d\d/);
+
+  const early = minute("2026-12-10T05:20:00Z"); // 07:20, before sunrise + 1 hour
+  await dusk.run(early, early + 5, grid, { day: "2026-12-10" });
+  assert.deepEqual(dusk.calls, ["off"], "not before the Alexa switches it on");
+  await dusk.run(early + 6, early + 40, grid, { day: "2026-12-10" });
+  assert.deepEqual(dusk.calls, ["off", "on"], "and back on once the morning window opens");
 });
 
 test("a sample taken before the cut says nothing about it", async () => {
