@@ -11,7 +11,7 @@
 
 import { processorConfig } from "./whatsappProcessor.ts";
 import type { IspList } from "./whatsappIspReminder.ts";
-import { ISP_EDIT_LABEL, type IspExecutor, type IspLang, type IspResult } from "./whatsappIspOwner.ts";
+import { ISP_EDIT_LABEL, ispDayLabel, type IspExecutor, type IspLang, type IspResult } from "./whatsappIspOwner.ts";
 
 type EnvReader = (name: string) => string | undefined;
 
@@ -38,6 +38,11 @@ export interface IspBridgeAnswer {
   /** How many subscribers matched; details come only when exactly one did. */
   found?: number;
   subscriber?: IspSubscriber;
+  /** Those who lapsed, a search's matches, and the password asked for. */
+  lapsed?: { username: string; name?: string; days: number }[];
+  lapsedTotal?: number;
+  matches?: { username: string; name?: string }[];
+  password?: string;
   /** An edit: which detail, and what it was and becomes (never the password). */
   field?: string;
   before?: string;
@@ -167,6 +172,37 @@ export function ispExpiringDetail(answer: IspBridgeAnswer, lang: IspLang): strin
   const rest = (answer.expiringTotal ?? list.length) - list.length;
   if (rest > 0) lines.push(ar ? `وفي كمان ${rest}.` : `And ${rest} more.`);
   return [...lines, partialNote(answer, lang)].filter(Boolean).join("\n");
+}
+
+/** Those who lapsed: one heading per number of days, most recent first. */
+export function ispLapsedDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+  const ar = lang === "ar";
+  const list = answer.lapsed ?? [];
+  if (!list.length) return [ar ? "ما في حدا خلص اشتراكه بآخر 90 يوم." : "Nobody lapsed in the last 90 days.", partialNote(answer, lang)].filter(Boolean).join("\n");
+  const lines: string[] = [];
+  let last: number | null = null;
+  for (const s of list) {
+    if (s.days !== last) lines.push(`*${ispDayLabel(s.days, lang)}*`);
+    last = s.days;
+    lines.push(s.name ? `${s.username} - ${s.name}` : s.username);
+  }
+  const rest = (answer.lapsedTotal ?? list.length) - list.length;
+  if (rest > 0) lines.push(ar ? `وفي كمان ${rest}.` : `And ${rest} more.`);
+  return [...lines, partialNote(answer, lang)].filter(Boolean).join("\n");
+}
+
+/** A search by name: how many, and the first few to pick from. */
+export function ispFindResult(answer: IspBridgeAnswer, lang: IspLang): IspResult {
+  const ar = lang === "ar";
+  const found = answer.found ?? 0;
+  const matches = answer.matches ?? [];
+  if (!found || !matches.length) return { ok: true, detail: ar ? "ما لقيت زبون بهالاسم." : "No customer has that name." };
+  const head = found > matches.length ? (ar ? `لقيت ${found}، هي أول ${matches.length}:` : `${found} found, the first ${matches.length}:`) : ar ? `لقيت ${found}:` : `${found} found:`;
+  return {
+    ok: true,
+    detail: [head, ...matches.map((m) => (m.name ? `${m.username} - ${m.name}` : m.username))].join("\n"),
+    customers: matches,
+  };
 }
 
 export function ispPingDetail(answer: IspBridgeAnswer, lang: IspLang): string {
@@ -309,14 +345,17 @@ export function ispExecutor(
     // Once a charge or a switch has gone out, silence is not a failure: it may have happened.
     const creating = action === "newuser" && kind === "username";
     const charging = (priced || switching || creating || editing) && !request.quote && !request.speeds;
-    const list = action === "summary" || action === "expiring";
-    const reads = list || action === "status" || action === "ping";
+    const list = action === "summary" || action === "expiring" || action === "lapsed";
+    const finding = action === "find" && kind === "name";
+    const reads = list || finding || action === "status" || action === "ping";
     const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
     // Asked by exact username only.
-    const one = (action === "renewcheck" || action === "plans" || action === "sessions") && kind === "username";
+    const one = (action === "renewcheck" || action === "plans" || action === "sessions" || action === "showpass") && kind === "username";
     if (!reads && !change && !one && !priced && !switching && !creating && !editing) return { ok: false, reason: "unsupported" };
     // The renewal check is the renewal's quote, and nothing after it.
-    const route = list
+    const route = action === "lapsed"
+      ? "lapsed"
+      : list
       ? "summary"
       : request.speeds
         ? creating ? "newuserplans" : "speeds"
@@ -324,7 +363,9 @@ export function ispExecutor(
           ? "renewquote"
           : (priced || switching || creating || editing) && request.quote
             ? `${action}quote`
-            : action;
+            : action === "showpass"
+              ? "password"
+              : action;
     const processor = processorConfig(read);
     const token = (read("ISP_BRIDGE_TOKEN") ?? "").trim();
     if (!processor || !token) return { ok: false, reason: "not_connected" };
@@ -375,11 +416,14 @@ export function ispExecutor(
       }
       if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang, !deps.hideMoney) };
       if (action === "expiring") return { ok: true, detail: ispExpiringDetail(answer, lang), customers: answer.expiring };
+      if (action === "lapsed") return { ok: true, detail: ispLapsedDetail(answer, lang), customers: answer.lapsed };
+      if (action === "find") return ispFindResult(answer, lang);
       if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
       if (action === "plans") return { ok: true, detail: ispPlansDetail(answer, lang) };
       if (action === "sessions") return { ok: true, detail: ispSessionsDetail(answer, lang) };
+      if (action === "showpass") return { ok: true, detail: [...whoLines(answer, lang), `${lang === "ar" ? "كلمة السر" : "Password"}: ${answer.password ?? ""}`].join("\n") };
       return { ok: true, detail: changeDetail(action, answer, lang) };
     } catch {
       return { ok: false, reason: charging ? "unsure" : "failed" };

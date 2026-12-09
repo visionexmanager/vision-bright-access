@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editQuote, editSend, handleEdit, writeClient, type Edits } from "../src/bridge.js";
+import { editQuote, editSend, find, handleEdit, handleFind, handlePassword, passwordOf, writeClient, type Edits } from "../src/bridge.js";
 import { cleanEditValue, differingKeys, editBody, EDIT_FIELDS, isEditBody, readRecord } from "../src/edit.js";
 
 // A fake PI: the panel's record as `GET /api/user/` gives it, and a save that stores what it is sent.
@@ -304,5 +304,46 @@ describe("what stays in the repository", () => {
   it("has no real customer data, only these fakes", () => {
     const info: Info = fresh();
     expect(info.username).toBe("cust1");
+  });
+});
+
+describe("ISP bridge: find by name and the password on request", () => {
+  const listClient = (rows: Record<string, unknown>[], info: Record<string, unknown> = fresh()) =>
+    writeClient({
+      baseUrl: "https://pi.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: URL) => {
+        const path = new URL(String(url)).pathname;
+        const body = path === "/api/token/" ? { access: "t" } : path === "/api/user/" ? { success: true, body: { info, resellers: [{ id: 1 }] } } : { success: true, body: { data: rows, itemscount: rows.length } };
+        return new Response(JSON.stringify(body), { status: 200 });
+      }) as typeof fetch,
+    });
+  const row = (username: string, shortname: string) => ({ username, shortname, status: "green", expired: 0, system_blocked: 0, line_cancelled: 0, expire_datetime: "2027-01-02 10:00" });
+  const token = "k".repeat(64);
+
+  it("finds the matches by a part of the name, nine at most, and counts them all", async () => {
+    const rows = Array.from({ length: 12 }, (_, i) => row(`c${i}`, `Test ${i}`));
+    const answer = await find(listClient([...rows, row("other", "Someone Else")]), "test");
+    expect(answer).toMatchObject({ ok: true, found: 12 });
+    expect((answer as { matches: unknown[] }).matches).toHaveLength(9);
+    expect(await find(listClient(rows), "nobody here")).toEqual({ ok: true, found: 0, matches: [] });
+    expect(await find(listClient(rows), "a")).toEqual({ ok: false, reason: "bad_value" });
+  });
+
+  it("gives one subscriber's password, only by an exact username, and never for another", async () => {
+    expect(await passwordOf(listClient([]), "cust1")).toEqual({ ok: true, found: 1, username: "cust1", name: "Test One", password: "OldPass123" });
+    expect(await passwordOf(listClient([]), "CUST1")).toMatchObject({ ok: true, found: 1 });
+    expect(await passwordOf(listClient([]), "other")).toEqual({ ok: true, found: 0 });
+    expect(await passwordOf(listClient([]), "bad name")).toEqual({ ok: false, reason: "bad_user" });
+    expect(await passwordOf(listClient([], { ...fresh(), password: "" }), "cust1")).toEqual({ ok: false, reason: "no_password" });
+  });
+
+  it("answers only with the token and the right kind of question", async () => {
+    const client = listClient([row("cust1", "Test One")]);
+    expect((await handlePassword(client, token, "wrong", JSON.stringify({ kind: "username", value: "cust1" }))).code).toBe(401);
+    expect((await handlePassword(client, token, token, JSON.stringify({ kind: "name", value: "Test One" }))).code).toBe(422);
+    expect((await handleFind(client, token, token, JSON.stringify({ kind: "username", value: "cust1" }))).code).toBe(422);
+    expect((await handleFind(client, token, token, JSON.stringify({ kind: "name", value: "Test" }))).answer).toMatchObject({ ok: true, found: 1 });
   });
 });

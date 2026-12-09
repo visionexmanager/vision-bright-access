@@ -285,3 +285,41 @@ describe("the ISP desk's executor: editing a detail", () => {
     expect(checkIspRequest({ kind: "name", value: "Test One", field: "address", text: "x" }, ["username"])).toEqual({ ok: false, reason: "bad_kind" });
   });
 });
+
+describe("the ISP desk's executor: lapsed, find by name, and the password", () => {
+  it("asks for who lapsed on its own route and words it, most recent first, with taps", async () => {
+    const body = { ok: true, total: 3, lapsed: [{ username: "a", name: "Test One", days: -1 }, { username: "b", days: -1 }, { username: "c", days: -5 }], lapsedTotal: 4, expiring: [], expiringTotal: 0, partial: false };
+    const fetchImpl = answer(body);
+    const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ action: "lapsed", kind: null, value: "" });
+    expect(result).toEqual({ ok: true, detail: "*من أمس*\na - Test One\nb\n*من 5 يوم*\nc\nوفي كمان 1.", customers: body.lapsed });
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/lapsed");
+    const none = await ispExecutor("en", { read, fetchImpl: answer({ ok: true, lapsed: [], expiring: [], partial: false }) as unknown as typeof fetch })({ action: "lapsed", kind: null, value: "" });
+    expect(none).toEqual({ ok: true, detail: "Nobody lapsed in the last 90 days.", customers: [] });
+  });
+
+  it("finds by a part of the name, and gives the matches to pick from", async () => {
+    const matches = [{ username: "a", name: "Test One" }, { username: "b", name: "Test Two" }];
+    const fetchImpl = answer({ ok: true, found: 12, matches });
+    const result = await ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ action: "find", kind: "name", value: "Test" });
+    expect(result).toEqual({ ok: true, detail: "12 found, the first 2:\na - Test One\nb - Test Two", customers: matches });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://visionex.app/internal/media/isp/find");
+    expect(JSON.parse(String(init.body))).toMatchObject({ kind: "name", value: "Test" });
+    const nobody = await ispExecutor("ar", { read, fetchImpl: answer({ ok: true, found: 0, matches: [] }) as unknown as typeof fetch })({ action: "find", kind: "name", value: "Nobody" });
+    expect(nobody).toEqual({ ok: true, detail: "ما لقيت زبون بهالاسم." });
+    // A search is by name: by username it is not a search.
+    expect(await ispExecutor("en", { read, fetchImpl: answer({}) as unknown as typeof fetch })({ action: "find", kind: "username", value: "x" })).toEqual({ ok: false, reason: "unsupported" });
+  });
+
+  it("words the password once, for one exact username, on its own route", async () => {
+    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", name: "Test One", password: "Secret123" });
+    const result = await ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch })({ action: "showpass", kind: "username", value: "cust1" });
+    expect(result).toEqual({ ok: true, detail: "Username: cust1\nName: Test One\nPassword: Secret123" });
+    expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/password");
+    expect(await ispExecutor("en", { read, fetchImpl: answer({ ok: true, found: 0 }) as unknown as typeof fetch })({ action: "showpass", kind: "username", value: "x" })).toEqual({ ok: false, reason: "not_found" });
+    expect(await ispExecutor("en", { read, fetchImpl: answer({ ok: false, reason: "no_password" }) as unknown as typeof fetch })({ action: "showpass", kind: "username", value: "x" })).toMatchObject({ ok: false });
+    expect(ISP_ROUTES["/isp/lapsed"]).toEqual({ bridge: "/lapsed", kinds: [] });
+    expect(ISP_ROUTES["/isp/find"]).toEqual({ bridge: "/find", kinds: ["name"] });
+    expect(ISP_ROUTES["/isp/password"]).toEqual({ bridge: "/password", kinds: ["username"] });
+  });
+});

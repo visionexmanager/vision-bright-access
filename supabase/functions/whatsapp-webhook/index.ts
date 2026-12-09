@@ -25,6 +25,9 @@ import {
   ispConfirmMessage,
   ispExpiringPicker,
   ispFollowUp,
+  ISP_RECENT_MAX,
+  ispRecentNext,
+  ispRecentResult,
   ispReminderMessage,
   type IspResult,
   ispResultText,
@@ -791,7 +794,16 @@ async function handleIspOwner(
     const lang = step.lang ?? pending?.lang ?? "ar";
     // The reminders are this side's: PI only says who is due.
     const reminding = step.run.action === "reminders" || step.run.action === "remindon" || step.run.action === "remindoff";
-    const result: IspResult & { enabled?: boolean } = reminding ? await ispReminderDesk(db, step.run.action, step.run.value, lang) : await ispExecutor(lang, { hideMoney: who.staff })(step.run);
+    // The last customers worked on are this side's too: a short list of usernames, kept for the owner only.
+    const recalling = step.run.action === "recent" && !who.staff;
+    const result: IspResult & { enabled?: boolean } = recalling
+      ? ispRecentResult(await ispRecentRead(db), lang)
+      : reminding
+        ? await ispReminderDesk(db, step.run.action, step.run.value, lang)
+        : await ispExecutor(lang, { hideMoney: who.staff })(step.run);
+    if (!who.staff && !("reason" in result) && step.run.kind === "username" && !step.run.quote && !step.run.speeds) {
+      await ispRecentRemember(db, step.run.value);
+    }
     await db.from("audit_logs").insert({
       action: who.staff ? "staff_isp_action" : "owner_isp_action",
       entity_type: "owner_command",
@@ -827,7 +839,8 @@ async function handleIspOwner(
         if (follow) await sendTappable(dest, follow.message);
       }
       // Those who expire soon can be tapped, to renew or to do anything else for them.
-      const picker = done && step.run.action === "expiring" && "customers" in result && result.customers ? ispExpiringPicker(result.customers, lang) : null;
+      const pickable = ["expiring", "lapsed", "find", "recent"].includes(step.run.action);
+      const picker = done && pickable && "customers" in result && result.customers ? ispExpiringPicker(result.customers, lang) : null;
       if (picker) await sendTappable(dest, picker);
     }
   }
@@ -878,6 +891,22 @@ async function ispStaffAdmin(
   });
   if (to.token && to.phoneNumberId) {
     await sendWhatsAppText({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to, body: ispStaffAnswer(command, outcome, phones, stored) });
+  }
+}
+
+/** The owner's last customers. Usernames only; a failure is a short list, never a failed step. */
+async function ispRecentRead(db: ReturnType<typeof service>): Promise<string[]> {
+  const { data } = await db.from("isp_desk_recent").select("usernames").eq("key", "owner").maybeSingle();
+  const list = (data as { usernames?: unknown } | null)?.usernames;
+  return Array.isArray(list) ? list.filter((u): u is string => typeof u === "string").slice(0, ISP_RECENT_MAX) : [];
+}
+
+async function ispRecentRemember(db: ReturnType<typeof service>, username: string): Promise<void> {
+  try {
+    const next = ispRecentNext(await ispRecentRead(db), username);
+    await db.from("isp_desk_recent").upsert({ key: "owner", usernames: next, updated_at: new Date().toISOString() });
+  } catch {
+    // Remembering is a nicety.
   }
 }
 

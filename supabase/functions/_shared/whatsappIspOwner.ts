@@ -29,10 +29,10 @@ export type IspLang = "ar" | "en";
 
 // The menu: two reads and two starters, and three groups of what is done to a customer.
 // A WhatsApp list holds ten rows; no list here needs a "more" row.
-const MENU_TOP = ["summary", "expiring"] as const;
+const MENU_TOP = ["recent", "expiring", "lapsed", "summary"] as const;
 const MENU_LAST = ["newuser", "reminders"] as const;
 const GROUPS = {
-  customer: ["status", "ping", "plans", "sessions", "edit"],
+  customer: ["status", "ping", "plans", "sessions", "edit", "find", "showpass"],
   subs: ["renew", "renewcheck", "adddays", "refill", "addon"],
   account: ["resetmac", "disconnect", "resetfup", "inactive", "activate"],
 } as const;
@@ -40,10 +40,10 @@ export type IspGroup = keyof typeof GROUPS;
 const MENU_GROUPS = ["customer", "subs", "account"] as const satisfies readonly IspGroup[];
 export const ISP_ACTIONS = [...MENU_TOP, ...GROUPS.customer, ...GROUPS.subs, ...GROUPS.account, ...MENU_LAST] as const;
 /** What can be started on one named customer from a tap. */
-const DO_ACTIONS: ReadonlySet<string> = new Set([...GROUPS.customer, ...GROUPS.subs, ...GROUPS.account]);
+const DO_ACTIONS: ReadonlySet<string> = new Set([...GROUPS.customer, ...GROUPS.subs, ...GROUPS.account].filter((action) => action !== "find"));
 /** The customer's own card: the ones used most first, the rest a tap away. */
 const CARD_FIRST = ["status", "renew", "adddays", "resetmac", "edit", "ping", "sessions", "plans"] as const;
-const CARD_REST = ["renewcheck", "refill", "addon", "disconnect", "resetfup", "inactive", "activate"] as const;
+const CARD_REST = ["renewcheck", "refill", "addon", "disconnect", "resetfup", "inactive", "activate", "showpass"] as const;
 /** A username as PI spells it: what a tap may carry. */
 const TAP_USERNAME = /^[A-Za-z0-9._@-]{1,64}$/;
 /** The two buttons under the reminders' status. */
@@ -52,13 +52,13 @@ const REMINDER_SWITCHES = ["remindon", "remindoff"] as const;
 export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice" | (typeof REMINDER_SWITCHES)[number];
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
-const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions"]);
+const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions", "find"]);
 
 /** Reads about the whole list: there is no customer to ask for. */
-const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring", "reminders", "remindoff"]);
+const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring", "lapsed", "recent", "reminders", "remindoff"]);
 
 /** These ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["edit", "refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["showpass", "edit", "refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
 
 /** Charged for by PI: the price is asked first and shown with the confirm. */
 const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice", "adddays", "refill", "addon"]);
@@ -145,7 +145,7 @@ export interface IspRequest {
 }
 
 export type IspResult =
-  | { ok: true; detail?: string; speeds?: IspSpeeds; customers?: { username: string; name?: string; days: number }[] }
+  | { ok: true; detail?: string; speeds?: IspSpeeds; customers?: { username: string; name?: string; days?: number }[] }
   | {
       ok: false;
       reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "already" | "taken" | "stale" | "unsure";
@@ -180,6 +180,10 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   edit: { ar: "تعديل بيانات الزبون", en: "Edit details" },
   resetfup: { ar: "تصفير الاستهلاك", en: "Reset FUP" },
   status: { ar: "حالة الزبون", en: "Customer status" },
+  lapsed: { ar: "المنتهين من قبل", en: "Lapsed" },
+  recent: { ar: "آخر الزباين", en: "Recent customers" },
+  find: { ar: "بحث بالاسم", en: "Find by name" },
+  showpass: { ar: "عرض كلمة السر", en: "Show password" },
 };
 
 const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
@@ -205,6 +209,10 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   edit: { ar: "الاسم، العنوان، التلفون، وغيرها", en: "Name, address, phone and more" },
   resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   status: { ar: "قراءة فقط", en: "Read only" },
+  lapsed: { ar: "خلصوا آخر 90 يوم وما جدّدوا", en: "Expired in the last 90 days" },
+  recent: { ar: "اللي اشتغلت عليهم مؤخراً", en: "Those you worked on lately" },
+  find: { ar: "جزء من الاسم، وبتختار", en: "Part of a name, then pick" },
+  showpass: { ar: "بتنبعت هون بالشات", en: "Sent here, in this chat" },
 };
 
 const KIND_LABEL: Record<IspIdKind, Record<IspLang, string>> = {
@@ -235,6 +243,7 @@ const T = {
   customerBody: { ar: "شو بدك تعمل للزبون؟", en: "What do you want to do for this customer?" },
   pickCustomer: { ar: "اختار زبون لتجدّد اشتراكه أو لأي عملية تانية.", en: "Pick a customer to renew or to do anything else." },
   customersButton: { ar: "الزباين", en: "Customers" },
+  showsPass: { ar: "كلمة السر رح تنبعت هون بالشات.", en: "The password will be sent here, in this chat." },
   whatNext: { ar: "شو بعد؟", en: "What next?" },
   followStatus: { ar: "حالة الزبون", en: "Status" },
   followRenew: { ar: "تجديد", en: "Renew" },
@@ -515,6 +524,19 @@ export function ispMenuMessage(lang: IspLang, only?: readonly IspAction[]): Tapp
   };
 }
 
+/** The last customers the owner worked on, newest first, five at most, each once. */
+export const ISP_RECENT_MAX = 5;
+export function ispRecentNext(list: readonly string[], username: string): string[] {
+  if (!TAP_USERNAME.test(username)) return [...list].slice(0, ISP_RECENT_MAX);
+  return [username, ...list.filter((u) => u.toLowerCase() !== username.toLowerCase())].slice(0, ISP_RECENT_MAX);
+}
+export function ispRecentResult(list: readonly string[], lang: IspLang): IspResult {
+  const ar = lang === "ar";
+  const usable = list.filter((u) => TAP_USERNAME.test(u));
+  if (!usable.length) return { ok: true, detail: ar ? "لسا ما اشتغلت على أي زبون من هون." : "You have not worked on a customer here yet." };
+  return { ok: true, detail: [ar ? "آخر الزباين:" : "Recent customers:", ...usable].join("\n"), customers: usable.map((username) => ({ username })) };
+}
+
 /** One group's actions, with the way back. */
 export function ispGroupMessage(group: IspGroup, lang: IspLang): Tappable {
   const rows: Row[] = [...GROUPS[group].map((action) => actionRow(action, lang)), menuRow(lang)];
@@ -553,20 +575,28 @@ export function ispCustomerMessage(username: string, lang: IspLang, only?: reado
   };
 }
 
+/** When, from today: ahead for those who end, behind for those who ended. */
+export function ispDayLabel(days: number, lang: IspLang): string {
+  const ar = lang === "ar";
+  if (days >= 0) return EXPIRY_DAY[lang][days] ?? (ar ? `بعد ${days} أيام` : `In ${days} days`);
+  if (days === -1) return ar ? "من أمس" : "Yesterday";
+  return ar ? `من ${-days} يوم` : `${-days} days ago`;
+}
+
 const EXPIRY_DAY: Record<IspLang, string[]> = {
   ar: ["اليوم", "بكرا", "بعد يومين", "بعد 3 أيام"],
   en: ["Today", "Tomorrow", "In 2 days", "In 3 days"],
 };
 
 /** Those who expire soon, to tap one: ten rows at most; the text above has the rest. */
-export function ispExpiringPicker(list: readonly { username: string; name?: string; days: number }[], lang: IspLang): Tappable | null {
+export function ispExpiringPicker(list: readonly { username: string; name?: string; days?: number }[], lang: IspLang): Tappable | null {
   const rows: Row[] = list
     .filter((c) => TAP_USERNAME.test(c.username))
     .slice(0, 10)
     .map((c) => ({
       id: ispCustomerId(c.username, lang),
       title: clip(c.username, 24),
-      description: clip([EXPIRY_DAY[lang][c.days] ?? "", c.name ?? ""].filter(Boolean).join(" · "), 72),
+      description: clip([c.days === undefined ? "" : ispDayLabel(c.days, lang), c.name ?? ""].filter(Boolean).join(" · "), 72),
     }));
   if (!rows.length) return null;
   const body = t(T.pickCustomer, lang);
@@ -681,6 +711,8 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   } else if (pending.action === "edit") {
     if (quoted) lines.push(quoted);
     lines.push(t(T.editSaves, lang));
+  } else if (pending.action === "showpass") {
+    lines.push(t(T.showsPass, lang));
   }
   const body = clip(lines.join("\n"), 1024);
   const speeds = HAS_SPEEDS.has(pending.action);
@@ -964,6 +996,16 @@ export function ispStep(
           stage: "await_value",
           value: null,
           extra: null,
+          nonce: newNonce(),
+          lang: tap.lang,
+        });
+      }
+      if (tap.action === "find") {
+        return idle(`*${t(ACTION_LABEL.find, tap.lang)}*\n${ispAskValue("name", tap.lang)}`, {
+          action: "find",
+          kind: "name",
+          stage: "await_value",
+          value: null,
           nonce: newNonce(),
           lang: tap.lang,
         });
