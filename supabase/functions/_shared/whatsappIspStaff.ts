@@ -1,8 +1,9 @@
 // A member of staff on the ISP desk: read only.
 //
 // The owner adds a number with `/isp staff add <number>`. From that number the
-// desk shows the reads and nothing else: status, ping, plans, sessions, the
-// renewal check, the summary and who is expiring. Renewing, suspending, adding
+// desk shows the reads and nothing else: status, ping, last sessions, the
+// summary (without the owner's balance) and who is expiring. No plans and no
+// prices: the renewal check shows both, so it is not here either. Renewing, suspending, adding
 // days, a new account, refill, add-on, the reminders: none of them is in the
 // menu, and none of them can be reached by a tap or by typing.
 //
@@ -14,7 +15,7 @@ import { ispMenuMessage, ispStep, type IspAction, type IspInput, type IspLang, t
 import { ispPhone } from "./whatsappIspReminder.ts";
 
 /** The only actions staff can run. Every one reads and changes nothing. */
-export const ISP_STAFF_ACTIONS = ["summary", "expiring", "status", "ping", "plans", "sessions", "renewcheck"] as const satisfies readonly IspAction[];
+export const ISP_STAFF_ACTIONS = ["summary", "expiring", "status", "ping", "sessions"] as const satisfies readonly IspAction[];
 const ALLOWED: ReadonlySet<string> = new Set(ISP_STAFF_ACTIONS);
 
 /** A short list on purpose: each number is someone with a view of the customers. */

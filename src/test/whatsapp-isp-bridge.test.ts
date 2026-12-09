@@ -123,6 +123,7 @@ describe("the ISP desk's connected executor", () => {
     expect(text).toContain("Customer balance in PI: -5");
     expect(ispStatusDetail({ ok: true, found: 1, subscriber: { ...subscriber, totalGb: 100 } }, "ar")).toContain("12.35 من 100 GB");
     expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en")).toContain("Your balance: 41.5 USD");
+    expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en", false)).not.toMatch(/balance|41.5/i);
   });
 
   const offer = { ok: true, found: 1, username: "cust1", name: "Test One", total: 17, plan: "10M", currency: "USD", balance: 100 };

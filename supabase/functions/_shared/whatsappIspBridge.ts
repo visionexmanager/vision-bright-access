@@ -127,7 +127,8 @@ export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string 
 const partialNote = (answer: IspBridgeAnswer, lang: IspLang): string =>
   answer.partial ? (lang === "ar" ? "تنبيه: PI ما رجّع كل القائمة، فالعدد ناقص." : "Warning: PI did not return the whole list, so this is short.") : "";
 
-export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang): string {
+/** `showMoney` false: the owner's own balance is left out, for staff. */
+export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang, showMoney = true): string {
   const ar = lang === "ar";
   return [
     `${ar ? "كل المشتركين" : "All subscribers"}: ${answer.total}`,
@@ -138,7 +139,7 @@ export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang): string
     `${ar ? "موقوفين" : "Suspended"}: ${answer.suspended}`,
     `${ar ? "ملغيين" : "Cancelled"}: ${answer.cancelled}`,
     `${ar ? "بيخلصوا خلال 3 أيام" : "Expiring within 3 days"}: ${answer.expiringTotal}`,
-    answer.money === undefined ? "" : `${ar ? "رصيدك" : "Your balance"}: ${amount(answer.money)}${answer.currency ? ` ${answer.currency}` : ""}`,
+    !showMoney || answer.money === undefined ? "" : `${ar ? "رصيدك" : "Your balance"}: ${amount(answer.money)}${answer.currency ? ` ${answer.currency}` : ""}`,
     partialNote(answer, lang),
   ].filter(Boolean).join("\n");
 }
@@ -269,7 +270,7 @@ export async function ispDue(deps: { read?: EnvReader; fetchImpl?: typeof fetch 
 
 export function ispExecutor(
   lang: IspLang,
-  deps: { read?: EnvReader; fetchImpl?: typeof fetch } = {},
+  deps: { read?: EnvReader; fetchImpl?: typeof fetch; /** Staff do not see the owner's balance. */ hideMoney?: boolean } = {},
 ): IspExecutor {
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   return async (request) => {
@@ -342,7 +343,7 @@ export function ispExecutor(
       if (!response.ok || answer.ok !== true) {
         return { ok: false, reason: answer.reason === "not_configured" ? "not_connected" : "failed" };
       }
-      if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang) };
+      if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang, !deps.hideMoney) };
       if (action === "expiring") return { ok: true, detail: ispExpiringDetail(answer, lang) };
       if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };

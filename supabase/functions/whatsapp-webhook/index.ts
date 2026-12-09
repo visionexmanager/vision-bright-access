@@ -789,7 +789,7 @@ async function handleIspOwner(
     const lang = step.lang ?? pending?.lang ?? "ar";
     // The reminders are this side's: PI only says who is due.
     const reminding = step.run.action === "reminders" || step.run.action === "remindon" || step.run.action === "remindoff";
-    const result: IspResult & { enabled?: boolean } = reminding ? await ispReminderDesk(db, step.run.action, step.run.value, lang) : await ispExecutor(lang)(step.run);
+    const result: IspResult & { enabled?: boolean } = reminding ? await ispReminderDesk(db, step.run.action, step.run.value, lang) : await ispExecutor(lang, { hideMoney: who.staff })(step.run);
     await db.from("audit_logs").insert({
       action: who.staff ? "staff_isp_action" : "owner_isp_action",
       entity_type: "owner_command",
