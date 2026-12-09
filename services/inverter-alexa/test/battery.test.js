@@ -113,6 +113,11 @@ test("/bms is read only from the owner's chat, with Arabic digits too", () => {
   assert.deepEqual(readBatterySync(say("/bms@my_bot 93%"), "5"), { ask: false, percent: 93 });
   assert.deepEqual(readBatterySync(say("/bms ٩٣"), "5"), { ask: false, percent: 93 });
   assert.deepEqual(readBatterySync(say("/bms 87,5"), "5"), { ask: false, percent: 87.5 });
+  assert.deepEqual(readBatterySync(say("/bms 74 82"), "5"), { ask: false, percent: 78, parts: [74, 82] });
+  assert.deepEqual(readBatterySync(say("/bms ٧٤ 81,5%"), "5"), { ask: false, percent: 77.8, parts: [74, 81.5] });
+  assert.deepEqual(readBatterySync(say("/bms 74 82 90"), "5"), { ask: false, percent: null });
+  assert.deepEqual(readBatterySync(say("/bms 74 كتير"), "5"), { ask: false, percent: null });
+  assert.deepEqual(readBatterySync(say("/bms 74 130"), "5"), { ask: false, percent: null });
   assert.deepEqual(readBatterySync(say("/bms"), "5"), { ask: true });
   assert.deepEqual(readBatterySync(say("/bms 130"), "5"), { ask: false, percent: null });
   assert.deepEqual(readBatterySync(say("/bms كتير"), "5"), { ask: false, percent: null });
