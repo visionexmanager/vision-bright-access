@@ -1,20 +1,27 @@
 // Questions from the owner's Telegram chat, answered with the sentences the
 // Alexa skill speaks and a few that only the chat has. Long polling, so nothing new is exposed to the internet.
-// Only the configured chat is answered; everyone else gets silence.
+// Only the owner's chat and, for grid questions alone, the grid group are
+// answered; everyone else gets silence.
+import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
+import { LoadSwitch } from "./load-switch.js";
 import { gridHours, heater, runtime, week } from "./insights.js";
 import { wallClock } from "./monitor.js";
 import { answer, messages } from "./speech.js";
 import { telegram, telegramCall } from "./telegram.js";
+import { forecast, headroom, NOT_SET } from "./weather.js";
 
 // One inner list is one row of buttons.
 const ROWS = [
   [["battery", "البطارية"], ["runtime", "بتكفّي البطارية؟"]],
   [["solar", "الإنتاج"], ["load", "المصروف"]],
   [["compare", "الألواح مكفّية؟"], ["heater", "فيني شغّل السخان؟"]],
+  [["weather", "الطقس والإنتاج"], ["headroom", "قديش فيني حمّل؟"]],
   [["grid", "كهربا الدولة"], ["gridhours", "ساعات الدولة"]],
   [["today", "إنتاج اليوم"], ["week", "تقرير الأسبوع"]],
   [["status", "كل شي"]],
+  [["swoff", "طفّي المفتاح"], ["swon", "شغّل المفتاح"]],
+  [["autoon", "شغّل الفصل التلقائي"], ["autooff", "وقّف الفصل التلقائي"]],
   [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
 ];
 const QUESTIONS = ROWS.flat();
@@ -23,24 +30,103 @@ const TOPICS = new Set(QUESTIONS.map(([topic]) => topic));
 const LONG_POLL_SECONDS = 50;
 
 // Inline buttons: their presses reach a bot in a group even in privacy mode.
-export const KEYBOARD = {
-  inline_keyboard: ROWS.map((row) => row.map(([topic, text]) => ({ text, callback_data: topic }))),
-};
+const keyboard = (rows) => ({
+  inline_keyboard: rows.map((row) => row.map(([topic, text]) => ({ text, callback_data: topic }))),
+});
+export const KEYBOARD = keyboard(ROWS);
 
-const COMMANDS = [["menu", "أزرار الأسئلة"], ...QUESTIONS].map(([command, description]) => ({ command, description }));
+// Everything the grid group can ask. Nothing about the house.
+const GRID_QUESTIONS = [["grid", "كهربا الدولة"], ["gridhours", "ساعات الدولة اليوم"]];
+const GRID_TOPICS = new Set(GRID_QUESTIONS.map(([topic]) => topic));
+export const GRID_KEYBOARD = keyboard([GRID_QUESTIONS]);
 
-/** What an update asks, or null if it is not a question from our chat. */
-export function readQuestion({ message, callback_query: query }, chatId) {
+const COMMANDS = [["menu", "أزرار الأسئلة"], ...QUESTIONS, ["bms", "اضبط نسبة البطارية من شاشة الـ BMS"]]
+  .map(([command, description]) => ({ command, description }));
+
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+
+/**
+ * `/bms 93` from the owner's chat: the number the BMS shows. `/bms` alone asks
+ * what the bot thinks. Null for anything else; `percent: null` when the number
+ * is missing or not between 0 and 100.
+ */
+export function readBatterySync({ message }, chatId) {
+  if (!message || String(message.chat?.id) !== String(chatId)) return null;
+  const text = (message.text ?? "").replace(/[٠-٩]/g, (d) => ARABIC_DIGITS.indexOf(d)).replace("٫", ".");
+  const found = /^\/bms(?:@\w+)?(?:\s+(.*))?$/i.exec(text.trim());
+  if (!found) return null;
+  const given = found[1]?.trim();
+  if (given === undefined || given === "") return { ask: true };
+  const value = /^(\d{1,3}(?:[.,]\d)?)\s*%?$/.exec(given);
+  const percent = value ? Number(value[1].replace(",", ".")) : NaN;
+  return { ask: false, percent: percent >= 0 && percent <= 100 ? percent : null };
+}
+
+async function batteryAnswer(sync, { battery, monitor }) {
+  if (!battery?.enabled) return "سعة البطاريات مش مضبوطة بعد، فما فيني أحسب النسبة.";
+  if (!sync.ask && sync.percent === null) return "ما فهمت الرقم. ابعت مثلاً: /bms 93";
+  let inverter;
+  try {
+    const { readings } = await monitor.current();
+    inverter = readings.inverterBatteryPercent ?? readings.batteryPercent;
+  } catch {
+    // The answer does not depend on it.
+  }
+  const said = inverter === undefined ? "" : ` الإنفيرتر بيقول ${Math.round(inverter)} بالمية.`;
+  if (sync.ask) {
+    return battery.calibrated
+      ? `تقديري هلق ${Math.round(battery.data.percent)} بالمية.${said} لتضبطه ابعت /bms مع الرقم اللي عالـ BMS.`
+      : `لسا ما ضبطت النسبة، فعم عرض رقم الإنفيرتر.${said} ابعت /bms مع الرقم اللي عالـ BMS لأبدأ أحسبها بنفسي.`;
+  }
+  const { before, after } = battery.calibrate(sync.percent);
+  if (before === null) {
+    return `تمام، ضبطت البطارية على ${Math.round(after)} بالمية.${said} من هلق بحسبها من الشحن والتفريغ. كل فترة ابعت /bms مع رقم الـ BMS لأضبطها.`;
+  }
+  return `ضبطتها على ${Math.round(after)} بالمية. تقديري كان ${Math.round(before)}.${said}`;
+}
+
+/** What an update asks, or null if it is not a question from `chatId`. */
+export function readQuestion({ message, callback_query: query }, chatId, topics = TOPICS) {
   const chat = query ? query.message?.chat : message?.chat;
   if (!chat || String(chat.id) !== String(chatId)) return null;
   const asked = query ? query.data : /^\/(\w+)/.exec(message.text ?? "")?.[1];
   const topic = asked === "start" ? "menu" : asked;
-  return topic === "menu" || TOPICS.has(topic) ? { topic, queryId: query?.id } : null;
+  return topic === "menu" || topics.has(topic) ? { topic, queryId: query?.id } : null;
 }
 
-async function answerFor(topic, { monitor, history, settings, mute, timeZone, now }) {
+const isGroup = (chat) => chat?.type === "group" || chat?.type === "supergroup";
+
+/** A group asking to become the grid group: the bot was added, or /grid was sent. */
+export function readNewGroup({ message, my_chat_member: change }, chatId) {
+  const chat = change?.chat ?? message?.chat;
+  if (!isGroup(chat) || String(chat.id) === String(chatId)) return null;
+  const added = change && ["member", "administrator"].includes(change.new_chat_member?.status) &&
+    ["left", "kicked"].includes(change.old_chat_member?.status);
+  const asked = /^\/grid(@\w+)?\b/.test(message?.text ?? "");
+  return added || asked ? { id: String(chat.id), title: String(chat.title ?? "").slice(0, 60) } : null;
+}
+
+// Buttons that act on the house. Only the owner's chat reaches them.
+async function switchAnswer(topic, loadSwitch) {
+  if (!loadSwitch.configured) return "المفتاح مش مضبوط بعد: ناقص رابطين.";
+  if (topic === "autoon") {
+    loadSwitch.setAuto(true);
+    return "الفصل التلقائي شغّال. بفصل المفتاح بس لما البطارية عم تدفع فرق حمل تقيل، وبخبّرك بكل خطوة.";
+  }
+  if (topic === "autooff") {
+    loadSwitch.setAuto(false);
+    return "وقّفت الفصل التلقائي. ما رح طفّي ولا شغّل شي لحالي." +
+      (loadSwitch.data.cut ? " انتبه: المفتاح بعدو مطفي من فصل سابق." : "");
+  }
+  const action = topic === "swon" ? "on" : "off";
+  if (!(await loadSwitch.manual(action))) return "ما قدرت ابعت الأمر. جرّب من أليكسا.";
+  return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
+}
+
+async function answerFor(topic, { monitor, history, weather, loadSwitch, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
+  if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
   if (topic === "mute") {
     mute.until = now() + MUTE_MS;
     return "تمام، التنبيهات العادية رح توصل بلا رنّة لساعتين، للمجموعة كلها. المهمة بتضل ترن.";
@@ -53,10 +139,48 @@ async function answerFor(topic, { monitor, history, settings, mute, timeZone, no
     const clock = wallClock(now(), timeZone);
     return topic === "week" ? week(history.days(), clock) : gridHours(history.day(clock.day), history.gridNow());
   }
+  const clock = wallClock(now(), timeZone);
+  if (topic === "weather") return weather ? forecast(await weather.get(), clock) : NOT_SET;
   try {
     const { readings, ageMinutes } = await monitor.current();
     const estimate = { runtime, heater }[topic];
-    const text = estimate ? estimate(readings, settings) : answer(topic, readings, "ar-SA");
+    const text =
+      topic === "headroom"
+        ? headroom(readings, await weather?.get(), settings, clock)
+        : estimate
+          ? estimate(readings, settings)
+          : answer(topic, readings, "ar-SA");
+    return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
+  } catch {
+    return t.failed;
+  }
+}
+
+/**
+ * What kind of thing arrived, for the log: whether it came from a chat we
+ * answer, and what sort of chat it was. Never an id, a name or the words.
+ */
+export function describeUpdate({ message, callback_query: query, my_chat_member: change }, known) {
+  const chat = query?.message?.chat ?? message?.chat ?? change?.chat;
+  return {
+    event: "update",
+    kind: query ? "button" : change ? "membership" : message ? "message" : "other",
+    from: known.includes(String(chat?.id)) ? "known" : "other",
+    chat: ["private", "group", "supergroup"].includes(chat?.type) ? chat.type : "unknown",
+  };
+}
+
+// The grid group gets the state of the grid and not a word about the house.
+async function gridAnswer(topic, { monitor, history, timeZone, now }) {
+  if (topic === "menu") return "شو بدك تعرف عن كهربا الدولة؟";
+  if (topic === "gridhours") {
+    return gridHours(history.day(wallClock(now(), timeZone).day), history.gridNow());
+  }
+  const t = messages("ar-SA");
+  try {
+    const { readings, ageMinutes } = await monitor.current();
+    if (readings.gridOn === undefined) return t.failed;
+    const text = readings.gridOn ? "كهربا الدولة موجودة." : "كهربا الدولة قاطعة.";
     return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
   } catch {
     return t.failed;
@@ -65,17 +189,76 @@ async function answerFor(topic, { monitor, history, settings, mute, timeZone, no
 
 /**
  * @param {{token:string, chatId:string, monitor:{current:Function}, history?:object,
+ *          gridChat?:GridChat, weather?:{get:Function},
  *          settings?:{batteryWh?:number, heaterWatts?:number}, mute?:{until:number},
  *          timeZone?:string, now?:()=>number, fetchImpl?:typeof fetch}} deps
  * @returns {()=>Promise<void>} one round of waiting for questions
  */
 export function createBot({
-  token, chatId, monitor, history = new History(), settings = {}, mute = { until: 0 },
-  timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  token, chatId, monitor, battery = null, history = new History(), settings = {}, mute = { until: 0 },
+  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  log = () => {},
 }) {
-  const sources = { monitor, history, settings, mute, timeZone, now };
+  const sources = { monitor, history, weather, loadSwitch, settings, mute, timeZone, now };
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
+  const sendGrid = (text, options) =>
+    telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);
   let offset;
+  let candidate = null;
+
+  // The owner is asked in their own chat; nothing is shared until they say yes.
+  async function offer(group) {
+    if (group.id === gridChat.id) return;
+    candidate = group;
+    await telegramCall(token, "sendMessage", {
+      chat_id: chatId,
+      text: `البوت صار بمجموعة «${group.title}». بدك تصير مجموعة كهربا الدولة؟ رح يوصلها بس إمتى بتجي وإمتى بتقطع.`,
+      reply_markup: keyboard([[[`gridyes:${group.id}`, "إي"], ["gridno", "لأ"]]]),
+    }, fetchImpl);
+  }
+
+  /** True when the update was about setting up the grid group. */
+  async function setUp({ callback_query: query, message, my_chat_member: change }) {
+    const data = query?.data ?? "";
+    if ((data === "gridno" || data.startsWith("gridyes:")) && String(query.message?.chat?.id) === String(chatId)) {
+      await telegramCall(token, "answerCallbackQuery", { callback_query_id: query.id }, fetchImpl).catch(() => {});
+      const wanted = data.slice("gridyes:".length);
+      if (data === "gridno") {
+        candidate = null;
+        await send("تمام، ما غيّرت شي.", { silent: true });
+      } else if (candidate?.id === wanted) {
+        gridChat.set(wanted);
+        candidate = null;
+        await telegramCall(token, "setMyCommands", {
+          commands: [["menu", "أزرار الأسئلة"], ...GRID_QUESTIONS].map(([command, description]) => ({ command, description })),
+          scope: { type: "chat", chat_id: wanted },
+        }, fetchImpl).catch(() => {});
+        await sendGrid("من هلق بيوصلكن هون خبر لما تجي كهربا الدولة أو تقطع.");
+        await send("تمام، صارت مجموعة كهربا الدولة. لتوقّفها، طلّع البوت منها.", { silent: true });
+      } else {
+        await send("هالطلب صار قديم. ابعت /grid بالمجموعة التانية من جديد.", { silent: true });
+      }
+      return true;
+    }
+
+    if (gridChat.id) {
+      // Telegram gives a group a new id when it becomes a "supergroup".
+      if (String(message?.chat?.id) === gridChat.id && message.migrate_to_chat_id) {
+        gridChat.set(message.migrate_to_chat_id);
+        return true;
+      }
+      if (String(change?.chat?.id) === gridChat.id && ["left", "kicked"].includes(change.new_chat_member?.status)) {
+        gridChat.set("");
+        await send("البوت طلع من مجموعة كهربا الدولة، فوقفت الإرسال إلها.", { silent: true });
+        return true;
+      }
+    }
+
+    const group = readNewGroup({ message, my_chat_member: change }, chatId);
+    if (!group || group.id === gridChat.id) return false;
+    await offer(group);
+    return true;
+  }
 
   return async function poll() {
     const first = offset === undefined;
@@ -92,20 +275,30 @@ export function createBot({
     if (first) return; // what was asked while we were down is not answered now
 
     for (const update of updates) {
-      const question = readQuestion(update, chatId);
+      log(describeUpdate(update, [String(chatId), gridChat.id]));
+      if (await setUp(update)) continue;
+      const sync = readBatterySync(update, chatId);
+      if (sync) {
+        await send(await batteryAnswer(sync, { battery, monitor }), { silent: true });
+        continue;
+      }
+      let question = readQuestion(update, chatId);
+      const fromGrid = !question && Boolean(gridChat.id);
+      if (fromGrid) question = readQuestion(update, gridChat.id, GRID_TOPICS);
       if (!question) continue;
       // Stops the button's spinner; an expired press is still worth answering.
       if (question.queryId) {
         await telegramCall(token, "answerCallbackQuery", { callback_query_id: question.queryId }, fetchImpl).catch(() => {});
       }
       // Quietly, so one person's question does not ring the others' phones.
-      await send(await answerFor(question.topic, sources), { silent: true });
+      if (fromGrid) await sendGrid(await gridAnswer(question.topic, sources), { silent: true });
+      else await send(await answerFor(question.topic, sources), { silent: true });
     }
   };
 }
 
 export function startBot({ log = () => {}, ...deps }) {
-  const poll = createBot(deps);
+  const poll = createBot({ ...deps, log });
   const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms).unref());
   const loop = async () => {
     await telegramCall(deps.token, "setMyCommands", { commands: COMMANDS }).catch(() => {});

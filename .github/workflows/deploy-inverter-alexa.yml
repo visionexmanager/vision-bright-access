@@ -22,6 +22,13 @@ name: Deploy inverter Alexa skill
 #                                               Without both, alerts stay off
 #   INVERTER_BATTERY_WH, INVERTER_HEATER_WATTS  optional: battery bank size and heater
 #                                               power, for the Telegram estimates
+#   INVERTER_LOCATION, INVERTER_PANEL_WATTS     optional: where the panels are
+#                                               ("latitude,longitude") and their total
+#                                               watts, for the weather and the estimate
+#   INVERTER_SWITCH_OFF_URL, _ON_URL            optional: two secret URLs that run Alexa
+#                                               routines switching the heavy loads. Without
+#                                               both, nothing can be switched
+#   INVERTER_SWITCH_HOURS                       optional: "8-17", when it may switch back on
 #
 # The repository is public and these logs are world-readable. Nothing here prints
 # a secret, a reading or a serial number; `probe` prints reading TITLES only.
@@ -136,6 +143,12 @@ jobs:
           echo "nginx site : $( [ -n "$SITE" ] && basename "$SITE" || echo 'no TLS site found')"
           echo "route      : $( [ -n "$SITE" ] && (grep -q 'visionex-inverter-alexa' "$SITE" && echo installed || echo 'not installed') )"
           echo "config ok  : $(sudo nginx -t >/dev/null 2>&1 && echo yes || echo 'NO')"
+          # What the running service has had to say, counted by kind. Its events
+          # carry no reading, credential or address, and no time is printed.
+          # Only whether one was chosen, never which.
+          echo "grid group : $(sudo docker exec visionex-inverter-alexa grep -q '"id":"-' /data/grid-chat.json 2>/dev/null && echo chosen || echo 'not chosen')"
+          echo "events     :"
+          sudo docker logs visionex-inverter-alexa 2>&1 | grep -E '^\{"event"' | sort | uniq -c | sed 's/^/ /' || true
           REMOTE
           say '```'
 
@@ -169,12 +182,17 @@ jobs:
           PROFILE:    ${{ inputs.profile }}
           BATTERY_WH: ${{ secrets.INVERTER_BATTERY_WH }}
           HEATER_W:   ${{ secrets.INVERTER_HEATER_WATTS }}
+          LOCATION:   ${{ secrets.INVERTER_LOCATION }}
+          PANEL_W:    ${{ secrets.INVERTER_PANEL_WATTS }}
+          SW_OFF:     ${{ secrets.INVERTER_SWITCH_OFF_URL }}
+          SW_ON:      ${{ secrets.INVERTER_SWITCH_ON_URL }}
+          SW_HOURS:   ${{ secrets.INVERTER_SWITCH_HOURS }}
         run: |
           set -uo pipefail
           # Written under `umask 077` and read by `--env-file`, so no value ever
           # appears in argv on either machine (a `--env` value is visible in `ps`).
-          printf 'DESS_USER=%s\nDESS_PASSWORD=%s\nDESS_PROFILE=%s\nALEXA_SKILL_ID=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nBATTERY_WH=%s\nHEATER_WATTS=%s\n' \
-            "$DESS_USER" "$DESS_PASS" "$PROFILE" "$SKILL_ID" "$TG_TOKEN" "$TG_CHAT" "$BATTERY_WH" "$HEATER_W" \
+          printf 'DESS_USER=%s\nDESS_PASSWORD=%s\nDESS_PROFILE=%s\nALEXA_SKILL_ID=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nBATTERY_WH=%s\nHEATER_WATTS=%s\nLOCATION=%s\nPANEL_WATTS=%s\nSWITCH_OFF_URL=%s\nSWITCH_ON_URL=%s\nSWITCH_HOURS=%s\n' \
+            "$DESS_USER" "$DESS_PASS" "$PROFILE" "$SKILL_ID" "$TG_TOKEN" "$TG_CHAT" "$BATTERY_WH" "$HEATER_W" "$LOCATION" "$PANEL_W" "$SW_OFF" "$SW_ON" "$SW_HOURS" \
             | ssh target 'umask 077 && cat > ~/.visionex-inverter-alexa.env'
           echo "Settings delivered."
 
