@@ -11,7 +11,7 @@
 
 import { processorConfig } from "./whatsappProcessor.ts";
 import type { IspList } from "./whatsappIspReminder.ts";
-import type { IspExecutor, IspLang, IspResult } from "./whatsappIspOwner.ts";
+import { ISP_EDIT_LABEL, type IspExecutor, type IspLang, type IspResult } from "./whatsappIspOwner.ts";
 
 type EnvReader = (name: string) => string | undefined;
 
@@ -38,6 +38,10 @@ export interface IspBridgeAnswer {
   /** How many subscribers matched; details come only when exactly one did. */
   found?: number;
   subscriber?: IspSubscriber;
+  /** An edit: which detail, and what it was and becomes (never the password). */
+  field?: string;
+  before?: string;
+  after?: string;
   /** One subscriber's username and name, as PI spells them. */
   username?: string;
   name?: string;
@@ -196,6 +200,22 @@ export function ispSessionsDetail(answer: IspBridgeAnswer, lang: IspLang): strin
   return [...whoLines(answer, lang), ...lines].join("\n");
 }
 
+/** An edit: what it would change, or what it changed. The password is never in it. */
+export function ispEditDetail(answer: IspBridgeAnswer, lang: IspLang, quote: boolean): string {
+  const ar = lang === "ar";
+  const label = (ISP_EDIT_LABEL as Record<string, Record<IspLang, string> | undefined>)[answer.field ?? ""]?.[lang] ?? (answer.field ?? "");
+  const empty = ar ? "فاضي" : "empty";
+  const lines = [...whoLines(answer, lang)];
+  if (answer.field === "password") {
+    lines.push(quote ? (ar ? "كلمة السر رح تتغيّر (ما بتنعرض)." : "The password will change (it is not shown).") : ar ? "تم تغيير كلمة السر." : "The password was changed.");
+  } else if (quote) {
+    lines.push(`${label}: ${answer.before || empty}`, `${ar ? "بيصير" : "Becomes"}: ${answer.after || empty}`);
+  } else {
+    lines.push(`${ar ? "تم الحفظ" : "Saved"}. ${label}: ${answer.after || empty}`);
+  }
+  return lines.join("\n");
+}
+
 /** What a charged change costs, or cost: one fact per line. */
 export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang, action = ""): string {
   const ar = lang === "ar";
@@ -221,12 +241,20 @@ export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang, action = 
 const NOTHING_SENT = new Set(["pi_failed", "unavailable", "unauthorised", "bad_json", "bad_request", "bad_kind", "bad_value", "body_too_large", "not_configured"]);
 
 /** Why a charged change, or its price, did not come back. Nothing was sent except for "unsure". */
-function pricedFailure(answer: IspBridgeAnswer, charging: boolean): IspResult {
+const EDIT_NOTES: Record<string, Record<IspLang, string>> = {
+  unchanged: { ar: "هيدي هي القيمة الحالية، ما في شي يتغيّر.", en: "That is already the value; nothing to change." },
+  bad_value: { ar: "هالقيمة مش مقبولة لهالحقل.", en: "That value is not accepted for this detail." },
+  unsupported_shape: { ar: "ما قدرت أبني الطلب بشكل آمن من سجل الزبون، فما انبعت شي.", en: "I could not build the save safely from the customer's record, so nothing was sent." },
+};
+
+function pricedFailure(answer: IspBridgeAnswer, charging: boolean, lang: IspLang = "ar"): IspResult {
+  const note = EDIT_NOTES[answer.reason ?? ""];
+  if (note) return { ok: false, reason: "refused", detail: note[lang] };
   if (answer.reason === "pi_refused") return { ok: false, reason: "refused", detail: answer.message };
   if (answer.reason === "already") return { ok: false, reason: "already" };
   if (answer.reason === "taken") return { ok: false, reason: "taken" };
   if (["no_price", "bad_service", "bad_days", "bad_user"].includes(answer.reason ?? "")) return { ok: false, reason: "refused" };
-  if (answer.reason === "quote_expired" || answer.reason === "price_changed") return { ok: false, reason: "stale" };
+  if (answer.reason === "quote_expired" || answer.reason === "price_changed" || answer.reason === "record_changed") return { ok: false, reason: "stale" };
   // A processor that lost the bridge ("unreachable", "bridge_500") cannot say what happened.
   if (answer.reason === "unsure" || (charging && !NOTHING_SENT.has(answer.reason ?? ""))) return { ok: false, reason: "unsure" };
   return { ok: false, reason: answer.reason === "not_configured" ? "not_connected" : "failed" };
@@ -277,15 +305,16 @@ export function ispExecutor(
     const { action, kind } = request;
     const priced = ["renew", "resetfup", "changeservice", "adddays", "refill", "addon"].includes(action) && kind === "username";
     const switching = (action === "inactive" || action === "activate") && kind === "username";
+    const editing = action === "edit" && kind === "username";
     // Once a charge or a switch has gone out, silence is not a failure: it may have happened.
     const creating = action === "newuser" && kind === "username";
-    const charging = (priced || switching || creating) && !request.quote && !request.speeds;
+    const charging = (priced || switching || creating || editing) && !request.quote && !request.speeds;
     const list = action === "summary" || action === "expiring";
     const reads = list || action === "status" || action === "ping";
     const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
     // Asked by exact username only.
     const one = (action === "renewcheck" || action === "plans" || action === "sessions") && kind === "username";
-    if (!reads && !change && !one && !priced && !switching && !creating) return { ok: false, reason: "unsupported" };
+    if (!reads && !change && !one && !priced && !switching && !creating && !editing) return { ok: false, reason: "unsupported" };
     // The renewal check is the renewal's quote, and nothing after it.
     const route = list
       ? "summary"
@@ -293,7 +322,7 @@ export function ispExecutor(
         ? creating ? "newuserplans" : "speeds"
         : action === "renewcheck"
           ? "renewquote"
-          : (priced || switching || creating) && request.quote
+          : (priced || switching || creating || editing) && request.quote
             ? `${action}quote`
             : action;
     const processor = processorConfig(read);
@@ -310,14 +339,14 @@ export function ispExecutor(
           "x-isp-token": token,
         },
         body: JSON.stringify(
-          list ? {} : { kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password, phone: request.phone, address: request.address },
+          list ? {} : { kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password, phone: request.phone, address: request.address, field: request.field, text: request.text },
         ),
         signal: controller.signal,
       });
       const answer = (await response.json()) as IspBridgeAnswer;
-      if (priced || switching || creating || action === "renewcheck") {
+      if (priced || switching || creating || editing || action === "renewcheck") {
         if (!response.ok) return { ok: false, reason: charging ? "unsure" : "failed" };
-        if (answer.ok !== true) return pricedFailure(answer, charging);
+        if (answer.ok !== true) return pricedFailure(answer, charging, lang);
         if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };
         // Choices instead of a price: asked for, or needed before there is one.
         if (answer.speeds) {
@@ -331,6 +360,7 @@ export function ispExecutor(
           const done = lang === "ar" ? (off ? "الحساب صار موقوف." : "الحساب صار شغّال.") : off ? "The account is now suspended." : "The account is active again.";
           return { ok: true, detail: [...whoLines(answer, lang), ...(request.quote ? [] : [done])].join("\n") };
         }
+        if (editing) return { ok: true, detail: ispEditDetail(answer, lang, request.quote === true) };
         if (creating && !request.quote) {
           const made = lang === "ar" ? "الحساب انعمل." : "The account was created.";
           const plan = answer.plan ? [`${lang === "ar" ? "الباقة" : "Plan"}: ${answer.plan}`] : [];
