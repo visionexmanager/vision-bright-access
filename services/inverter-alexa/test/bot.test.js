@@ -35,7 +35,7 @@ function harness(batches, monitor) {
   return { poll, calls, sent: () => calls.filter((c) => c.method === "sendMessage").map((c) => c.body) };
 }
 
-test("a button is answered quietly with the buttons again; old presses are not", async () => {
+test("a button is answered with a notification and the buttons again; old presses are not", async () => {
   const monitor = { current: async () => ({ readings: { batteryPercent: 64 }, ageMinutes: 3 }) };
   const old = { ...press("battery"), update_id: 7 };
   const { poll, calls, sent } = harness([[old], [{ ...press("battery"), update_id: 8 }, say("/battery", 999)]], monitor);
@@ -46,7 +46,7 @@ test("a button is answered quietly with the buttons again; old presses are not",
   assert.equal(sent().length, 1);
   assert.equal(sent()[0].chat_id, CHAT);
   assert.match(sent()[0].text, /البطارية على 64 بالمية.*3 دقايق/);
-  assert.equal(sent()[0].disable_notification, true);
+  assert.equal(sent()[0].disable_notification, false);
   assert.deepEqual(sent()[0].reply_markup, KEYBOARD);
   assert.ok(calls.some((c) => c.method === "answerCallbackQuery"));
 });

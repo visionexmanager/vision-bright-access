@@ -233,7 +233,7 @@ export function createBot({
       const wanted = data.slice("gridyes:".length);
       if (data === "gridno") {
         candidate = null;
-        await send("تمام، ما غيّرت شي.", { silent: true });
+        await send("تمام، ما غيّرت شي.");
       } else if (candidate?.id === wanted) {
         gridChat.set(wanted);
         candidate = null;
@@ -242,9 +242,9 @@ export function createBot({
           scope: { type: "chat", chat_id: wanted },
         }, fetchImpl).catch(() => {});
         await sendGrid("من هلق بيوصلكن هون خبر لما تجي كهربا الدولة أو تقطع.");
-        await send("تمام، صارت مجموعة كهربا الدولة. لتوقّفها، طلّع البوت منها.", { silent: true });
+        await send("تمام، صارت مجموعة كهربا الدولة. لتوقّفها، طلّع البوت منها.");
       } else {
-        await send("هالطلب صار قديم. ابعت /grid بالمجموعة التانية من جديد.", { silent: true });
+        await send("هالطلب صار قديم. ابعت /grid بالمجموعة التانية من جديد.");
       }
       return true;
     }
@@ -257,7 +257,7 @@ export function createBot({
       }
       if (String(change?.chat?.id) === gridChat.id && ["left", "kicked"].includes(change.new_chat_member?.status)) {
         gridChat.set("");
-        await send("البوت طلع من مجموعة كهربا الدولة، فوقفت الإرسال إلها.", { silent: true });
+        await send("البوت طلع من مجموعة كهربا الدولة، فوقفت الإرسال إلها.");
         return true;
       }
     }
@@ -287,7 +287,7 @@ export function createBot({
       if (await setUp(update)) continue;
       const sync = readBatterySync(update, chatId);
       if (sync) {
-        await send(await batteryAnswer(sync, { battery, monitor }), { silent: true });
+        await send(await batteryAnswer(sync, { battery, monitor }));
         continue;
       }
       let question = readQuestion(update, chatId);
@@ -298,9 +298,9 @@ export function createBot({
       if (question.queryId) {
         await telegramCall(token, "answerCallbackQuery", { callback_query_id: question.queryId }, fetchImpl).catch(() => {});
       }
-      // Quietly, so one person's question does not ring the others' phones.
+      // The grid group is answered quietly, so one question does not ring the others' phones; the owner's chat rings.
       if (fromGrid) await sendGrid(await gridAnswer(question.topic, sources), { silent: true });
-      else await send(await answerFor(question.topic, sources), { silent: true });
+      else await send(await answerFor(question.topic, sources));
     }
   };
 }
