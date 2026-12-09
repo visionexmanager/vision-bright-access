@@ -27,10 +27,25 @@ import { ispPayNumber, ispReminderPreview } from "./whatsappIspReminder.ts";
 
 export type IspLang = "ar" | "en";
 
-// A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
-const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders", "edit"] as const;
-export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
+// The menu: two reads and two starters, and three groups of what is done to a customer.
+// A WhatsApp list holds ten rows; no list here needs a "more" row.
+const MENU_TOP = ["summary", "expiring"] as const;
+const MENU_LAST = ["newuser", "reminders"] as const;
+const GROUPS = {
+  customer: ["status", "ping", "plans", "sessions", "edit"],
+  subs: ["renew", "renewcheck", "adddays", "refill", "addon"],
+  account: ["resetmac", "disconnect", "resetfup", "inactive", "activate"],
+} as const;
+export type IspGroup = keyof typeof GROUPS;
+const MENU_GROUPS = ["customer", "subs", "account"] as const satisfies readonly IspGroup[];
+export const ISP_ACTIONS = [...MENU_TOP, ...GROUPS.customer, ...GROUPS.subs, ...GROUPS.account, ...MENU_LAST] as const;
+/** What can be started on one named customer from a tap. */
+const DO_ACTIONS: ReadonlySet<string> = new Set([...GROUPS.customer, ...GROUPS.subs, ...GROUPS.account]);
+/** The customer's own card: the ones used most first, the rest a tap away. */
+const CARD_FIRST = ["status", "renew", "adddays", "resetmac", "edit", "ping", "sessions", "plans"] as const;
+const CARD_REST = ["renewcheck", "refill", "addon", "disconnect", "resetfup", "inactive", "activate"] as const;
+/** A username as PI spells it: what a tap may carry. */
+const TAP_USERNAME = /^[A-Za-z0-9._@-]{1,64}$/;
 /** The two buttons under the reminders' status. */
 const REMINDER_SWITCHES = ["remindon", "remindoff"] as const;
 /** "changeservice" is reached from a renewal's "change speed", not from the menu. */
@@ -130,7 +145,7 @@ export interface IspRequest {
 }
 
 export type IspResult =
-  | { ok: true; detail?: string; speeds?: IspSpeeds }
+  | { ok: true; detail?: string; speeds?: IspSpeeds; customers?: { username: string; name?: string; days: number }[] }
   | {
       ok: false;
       reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "already" | "taken" | "stale" | "unsure";
@@ -197,12 +212,34 @@ const KIND_LABEL: Record<IspIdKind, Record<IspLang, string>> = {
   name: { ar: "الاسم", en: "Name" },
 };
 
+const GROUP_LABEL: Record<IspGroup, Record<IspLang, string>> = {
+  customer: { ar: "عن زبون", en: "About a customer" },
+  subs: { ar: "الاشتراكات", en: "Subscriptions" },
+  account: { ar: "إجراءات الحساب", en: "Account actions" },
+};
+const GROUP_HINT: Record<IspGroup, Record<IspLang, string>> = {
+  customer: { ar: "حالة، فحص، باقات، جلسات، تعديل", en: "Status, ping, plans, sessions, edit" },
+  subs: { ar: "تجديد، أيام، تعبئة، إضافات", en: "Renew, days, refill, add-ons" },
+  account: { ar: "MAC، فصل، تصفير، إيقاف، تفعيل", en: "MAC, disconnect, reset, suspend, activate" },
+};
+
 const T = {
   menuHeader: { ar: "مكتب الإنترنت", en: "ISP desk" },
   menuBody: { ar: "اختر العملية:", en: "Choose an action:" },
   menuButton: { ar: "العمليات", en: "Actions" },
-  more: { ar: "المزيد", en: "More" },
-  moreHint: { ar: "باقي العمليات", en: "The other actions" },
+  backToMenu: { ar: "القائمة الرئيسية", en: "Main menu" },
+  backToCustomer: { ar: "رجوع للزبون", en: "Back to the customer" },
+  otherActions: { ar: "عمليات تانية", en: "Other actions" },
+  otherActionsHint: { ar: "باقي ما بيعمل على هالزبون", en: "The rest for this customer" },
+  groupBody: { ar: "اختر العملية:", en: "Choose an action:" },
+  customerBody: { ar: "شو بدك تعمل للزبون؟", en: "What do you want to do for this customer?" },
+  pickCustomer: { ar: "اختار زبون لتجدّد اشتراكه أو لأي عملية تانية.", en: "Pick a customer to renew or to do anything else." },
+  customersButton: { ar: "الزباين", en: "Customers" },
+  whatNext: { ar: "شو بعد؟", en: "What next?" },
+  followStatus: { ar: "حالة الزبون", en: "Status" },
+  followRenew: { ar: "تجديد", en: "Renew" },
+  followMore: { ar: "عمليات", en: "Actions" },
+  followMenu: { ar: "القائمة", en: "Menu" },
   kindBody: { ar: "كيف أحدّد الزبون؟", en: "How do I find the customer?" },
   cancel: { ar: "إلغاء", en: "Cancel" },
   confirm: { ar: "تأكيد", en: "Confirm" },
@@ -333,11 +370,20 @@ export const ispSpeedId = (nonce: string, mode: IspSpeedMode, service: number): 
 export const ispDaysId = (nonce: string, days: number): string => `${ID_PREFIX}d:${nonce}:${days}`;
 export const ispDayListId = (nonce: string): string => `${ID_PREFIX}w:${nonce}`;
 export const ispFieldId = (nonce: string, field: IspEditField): string => `${ID_PREFIX}f:${nonce}:${field}`;
+export const ispGroupId = (group: IspGroup, lang: IspLang): string => `${ID_PREFIX}g:${group}:${lang}`;
+export const ispMenuId = (lang: IspLang): string => `${ID_PREFIX}m:${lang}`;
+export const ispCustomerId = (username: string, lang: IspLang): string => `${ID_PREFIX}u:${lang}:${username}`;
+export const ispOthersId = (username: string, lang: IspLang): string => `${ID_PREFIX}o:${lang}:${username}`;
+export const ispDoId = (action: IspAction, lang: IspLang, username: string): string => `${ID_PREFIX}c:${action}:${lang}:${username}`;
 export const ISP_CANCEL_ID = `${ID_PREFIX}x`;
 
 export type IspTap =
   | { type: "action"; action: IspAction; lang: IspLang }
   | { type: "more"; lang: IspLang }
+  | { type: "menu"; lang: IspLang }
+  | { type: "group"; group: IspGroup; lang: IspLang }
+  | { type: "customer"; username: string; lang: IspLang; others: boolean }
+  | { type: "do"; action: IspAction; username: string; lang: IspLang }
   | { type: "kind"; kind: IspIdKind }
   | { type: "confirm"; nonce: string }
   | { type: "reject"; nonce: string }
@@ -359,6 +405,16 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   }
   const more = /^isp:more:(ar|en)$/.exec(value);
   if (more) return { type: "more", lang: more[1] as IspLang };
+  const menu = /^isp:m:(ar|en)$/.exec(value);
+  if (menu) return { type: "menu", lang: menu[1] as IspLang };
+  const group = /^isp:g:([a-z]+):(ar|en)$/.exec(value);
+  if (group && (MENU_GROUPS as readonly string[]).includes(group[1])) return { type: "group", group: group[1] as IspGroup, lang: group[2] as IspLang };
+  const customer = /^isp:([uo]):(ar|en):([^:]+)$/.exec(value);
+  if (customer && TAP_USERNAME.test(customer[3])) return { type: "customer", username: customer[3], lang: customer[2] as IspLang, others: customer[1] === "o" };
+  const doing = /^isp:c:([a-z]+):(ar|en):([^:]+)$/.exec(value);
+  if (doing && DO_ACTIONS.has(doing[1]) && TAP_USERNAME.test(doing[3])) {
+    return { type: "do", action: doing[1] as IspAction, username: doing[3], lang: doing[2] as IspLang };
+  }
   const kind = /^isp:k:([a-z]+)$/.exec(value);
   if (kind && (ISP_ID_KINDS as readonly string[]).includes(kind[1])) {
     return { type: "kind", kind: kind[1] as IspIdKind };
@@ -426,14 +482,23 @@ export function cleanIdentifier(kind: IspIdKind, raw: string | null | undefined)
 const clip = (text: string, limit: number): string =>
   [...text].length <= limit ? text : `${[...text].slice(0, limit - 1).join("").trimEnd()}…`;
 
-/** `only`: the staff desk's own short list, with no "more" row. */
-export function ispMenuMessage(lang: IspLang, more = false, only?: readonly IspAction[]): Tappable {
-  const rows = (only ?? (more ? MORE_PAGE : FIRST_PAGE)).map((action) => ({
-    id: ispActionId(action, lang),
-    title: clip(t(ACTION_LABEL[action], lang), 24),
-    description: clip(t(ACTION_HINT[action], lang), 72),
-  }));
-  if (!more && !only) rows.push({ id: `${ID_PREFIX}more:${lang}`, title: t(T.more, lang), description: t(T.moreHint, lang) });
+type Row = { id: string; title: string; description?: string };
+const actionRow = (action: IspAction, lang: IspLang): Row => ({
+  id: ispActionId(action, lang),
+  title: clip(t(ACTION_LABEL[action], lang), 24),
+  description: clip(t(ACTION_HINT[action], lang), 72),
+});
+const menuRow = (lang: IspLang): Row => ({ id: ispMenuId(lang), title: t(T.backToMenu, lang) });
+
+/** `only`: the staff desk's own short list, with no groups. */
+export function ispMenuMessage(lang: IspLang, only?: readonly IspAction[]): Tappable {
+  const rows: Row[] = only
+    ? only.map((action) => actionRow(action, lang))
+    : [
+        ...MENU_TOP.map((action) => actionRow(action, lang)),
+        ...MENU_GROUPS.map((group) => ({ id: ispGroupId(group, lang), title: t(GROUP_LABEL[group], lang), description: clip(t(GROUP_HINT[group], lang), 72) })),
+        ...MENU_LAST.map((action) => actionRow(action, lang)),
+      ];
   const text = [
     `*${t(T.menuHeader, lang)}*`,
     t(T.menuBody, lang),
@@ -447,6 +512,99 @@ export function ispMenuMessage(lang: IspLang, more = false, only?: readonly IspA
       action: { button: t(T.menuButton, lang), sections: [{ title: t(T.menuHeader, lang), rows }] },
     },
     text,
+  };
+}
+
+/** One group's actions, with the way back. */
+export function ispGroupMessage(group: IspGroup, lang: IspLang): Tappable {
+  const rows: Row[] = [...GROUPS[group].map((action) => actionRow(action, lang)), menuRow(lang)];
+  const title = t(GROUP_LABEL[group], lang);
+  return {
+    interactive: {
+      type: "list",
+      header: { type: "text", text: title },
+      body: { text: t(T.groupBody, lang) },
+      action: { button: t(T.menuButton, lang), sections: [{ title, rows }] },
+    },
+    text: [`*${title}*`, t(T.groupBody, lang), ...rows.map((row, i) => `${i + 1}. ${row.title}`)].join("\n"),
+  };
+}
+
+/**
+ * What can be done for one customer, from a tap on their name. `only` is the staff's own short list:
+ * the same card with nothing but what they may do, and no "other actions".
+ */
+export function ispCustomerMessage(username: string, lang: IspLang, only?: readonly IspAction[], others = false): Tappable {
+  const pick = <A extends IspAction>(list: readonly A[]): A[] => list.filter((action) => !only || only.includes(action));
+  const rows: Row[] = pick(others ? CARD_REST : CARD_FIRST).map((action) => ({ ...actionRow(action, lang), id: ispDoId(action, lang, username) }));
+  if (!only) {
+    rows.push(others ? { id: ispCustomerId(username, lang), title: t(T.backToCustomer, lang) } : { id: ispOthersId(username, lang), title: t(T.otherActions, lang), description: t(T.otherActionsHint, lang) });
+  }
+  rows.push(menuRow(lang));
+  const body = `${t(T.customerBody, lang)}\n${username}`;
+  return {
+    interactive: {
+      type: "list",
+      header: { type: "text", text: clip(username, 60) },
+      body: { text: body },
+      action: { button: t(T.menuButton, lang), sections: [{ title: clip(username, 24), rows }] },
+    },
+    text: [body, ...rows.map((row, i) => `${i + 1}. ${row.title}`)].join("\n"),
+  };
+}
+
+const EXPIRY_DAY: Record<IspLang, string[]> = {
+  ar: ["اليوم", "بكرا", "بعد يومين", "بعد 3 أيام"],
+  en: ["Today", "Tomorrow", "In 2 days", "In 3 days"],
+};
+
+/** Those who expire soon, to tap one: ten rows at most; the text above has the rest. */
+export function ispExpiringPicker(list: readonly { username: string; name?: string; days: number }[], lang: IspLang): Tappable | null {
+  const rows: Row[] = list
+    .filter((c) => TAP_USERNAME.test(c.username))
+    .slice(0, 10)
+    .map((c) => ({
+      id: ispCustomerId(c.username, lang),
+      title: clip(c.username, 24),
+      description: clip([EXPIRY_DAY[lang][c.days] ?? "", c.name ?? ""].filter(Boolean).join(" · "), 72),
+    }));
+  if (!rows.length) return null;
+  const body = t(T.pickCustomer, lang);
+  return {
+    interactive: {
+      type: "list",
+      header: { type: "text", text: t(T.customersButton, lang) },
+      body: { text: body },
+      action: { button: t(T.customersButton, lang), sections: [{ title: t(T.customersButton, lang), rows }] },
+    },
+    text: [body, ...rows.map((row, i) => `${i + 1}. ${row.title}`)].join("\n"),
+  };
+}
+
+/**
+ * The buttons under a finished step, for the customer it was about: the next thing, the customer's
+ * other actions, the menu. Only for one exact username. The text is the button message's body when it fits.
+ */
+export function ispFollowUp(request: IspRequest, text: string, lang: IspLang, staff = false): { message: Tappable; inline: boolean } | null {
+  if (request.kind !== "username" || request.quote || !TAP_USERNAME.test(request.value) || !DO_ACTIONS.has(request.action)) return null;
+  const quick = staff ? (request.action === "status" ? null : "status") : request.action === "renew" ? "status" : "renew";
+  const buttons = [
+    ...(quick ? [{ id: ispDoId(quick, lang, request.value), title: t(quick === "status" ? T.followStatus : T.followRenew, lang) }] : []),
+    { id: ispCustomerId(request.value, lang), title: t(T.followMore, lang) },
+    { id: ispMenuId(lang), title: t(T.followMenu, lang) },
+  ];
+  const inline = [...text].length <= 1000;
+  const body = inline ? text : t(T.whatNext, lang);
+  return {
+    inline,
+    message: {
+      interactive: {
+        type: "button",
+        body: { text: body },
+        action: { buttons: buttons.map((b) => ({ type: "reply" as const, reply: b })) },
+      },
+      text: body,
+    },
   };
 }
 
@@ -781,7 +939,15 @@ export function ispStep(
   if (input.type === "tap") {
     const tap = input.tap;
     if (tap.type === "cancel") return idle(t(T.cancelled, lang), null);
-    if (tap.type === "more") return idle(ispMenuMessage(tap.lang, true), null);
+    // The old "more" row, still in lists already sent, opens the menu.
+    if (tap.type === "more" || tap.type === "menu") return idle(ispMenuMessage(tap.lang), null);
+    if (tap.type === "group") return idle(ispGroupMessage(tap.group, tap.lang), null);
+    if (tap.type === "customer") return idle(ispCustomerMessage(tap.username, tap.lang, undefined, tap.others), null);
+    // A tap on a customer's action is that action started with the customer already named.
+    if (tap.type === "do") {
+      const named: IspPending = { action: tap.action, kind: "username", stage: "await_value", value: null, extra: null, nonce: newNonce(), lang: tap.lang };
+      return ispStep(named, { type: "text", text: tap.username }, newNonce);
+    }
 
     if (tap.type === "action") {
       if (tap.action === "remindon") {

@@ -13,7 +13,7 @@
 // then checks what the machine produced, so a new owner action added later is
 // closed to staff until it is named here.
 
-import { ispMenuMessage, ispStep, type IspAction, type IspInput, type IspLang, type IspPending, type IspStep } from "./whatsappIspOwner.ts";
+import { ispCustomerMessage, ispMenuMessage, ispStep, type IspAction, type IspInput, type IspLang, type IspPending, type IspStep } from "./whatsappIspOwner.ts";
 import { ispPhone } from "./whatsappIspReminder.ts";
 
 /** The only actions staff can run: five reads, and Reset MAC (it asks for a confirm and costs nothing). */
@@ -114,9 +114,16 @@ export function ispStaffStep(
   const lang: IspLang =
     pending?.lang ?? (input.type === "command" ? input.lang : input.type === "tap" && input.tap.type === "action" ? input.tap.lang : "ar");
 
-  if (input.type === "command") return { pending: null, reply: ispMenuMessage(input.lang, false, ISP_STAFF_ACTIONS), run: null };
-  if (input.type === "tap" && input.tap.type === "more") {
-    return { pending: null, reply: ispMenuMessage(input.tap.lang, false, ISP_STAFF_ACTIONS), run: null };
+  if (input.type === "command") return { pending: null, reply: ispMenuMessage(input.lang, ISP_STAFF_ACTIONS), run: null };
+  if (input.type === "tap") {
+    const tap = input.tap;
+    // Staff have one flat list: the owner's groups lead nowhere for them.
+    if (tap.type === "more" || tap.type === "menu" || tap.type === "group") {
+      return { pending: null, reply: ispMenuMessage(tap.lang, ISP_STAFF_ACTIONS), run: null };
+    }
+    // A customer's card, with only what staff may do.
+    if (tap.type === "customer") return { pending: null, reply: ispCustomerMessage(tap.username, tap.lang, ISP_STAFF_ACTIONS), run: null };
+    if (tap.type === "do" && !ALLOWED.has(tap.action)) return refuse(tap.lang);
   }
   if (input.type === "tap" && input.tap.type === "action" && !ALLOWED.has(input.tap.action)) return refuse(input.tap.lang);
   if (pending && !ALLOWED.has(pending.action)) return refuse(lang);

@@ -37,6 +37,8 @@ describe("the ISP desk's connected executor", () => {
     expect(await run({ action: "expiring", kind: null, value: "" })).toEqual({
       ok: true,
       detail: "*Today*\ncust1 - Test One\n*In 2 days*\ncust2\nAnd 1 more.",
+      // The same ones, to be offered as taps.
+      customers: body.expiring,
     });
     const [url, init] = fetchImpl.mock.calls[1] as unknown as [string, RequestInit];
     expect(url).toBe("https://visionex.app/internal/media/isp/summary");

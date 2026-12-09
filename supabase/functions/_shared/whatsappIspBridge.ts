@@ -374,7 +374,7 @@ export function ispExecutor(
         return { ok: false, reason: answer.reason === "not_configured" ? "not_connected" : "failed" };
       }
       if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang, !deps.hideMoney) };
-      if (action === "expiring") return { ok: true, detail: ispExpiringDetail(answer, lang) };
+      if (action === "expiring") return { ok: true, detail: ispExpiringDetail(answer, lang), customers: answer.expiring };
       if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };
       if (answer.found !== 1 || !answer.username) return { ok: false, reason: "not_found" };

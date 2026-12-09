@@ -10,6 +10,9 @@ import {
   ispConfirmId,
   ispConfirmMessage,
   ispDaysMessage,
+  ispCustomerMessage,
+  ispExpiringPicker,
+  ispFollowUp,
   ispMenuMessage,
   ispResultText,
   ispSpeedsMessage,
@@ -49,27 +52,42 @@ describe("the commands and ids", () => {
     }
   });
 
-  it("offers every action as a row whose id round-trips, in both languages", () => {
+  it("offers every action under the menu or one of its three groups, with no \"more\" row, in both languages", () => {
+    const rowsIn = (m: ReturnType<typeof ispMenuMessage>) => (m.interactive.type === "list" ? m.interactive.action.sections[0].rows : []);
     for (const lang of ["ar", "en"] as const) {
-      const [first, rest] = [ispMenuMessage(lang), ispMenuMessage(lang, true)].map((menu) => {
-        expect(menu.interactive.type).toBe("list");
-        return menu.interactive.type === "list" ? menu.interactive.action.sections[0].rows : [];
-      });
-      // Ten rows is WhatsApp's limit; the last of the first list opens the second.
-      expect(first).toHaveLength(10);
-      const more = first[first.length - 1];
-      expect(parseIspTap(more.id)).toEqual({ type: "more", lang });
-      expect(ispStep(null, tap(more.id), nonce).reply).toEqual(ispMenuMessage(lang, true));
-      const rows = [...first.slice(0, -1), ...rest];
-      expect(rows).toHaveLength(ISP_ACTIONS.length);
-      for (const row of rows) {
+      const menu = rowsIn(ispMenuMessage(lang));
+      // Two reads, three groups, two starters: seven rows, well inside WhatsApp's ten.
+      expect(menu.map((r) => r.id)).toEqual([
+        `isp:a:summary:${lang}`, `isp:a:expiring:${lang}`, `isp:g:customer:${lang}`, `isp:g:subs:${lang}`, `isp:g:account:${lang}`, `isp:a:newuser:${lang}`, `isp:a:reminders:${lang}`,
+      ]);
+      const seen: string[] = [];
+      for (const row of menu) {
         expect([...row.title].length).toBeLessThanOrEqual(24);
-        expect(parseIspTap(row.id)).toMatchObject({ type: "action", lang });
+        const parsed = parseIspTap(row.id);
+        if (parsed?.type === "action") seen.push(parsed.action);
+        else {
+          expect(parsed).toMatchObject({ type: "group", lang });
+          const grouped = rowsIn(ispStep(null, tap(row.id), nonce).reply as ReturnType<typeof ispMenuMessage>);
+          expect(grouped.length).toBeLessThanOrEqual(10);
+          // The last row of a group is the way back.
+          expect(parseIspTap(grouped[grouped.length - 1].id)).toEqual({ type: "menu", lang });
+          for (const g of grouped.slice(0, -1)) {
+            expect([...g.title].length).toBeLessThanOrEqual(24);
+            const action = parseIspTap(g.id);
+            expect(action).toMatchObject({ type: "action", lang });
+            if (action?.type === "action") seen.push(action.action);
+          }
+        }
       }
+      // Nothing is lost, nothing twice.
+      expect([...seen].sort()).toEqual([...ISP_ACTIONS].sort());
+      expect(ispStep(null, tap(`isp:m:${lang}`), nonce).reply).toEqual(ispMenuMessage(lang));
+      // A "more" row in a list sent before still opens the menu.
+      expect(ispStep(null, tap(`isp:more:${lang}`), nonce).reply).toEqual(ispMenuMessage(lang));
     }
-    const ping = ispMenuMessage("en").text;
-    expect(ping).toContain("Ping");
-    expect(ispMenuMessage("ar").text).toContain("فحص الاتصال");
+    const group = (id: string) => (ispStep(null, tap(id), nonce).reply as { text: string }).text;
+    expect(group("isp:g:customer:en")).toContain("Ping");
+    expect(group("isp:g:customer:ar")).toContain("فحص الاتصال");
   });
 
   it("ignores ids that are not this desk's or are malformed", () => {
@@ -431,11 +449,9 @@ describe("the webhook wiring", () => {
 describe("edit a customer's details", () => {
   const rowsOf = (m: ReturnType<typeof ispMenuMessage>) => (m.interactive as { action: { sections: { rows: { id: string; title: string }[] }[] } }).action.sections[0].rows;
 
-  it("is the tenth row of the second page, and the list still fits WhatsApp's ten", () => {
-    const rows = rowsOf(ispMenuMessage("ar", true));
-    expect(rows).toHaveLength(10);
-    expect(rows[9].id).toBe("isp:a:edit:ar");
-    expect(rowsOf(ispMenuMessage("ar", false))).toHaveLength(10);
+  it("is in the customer group", () => {
+    const rows = rowsOf(ispStep(null, tap("isp:g:customer:ar"), nonce).reply as ReturnType<typeof ispMenuMessage>);
+    expect(rows.map((r) => r.id)).toContain("isp:a:edit:ar");
   });
 
   it("asks the username, then which detail, then the value, then the confirm", () => {
@@ -502,5 +518,83 @@ describe("edit a customer's details", () => {
     expect(ispStep(null, tap("isp:f:abcdef123456:name"), nonce)).toMatchObject({ run: null, pending: null });
     const other: IspPending = { action: "renew", kind: "username", stage: "await_confirm", value: "ankiun120", nonce: "abcdef123456", lang: "ar" };
     expect(ispStep(other, tap("isp:f:abcdef123456:name"), nonce).run).toBeNull();
+  });
+});
+
+describe("a customer's card, the buttons under a result, and the list of who expires", () => {
+  const rowsOf = (m: { interactive: unknown }) => (m.interactive as { action: { sections: { rows: { id: string; title: string }[] }[] } }).action.sections[0].rows;
+  const buttonsOf = (m: { interactive: unknown }) => (m.interactive as { action: { buttons: { reply: { id: string; title: string } }[] } }).action.buttons.map((b) => b.reply);
+
+  it("opens a card for the customer tapped, whose rows start the action with that customer named", () => {
+    const card = ispStep(null, tap("isp:u:ar:cust-1.a@x"), nonce);
+    expect(card).toMatchObject({ pending: null, run: null });
+    const rows = rowsOf(card.reply as { interactive: unknown });
+    expect(rows.length).toBeLessThanOrEqual(10);
+    expect(rows.map((r) => r.id)).toContain("isp:c:renew:ar:cust-1.a@x");
+    for (const r of rows) expect([...r.title].length).toBeLessThanOrEqual(24);
+    // The others are one tap away and the way back is there.
+    const others = rowsOf(ispStep(null, tap("isp:o:ar:cust-1.a@x"), nonce).reply as { interactive: unknown });
+    expect(others.map((r) => r.id)).toContain("isp:c:inactive:ar:cust-1.a@x");
+    expect(others.map((r) => r.id)).toContain("isp:u:ar:cust-1.a@x");
+    // Between the two cards, every action that is done to a customer is there once.
+    const ids = [...rows, ...others].map((r) => parseIspTap(r.id)).flatMap((x) => (x?.type === "do" ? [x.action] : []));
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(15);
+  });
+
+  it("tapping a card's row is the same as tapping the action and typing the username", () => {
+    // A confirmed change asks first, with the price.
+    expect(ispStep(null, tap("isp:c:renew:ar:cust1"), nonce)).toMatchObject({ run: { action: "renew", kind: "username", value: "cust1", quote: true }, pending: { action: "renew", stage: "await_confirm" } });
+    // A read just runs.
+    expect(ispStep(null, tap("isp:c:status:en:cust1"), nonce)).toMatchObject({ run: { action: "status", kind: "username", value: "cust1" }, pending: null });
+    // An edit goes on to ask which detail.
+    expect(ispStep(null, tap("isp:c:edit:ar:cust1"), nonce)).toMatchObject({ run: null, pending: { action: "edit", value: "cust1" } });
+    // Reset MAC waits for its confirm; it does not run.
+    const mac = ispStep(null, tap("isp:c:resetmac:ar:cust1"), nonce);
+    expect(mac.run).toBeNull();
+    expect(mac.pending).toMatchObject({ action: "resetmac", stage: "await_confirm", value: "cust1" });
+  });
+
+  it("knows only the actions done to a customer, and only a username as PI spells it", () => {
+    for (const id of ["isp:c:summary:ar:cust1", "isp:c:newuser:ar:cust1", "isp:c:reminders:ar:cust1", "isp:c:remindon:ar:cust1", "isp:c:rm:ar:cust1", "isp:c:renew:ar:a b", "isp:c:renew:ar:", "isp:u:ar:a:b", `isp:u:ar:${"x".repeat(65)}`, "isp:u:fr:cust1", "isp:g:other:ar", "isp:m:fr"]) {
+      expect(parseIspTap(id), id).toBeNull();
+    }
+  });
+
+  it("puts buttons under a finished step for that customer only, and not under a quote", () => {
+    const run = { action: "resetmac", kind: "username", value: "cust1" } as const;
+    const small = ispFollowUp(run, "Done", "ar")!;
+    expect(small.inline).toBe(true);
+    expect(buttonsOf(small.message).map((b) => b.id)).toEqual(["isp:c:renew:ar:cust1", "isp:u:ar:cust1", "isp:m:ar"]);
+    expect(buttonsOf(small.message).every((b) => [...b.title].length <= 20)).toBe(true);
+    // After a renewal the next thing is to look at it.
+    expect(buttonsOf(ispFollowUp({ ...run, action: "renew" }, "Done", "en")!.message)[0].id).toBe("isp:c:status:en:cust1");
+    // A long result is sent as text and the buttons come under a short question.
+    const long = ispFollowUp(run, "x".repeat(1200), "ar")!;
+    expect(long.inline).toBe(false);
+    expect(JSON.stringify(long.message)).not.toContain("xxxx");
+    // Not for a quote, a name, the whole list, or an action that is not done to a customer.
+    expect(ispFollowUp({ ...run, quote: true }, "t", "ar")).toBeNull();
+    expect(ispFollowUp({ ...run, kind: "name" }, "t", "ar")).toBeNull();
+    expect(ispFollowUp({ action: "summary", kind: null, value: "" }, "t", "ar")).toBeNull();
+    expect(ispFollowUp({ ...run, value: "a b" }, "t", "ar")).toBeNull();
+  });
+
+  it("lists who expires as taps, ten at most, skipping a username it could not carry", () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({ username: `c${i}`, name: i === 0 ? "Test One" : undefined, days: i % 4 }));
+    const picker = ispExpiringPicker([{ username: "bad name", days: 0 }, ...many], "ar")!;
+    const rows = rowsOf(picker);
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toMatchObject({ id: "isp:u:ar:c0", title: "c0" });
+    expect(parseIspTap(rows[0].id)).toEqual({ type: "customer", username: "c0", lang: "ar", others: false });
+    expect(JSON.stringify(picker)).toContain("اليوم · Test One");
+    expect(ispExpiringPicker([], "ar")).toBeNull();
+    expect(ispExpiringPicker([{ username: "no good", days: 1 }], "ar")).toBeNull();
+  });
+
+  it("is built for staff with only what they may do", () => {
+    const staff = ispCustomerMessage("cust1", "ar", ["summary", "expiring", "status", "ping", "sessions", "resetmac"]);
+    const ids = rowsOf(staff).map((r) => r.id);
+    expect(ids).toEqual(["isp:c:status:ar:cust1", "isp:c:resetmac:ar:cust1", "isp:c:ping:ar:cust1", "isp:c:sessions:ar:cust1", "isp:m:ar"]);
   });
 });
