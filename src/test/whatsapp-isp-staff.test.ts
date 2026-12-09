@@ -293,3 +293,18 @@ describe("staff and the owner's groups, cards and follow-ups", () => {
     expect(ispStaffStep(null, tap("isp:c:resetmac:ar:cust1"), nonce)).toMatchObject({ run: null, pending: { action: "resetmac", stage: "await_confirm" } });
   });
 });
+
+describe("staff and the newer owner actions", () => {
+  it("get nothing of who lapsed, recent customers, search by name or the password", () => {
+    for (const action of ["lapsed", "recent", "find", "showpass"] as const) {
+      expect(ISP_STAFF_ACTIONS as readonly string[]).not.toContain(action);
+      for (const id of [`isp:a:${action}:ar`, `isp:c:${action}:ar:cust1`]) {
+        const parsed = parseIspTap(id);
+        if (!parsed) continue;
+        const step = ispStaffStep(null, { type: "tap", tap: parsed }, nonce);
+        expect(step.run, id).toBeNull();
+        expect(step.pending, id).toBeNull();
+      }
+    }
+  });
+});

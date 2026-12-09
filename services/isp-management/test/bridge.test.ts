@@ -154,6 +154,8 @@ describe("ISP bridge: summary", () => {
     expect(await summary(client(), now)).toEqual({
       ok: true, total: 6, online: 4, offline: 2, active: 2, expired: 2, suspended: 1, cancelled: 1, partial: false, expiringTotal: 2,
       expiring: [{ username: "today", name: undefined, days: 0 }, { username: "soon", name: undefined, days: 3 }],
+      // Expired two days ago and not renewed.
+      lapsedTotal: 1, lapsed: [{ username: "past", name: undefined, days: -2 }],
     });
   });
 

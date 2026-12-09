@@ -825,6 +825,9 @@ export type Summary =
       cancelled: number;
       expiringTotal: number;
       expiring: Expiring[];
+      /** Expired in the last ninety days and not renewed, the most recent first. */
+      lapsedTotal: number;
+      lapsed: Expiring[];
       /** PI returned fewer rows than it says it holds, so the counts are low. */
       partial: boolean;
       /** The reseller's own balance, absent when the panel would not give it. */
@@ -836,6 +839,7 @@ export type Summary =
 export const EXPIRING_DAYS = 3;
 const MONEY_PATH = "/api/getmoney";
 const EXPIRING_LIMIT = 40;
+const LAPSED_DAYS = 90;
 const DAY_MS = 86_400_000;
 
 /** Every subscriber in the owner's own list, counted, and those who expire from today on. */
@@ -847,6 +851,7 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
   const today = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now));
   const counts = { ACTIVE: 0, EXPIRED: 0, SUSPENDED: 0, TERMINATED: 0, UNKNOWN: 0 };
   const expiring: Expiring[] = [];
+  const lapsed: Expiring[] = [];
   let total = 0;
   for (const row of rows) {
     const customer = mapCustomer(row);
@@ -858,9 +863,12 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
     const days = (Date.parse(String(row.expire_datetime ?? "").slice(0, 10)) - today) / DAY_MS;
     if ((status === "ACTIVE" || status === "EXPIRED") && days >= 0 && days <= EXPIRING_DAYS) {
       expiring.push({ username: customer.username, name: customer.fullName, days });
+    } else if (status === "EXPIRED" && days < 0 && days >= -LAPSED_DAYS) {
+      lapsed.push({ username: customer.username, name: customer.fullName, days });
     }
   }
   expiring.sort((a, b) => a.days - b.days || a.username.localeCompare(b.username));
+  lapsed.sort((a, b) => b.days - a.days || a.username.localeCompare(b.username));
   const held = Number(unwrapObject(body)?.itemscount);
   // A nicety beside the list: the answer stands without it.
   const stats = unwrapObject(await pi.get(PI_CONTRACT.stats.path).catch(() => null));
@@ -878,6 +886,8 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
     cancelled: counts.TERMINATED,
     expiringTotal: expiring.length,
     expiring: expiring.slice(0, EXPIRING_LIMIT),
+    lapsedTotal: lapsed.length,
+    lapsed: lapsed.slice(0, EXPIRING_LIMIT),
     partial: Number.isFinite(held) && held > rows.length,
   };
 }
@@ -1018,6 +1028,38 @@ export const handleNewUser =
           ? newUserDraft(pi, drafts, value, { name: body.name, password: body.password, service, phone: body.phone, address: body.address })
           : createUser(pi, drafts, value),
     );
+
+/** Subscribers whose name has this text in it: a few, to pick from. Read only. */
+export type FindAnswer = { ok: true; found: number; matches?: Who[] } | { ok: false; reason: string };
+const FIND_LIMIT = 9;
+
+export async function find(pi: PiClient, value: string): Promise<FindAnswer> {
+  const text = value.normalize("NFC").trim();
+  if ([...text].length < 2 || [...text].length > 80) return { ok: false, reason: "bad_value" };
+  const rows = await search(pi, "name", text);
+  if (rows === null) return { ok: false, reason: "unavailable" };
+  return { ok: true, found: rows.length, matches: rows.slice(0, FIND_LIMIT).map(whoIs) };
+}
+
+/** The password PI holds for one subscriber, for the owner to read. Never logged, never stored. */
+export type PasswordAnswer = ({ ok: true; found: number; password?: string } & Partial<Who>) | { ok: false; reason: string };
+
+export async function passwordOf(pi: PiClient, username: string): Promise<PasswordAnswer> {
+  if (!EDIT_USERNAME.test(username)) return { ok: false, reason: "bad_user" };
+  const record = await recordOf(pi, username);
+  if (record === null) return { ok: false, reason: "unavailable" };
+  if (record === "gone") return { ok: true, found: 0 };
+  const password = typeof record.info.password === "string" ? record.info.password.slice(0, 64) : "";
+  if (!password) return { ok: false, reason: "no_password" };
+  return { ok: true, found: 1, ...whoOfRecord(record), password };
+}
+
+/** POST /find (a name), /password (a username). */
+export const handleFind = (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<FindAnswer>> =>
+  handle(expectedToken, offeredToken, rawBody, ["name"], (_kind, value) => find(pi, value));
+
+export const handlePassword = (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<PasswordAnswer>> =>
+  handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value) => passwordOf(pi, value));
 
 /** POST /editquote (read only), /edit. By username only. */
 export const handleEdit =

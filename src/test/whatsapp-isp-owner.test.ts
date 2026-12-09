@@ -11,6 +11,9 @@ import {
   ispConfirmMessage,
   ispDaysMessage,
   ispCustomerMessage,
+  ispDayLabel,
+  ispRecentNext,
+  ispRecentResult,
   ispExpiringPicker,
   ispFollowUp,
   ispMenuMessage,
@@ -56,9 +59,9 @@ describe("the commands and ids", () => {
     const rowsIn = (m: ReturnType<typeof ispMenuMessage>) => (m.interactive.type === "list" ? m.interactive.action.sections[0].rows : []);
     for (const lang of ["ar", "en"] as const) {
       const menu = rowsIn(ispMenuMessage(lang));
-      // Two reads, three groups, two starters: seven rows, well inside WhatsApp's ten.
+      // Four reads, three groups, two starters: nine rows, inside WhatsApp's ten.
       expect(menu.map((r) => r.id)).toEqual([
-        `isp:a:summary:${lang}`, `isp:a:expiring:${lang}`, `isp:g:customer:${lang}`, `isp:g:subs:${lang}`, `isp:g:account:${lang}`, `isp:a:newuser:${lang}`, `isp:a:reminders:${lang}`,
+        `isp:a:recent:${lang}`, `isp:a:expiring:${lang}`, `isp:a:lapsed:${lang}`, `isp:a:summary:${lang}`, `isp:g:customer:${lang}`, `isp:g:subs:${lang}`, `isp:g:account:${lang}`, `isp:a:newuser:${lang}`, `isp:a:reminders:${lang}`,
       ]);
       const seen: string[] = [];
       for (const row of menu) {
@@ -229,7 +232,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["reminders", "refill", "addon", "newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring", "edit"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["reminders", "refill", "addon", "newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring", "edit", "lapsed", "recent", "find", "showpass"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -539,7 +542,10 @@ describe("a customer's card, the buttons under a result, and the list of who exp
     // Between the two cards, every action that is done to a customer is there once.
     const ids = [...rows, ...others].map((r) => parseIspTap(r.id)).flatMap((x) => (x?.type === "do" ? [x.action] : []));
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(15);
+    // Find by name is not done to a customer who is already named.
+    expect(ids).toHaveLength(16);
+    expect(ids).toContain("showpass");
+    expect(ids).not.toContain("find");
   });
 
   it("tapping a card's row is the same as tapping the action and typing the username", () => {
@@ -596,5 +602,49 @@ describe("a customer's card, the buttons under a result, and the list of who exp
     const staff = ispCustomerMessage("cust1", "ar", ["summary", "expiring", "status", "ping", "sessions", "resetmac"]);
     const ids = rowsOf(staff).map((r) => r.id);
     expect(ids).toEqual(["isp:c:status:ar:cust1", "isp:c:resetmac:ar:cust1", "isp:c:ping:ar:cust1", "isp:c:sessions:ar:cust1", "isp:m:ar"]);
+  });
+});
+
+describe("who lapsed, find by name, recent customers, and the password on request", () => {
+  it("runs the whole-list reads as soon as they are tapped", () => {
+    for (const action of ["lapsed", "recent"]) {
+      expect(ispStep(null, tap(`isp:a:${action}:ar`), nonce)).toMatchObject({ run: { action, kind: null, value: "" }, pending: null });
+    }
+  });
+
+  it("asks for a part of a name, then runs the search by name, and nothing else", () => {
+    const asked = ispStep(null, tap("isp:a:find:ar"), nonce);
+    expect(asked.pending).toMatchObject({ action: "find", kind: "name", stage: "await_value" });
+    expect(ispStep(asked.pending, { type: "text", text: "a" }, nonce).run).toBeNull();
+    expect(ispStep(asked.pending, { type: "text", text: "  Test   One " }, nonce)).toMatchObject({ run: { action: "find", kind: "name", value: "Test One" }, pending: null });
+  });
+
+  it("asks before it shows a password, says it is sent here, and then runs it for that username", () => {
+    const asked = ispStep(null, tap("isp:c:showpass:ar:cust1"), nonce);
+    expect(asked.run).toBeNull();
+    expect(asked.pending).toMatchObject({ action: "showpass", stage: "await_confirm", value: "cust1" });
+    expect(JSON.stringify(ispConfirmMessage(asked.pending!))).toContain("رح تنبعت هون بالشات");
+    expect(ispStep(asked.pending, tap(`isp:y:${asked.pending!.nonce}`), nonce).run).toEqual({ action: "showpass", kind: "username", value: "cust1" });
+    expect(ispStep(asked.pending, tap(`isp:n:${asked.pending!.nonce}`), nonce)).toMatchObject({ run: null, pending: null });
+  });
+
+  it("keeps the last five customers, newest first, each once, and only real usernames", () => {
+    expect(ispRecentNext([], "a")).toEqual(["a"]);
+    expect(ispRecentNext(["a", "b", "c"], "B")).toEqual(["B", "a", "c"]);
+    expect(ispRecentNext(["a", "b", "c", "d", "e"], "f")).toEqual(["f", "a", "b", "c", "d"]);
+    expect(ispRecentNext(["a"], "not a name")).toEqual(["a"]);
+    expect(ispRecentResult([], "ar")).toMatchObject({ ok: true, detail: expect.stringContaining("لسا") });
+    const some = ispRecentResult(["a", "bad name", "c"], "en");
+    expect(some).toMatchObject({ ok: true, customers: [{ username: "a" }, { username: "c" }] });
+  });
+
+  it("words the days a customer is ahead or behind", () => {
+    expect(ispDayLabel(0, "ar")).toBe("اليوم");
+    expect(ispDayLabel(3, "en")).toBe("In 3 days");
+    expect(ispDayLabel(-1, "ar")).toBe("من أمس");
+    expect(ispDayLabel(-5, "en")).toBe("5 days ago");
+    const picker = ispExpiringPicker([{ username: "a", days: -2 }, { username: "b", name: "Test One" }], "ar")!;
+    expect(JSON.stringify(picker)).toContain("من 2 يوم");
+    expect(JSON.stringify(picker)).toContain("Test One");
   });
 });
