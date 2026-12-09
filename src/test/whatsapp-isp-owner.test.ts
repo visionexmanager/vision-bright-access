@@ -211,7 +211,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["reminders", "refill", "addon", "newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["reminders", "refill", "addon", "newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring", "edit"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -425,5 +425,82 @@ describe("the webhook wiring", () => {
     expect(body).not.toMatch(/console\.(log|error|warn)/);
     const audit = /owner_isp_action[\s\S]{0,300}metadata: \{([^}]*)\}/.exec(body)![1];
     expect(audit).not.toMatch(/value/);
+  });
+});
+
+describe("edit a customer's details", () => {
+  const rowsOf = (m: ReturnType<typeof ispMenuMessage>) => (m.interactive as { action: { sections: { rows: { id: string; title: string }[] }[] } }).action.sections[0].rows;
+
+  it("is the tenth row of the second page, and the list still fits WhatsApp's ten", () => {
+    const rows = rowsOf(ispMenuMessage("ar", true));
+    expect(rows).toHaveLength(10);
+    expect(rows[9].id).toBe("isp:a:edit:ar");
+    expect(rowsOf(ispMenuMessage("ar", false))).toHaveLength(10);
+  });
+
+  it("asks the username, then which detail, then the value, then the confirm", () => {
+    let step = ispStep(null, tap("isp:a:edit:ar"), nonce);
+    expect(step.pending).toMatchObject({ action: "edit", kind: "username", stage: "await_value", value: null });
+    step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    expect(step.run).toBeNull();
+    const rows = rowsOf(step.reply as ReturnType<typeof ispMenuMessage>);
+    expect(rows).toHaveLength(10);
+    expect(rows.slice(0, 9).map((r) => r.id.split(":")[3])).toEqual(["name", "address", "phone", "email", "note", "password", "region", "nationality", "building"]);
+    const listed = step.pending!;
+    // A detail is chosen by a tap on this step's list: another nonce, or typing, does nothing.
+    expect(ispStep(listed, tap("isp:f:someoneelse01:phone"), nonce).run).toBeNull();
+    expect(ispStep(listed, tap("isp:f:someoneelse01:phone"), nonce).pending).toEqual(listed);
+    expect(ispStep(listed, { type: "text", text: "70123456" }, nonce).pending).toEqual(listed);
+    step = ispStep(listed, tap(`isp:f:${listed.nonce}:phone`), nonce);
+    expect(step.pending).toMatchObject({ action: "edit", value: "ankiun120", stage: "await_value", extra: { field: "phone" } });
+    expect(step.pending!.nonce).not.toBe(listed.nonce);
+    // The new value goes with the question once, and is not kept in what waits.
+    step = ispStep(step.pending, { type: "text", text: "70 123 456" }, nonce);
+    expect(step.run).toEqual({ action: "edit", kind: "username", value: "ankiun120", quote: true, field: "phone", text: "70 123 456" });
+    expect(step.pending).toMatchObject({ stage: "await_confirm", extra: { field: "phone" } });
+    expect(JSON.stringify(step.pending)).not.toContain("70 123 456");
+    // The confirm names the detail only: the bridge holds the value.
+    const waiting = step.pending!;
+    const done = ispStep(waiting, tap(`isp:y:${waiting.nonce}`), nonce);
+    expect(done.run).toEqual({ action: "edit", kind: "username", value: "ankiun120", field: "phone" });
+    expect(done.pending).toBeNull();
+    expect(ispStep(waiting, { type: "text", text: "confirm" }, nonce).run).toEqual({ action: "edit", kind: "username", value: "ankiun120", field: "phone" });
+    expect(ispStep(waiting, tap(`isp:n:${waiting.nonce}`), nonce)).toMatchObject({ run: null, pending: null });
+    expect(ispStep(waiting, tap("isp:y:someoneelse01"), nonce).run).toBeNull();
+  });
+
+  it("never keeps a password in what waits, and treats a late one as its own", () => {
+    let step = ispStep(null, tap("isp:a:edit:en"), nonce);
+    step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
+    step = ispStep(step.pending, tap(`isp:f:${step.pending!.nonce}:password`), nonce);
+    expect(ispAwaitsPassword(step.pending!)).toBe(true);
+    expect(step.reply).toEqual(expect.stringContaining("not shown or logged"));
+    const typed = ispStep(step.pending, { type: "text", text: "NewPass999" }, nonce);
+    expect(typed.run).toMatchObject({ action: "edit", quote: true, field: "password", text: "NewPass999" });
+    expect(JSON.stringify(typed.pending)).not.toContain("NewPass999");
+    expect(ispAwaitsPassword(typed.pending!)).toBe(false);
+  });
+
+  it("shows what is quoted and says confirming saves it, with a cancel rather than a reject", () => {
+    const waiting: IspPending = { action: "edit", kind: "username", stage: "await_confirm", value: "ankiun120", nonce: "abcdef123456", lang: "ar", extra: { field: "phone" } };
+    const message = ispConfirmMessage(waiting, "الاسم: Test\nالتلفون: -\nبيصير: 70123456");
+    const body = (message.interactive as { body: { text: string } }).body.text;
+    expect(body).toContain("تعديل بيانات الزبون");
+    expect(body).toContain("بيصير: 70123456");
+    expect(body).toContain("بينحفظ بـ PI");
+    expect((message.interactive as { action: { buttons: { reply: { title: string } }[] } }).action.buttons.map((b) => b.reply.title)).toEqual(["تأكيد", "إلغاء"]);
+  });
+
+  it("knows a detail tap only for the nine details", () => {
+    expect(parseIspTap("isp:f:abcdef123456:address")).toEqual({ type: "field", nonce: "abcdef123456", field: "address" });
+    for (const id of ["isp:f:abcdef123456:price", "isp:f:abcdef123456:discount", "isp:f:abcdef123456:service", "isp:f:ab:name", "isp:f:abcdef123456:"]) {
+      expect(parseIspTap(id), id).toBeNull();
+    }
+  });
+
+  it("does nothing for a detail tap when no edit waits", () => {
+    expect(ispStep(null, tap("isp:f:abcdef123456:name"), nonce)).toMatchObject({ run: null, pending: null });
+    const other: IspPending = { action: "renew", kind: "username", stage: "await_confirm", value: "ankiun120", nonce: "abcdef123456", lang: "ar" };
+    expect(ispStep(other, tap("isp:f:abcdef123456:name"), nonce).run).toBeNull();
   });
 });

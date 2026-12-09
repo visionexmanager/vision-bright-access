@@ -12,6 +12,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { PiClient, type PiClientOptions } from "./providers/pi/client.js";
 import { PI_CONTRACT } from "./providers/pi/contract.js";
 import { mapCustomer, mapService, unwrapList, unwrapObject } from "./providers/pi/mapper.js";
+import { cleanEditValue, currentValue, differingKeys, editBody, editBodyKey, isEditBody, isEditField, readRecord, type EditField, type PiRecord } from "./edit.js";
 
 export interface Subscriber {
   username: string;
@@ -112,6 +113,12 @@ export function writeClient(o: PiClientOptions): PiClient {
         if (sound && typeof u.service === "number" && isServiceId(u.service) && sent === exact) {
           return f(url, init);
         }
+      }
+      // The panel's own save of one subscriber: the whole form, as it sends it. Any other body is refused.
+      if (method === "PUT" && pathname === NEW_USER_PATH) {
+        const sent = String(init?.body ?? "");
+        const body = JSON.parse(sent) as unknown;
+        if (isEditBody(body) && sent === JSON.stringify(body)) return f(url, init);
       }
       if (method === "POST" && pathname === BULK_PATH) {
         const sent = String(init?.body ?? "");
@@ -341,6 +348,87 @@ export async function createUser(pi: PiClient, drafts: Drafts, value: string, no
   const after = await search(pi, "username", value).catch(() => null);
   if (!after?.length) return { ok: false, reason: "unsure" };
   return { ok: true, found: 1, username: value, name: draft.name, plan: draft.plan, total: draft.total };
+}
+
+/** A change to one detail, held until the confirm. In memory only: a password may be in it. */
+export type Edits = Map<string, { field: EditField; value: string; print: string; at: number }>;
+export type EditAnswer = ({ ok: true; found: number; field?: EditField; before?: string; after?: string } & Partial<Who>) | { ok: false; reason: string; message?: string };
+
+const printOf = (body: Record<string, unknown>) => createHash("sha256").update(JSON.stringify(body)).digest("hex");
+const EDIT_USERNAME = /^[A-Za-z0-9._@-]{1,64}$/;
+
+/** The subscriber's record as PI's own edit page loads it. Null: no answer. "gone": no such account. */
+async function recordOf(pi: PiClient, username: string): Promise<PiRecord | null | "gone"> {
+  const record = readRecord(await pi.get(NEW_USER_PATH, { username }));
+  if (!record) return null;
+  return String(record.info.username ?? "").toLowerCase() === username.toLowerCase() ? record : "gone";
+}
+
+const whoOfRecord = (record: PiRecord): Who => ({ username: String(record.info.username), name: text(record.info.shortname, 80) });
+
+/** What would change, and nothing sent: held for the confirm. The password is never in the answer. */
+export async function editQuote(
+  pi: PiClient,
+  edits: Edits,
+  username: string,
+  asked: { field?: unknown; text?: unknown },
+  now = Date.now(),
+): Promise<EditAnswer> {
+  const key = username.toLowerCase();
+  edits.delete(key);
+  if (!EDIT_USERNAME.test(username) || !isEditField(asked.field)) return { ok: false, reason: "bad_user" };
+  const field = asked.field;
+  const value = cleanEditValue(field, asked.text);
+  if (value === null) return { ok: false, reason: "bad_value" };
+  const record = await recordOf(pi, username);
+  if (record === null) return { ok: false, reason: "unavailable" };
+  if (record === "gone") return { ok: true, found: 0 };
+  const unchanged = editBody(record);
+  const changed = editBody(record, field, value);
+  // Only the one key may differ, and the record must be one the panel's form would accept.
+  if (!unchanged || !changed) return { ok: false, reason: "unsupported_shape" };
+  const current = currentValue(record, field);
+  if (current === value) return { ok: false, reason: "unchanged" };
+  const differs = differingKeys(unchanged, changed);
+  if (differs.length !== 1 || differs[0] !== editBodyKey(field)) return { ok: false, reason: "unsupported_shape" };
+  // Drafts nobody confirmed are dropped, password and all.
+  for (const [other, draft] of edits) if (now - draft.at > QUOTE_MINUTES * 60_000) edits.delete(other);
+  edits.set(key, { field, value, print: printOf(unchanged), at: now });
+  const shown = field === "password" ? {} : { before: current, after: value };
+  return { ok: true, found: 1, ...whoOfRecord(record), field, ...shown };
+}
+
+/**
+ * Saves the drafted change, once, and says so only when the record then holds exactly what was sent.
+ * Anything that moved since the quote, or does not read back the same, is not called done.
+ */
+export async function editSend(pi: PiClient, edits: Edits, username: string, now = Date.now()): Promise<EditAnswer> {
+  const key = username.toLowerCase();
+  const draft = edits.get(key);
+  // Spent here, with no await in between, so a second confirm finds nothing.
+  edits.delete(key);
+  if (!draft || now - draft.at > QUOTE_MINUTES * 60_000) return { ok: false, reason: "quote_expired" };
+  const record = await recordOf(pi, username);
+  if (record === null) return { ok: false, reason: "unavailable" };
+  if (record === "gone") return { ok: true, found: 0 };
+  const unchanged = editBody(record);
+  const body = editBody(record, draft.field, draft.value);
+  if (!unchanged || !body || printOf(unchanged) !== draft.print) return { ok: false, reason: "record_changed" };
+  const differs = differingKeys(unchanged, body);
+  if (differs.length !== 1 || differs[0] !== editBodyKey(draft.field)) return { ok: false, reason: "unsupported_shape" };
+  let reply: Reply = null;
+  try {
+    reply = (await pi.request("PUT", NEW_USER_PATH, { body })) as Reply;
+  } catch (error) {
+    // A 4xx is PI saying no. Anything else may have gone through.
+    if (/-> 4\d\d$/.test((error as Error).message)) return { ok: false, reason: "pi_refused" };
+  }
+  if (reply?.success === false) return refused(reply.message);
+  const after = await recordOf(pi, username).catch(() => null);
+  const saved = after && after !== "gone" ? editBody(after) : null;
+  if (!saved || JSON.stringify(saved) !== JSON.stringify(body)) return { ok: false, reason: "unsure" };
+  const shown = draft.field === "password" ? {} : { after: draft.value };
+  return { ok: true, found: 1, ...whoOfRecord(after as PiRecord), field: draft.field, ...shown };
 }
 
 const digest = (s: string) => createHash("sha256").update(s).digest();
@@ -929,6 +1017,14 @@ export const handleNewUser =
         : step === "draft"
           ? newUserDraft(pi, drafts, value, { name: body.name, password: body.password, service, phone: body.phone, address: body.address })
           : createUser(pi, drafts, value),
+    );
+
+/** POST /editquote (read only), /edit. By username only. */
+export const handleEdit =
+  (step: "quote" | "send", edits: Edits) =>
+  (pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<EditAnswer>> =>
+    handle(expectedToken, offeredToken, rawBody, ["username"], (_kind, value, _choice, body) =>
+      step === "quote" ? editQuote(pi, edits, value, { field: body.field, text: body.text }) : editSend(pi, edits, value),
     );
 
 /** POST /speeds. */

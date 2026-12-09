@@ -29,7 +29,7 @@ export type IspLang = "ar" | "en";
 
 // A WhatsApp list holds ten rows: nine here and "more", which opens the rest.
 const FIRST_PAGE = ["summary", "expiring", "status", "ping", "plans", "renew", "resetmac", "disconnect", "resetfup"] as const;
-const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders"] as const;
+const MORE_PAGE = ["sessions", "renewcheck", "inactive", "activate", "adddays", "newuser", "refill", "addon", "reminders", "edit"] as const;
 export const ISP_ACTIONS = [...FIRST_PAGE, ...MORE_PAGE] as const;
 /** The two buttons under the reminders' status. */
 const REMINDER_SWITCHES = ["remindon", "remindoff"] as const;
@@ -43,13 +43,29 @@ const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", 
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring", "reminders", "remindoff"]);
 
 /** These ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["edit", "refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
 
 /** Charged for by PI: the price is asked first and shown with the confirm. */
 const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice", "adddays", "refill", "addon"]);
 
 /** Bought from a list: the list is shown first, and the pick is priced. */
 const PICKED: Partial<Record<IspAction, IspSpeedMode>> = { refill: "f", addon: "a" };
+
+/** The details the desk edits: not money. The bridge holds the same list and checks every value. */
+export const ISP_EDIT_FIELDS = ["name", "address", "phone", "email", "note", "password", "region", "nationality", "building"] as const;
+export type IspEditField = (typeof ISP_EDIT_FIELDS)[number];
+export const ISP_EDIT_LABEL: Record<IspEditField, Record<IspLang, string>> = {
+  name: { ar: "الاسم", en: "Name" },
+  address: { ar: "العنوان", en: "Address" },
+  phone: { ar: "التلفون", en: "Phone" },
+  email: { ar: "الإيميل", en: "Email" },
+  note: { ar: "الملاحظة", en: "Note" },
+  password: { ar: "كلمة السر", en: "Password" },
+  region: { ar: "المنطقة", en: "Region" },
+  nationality: { ar: "الجنسية", en: "Nationality" },
+  building: { ar: "المبنى", en: "Building" },
+};
+const isEditField = (v: unknown): v is IspEditField => typeof v === "string" && (ISP_EDIT_FIELDS as readonly string[]).includes(v);
 
 /** The day counts offered; any other from 1 to 365 can be typed. */
 const DAY_CHOICES = [1, 2, 3, 5, 7, 10, 15, 30] as const;
@@ -81,12 +97,13 @@ export interface IspPending {
   nonce: string;
   lang: IspLang;
   /** A new account's answers so far. Never its password. */
-  extra?: { name?: string; phone?: string; address?: string; service?: number; ready?: boolean } | null;
+  extra?: { name?: string; phone?: string; address?: string; service?: number; ready?: boolean; field?: IspEditField } | null;
 }
 
 /** The password is asked for last and is never part of the waiting step. */
 export const ispAwaitsPassword = (pending: IspPending): boolean =>
-  pending.action === "newuser" && pending.stage === "await_value" && pending.extra?.service !== undefined;
+  pending.stage === "await_value" &&
+  ((pending.action === "newuser" && pending.extra?.service !== undefined) || (pending.action === "edit" && pending.extra?.field === "password"));
 
 /** What to run once the owner has confirmed. */
 export interface IspRequest {
@@ -107,6 +124,9 @@ export interface IspRequest {
   phone?: string;
   address?: string;
   password?: string;
+  /** An edit: which detail, and what it becomes (asked once; the confirm names only the detail). */
+  field?: string;
+  text?: string;
 }
 
 export type IspResult =
@@ -142,6 +162,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   activate: { ar: "تفعيل الحساب", en: "Activate account" },
   adddays: { ar: "إضافة أيام", en: "Add days" },
   newuser: { ar: "مستخدم جديد", en: "New user" },
+  edit: { ar: "تعديل بيانات الزبون", en: "Edit details" },
   resetfup: { ar: "تصفير الاستهلاك", en: "Reset FUP" },
   status: { ar: "حالة الزبون", en: "Customer status" },
 };
@@ -166,6 +187,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   activate: { ar: "يرجّع حساب موقوف", en: "Brings a suspended account back" },
   adddays: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   newuser: { ar: "إنشاء حساب لزبون", en: "Create a customer's account" },
+  edit: { ar: "الاسم، العنوان، التلفون، وغيرها", en: "Name, address, phone and more" },
   resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
   status: { ar: "قراءة فقط", en: "Read only" },
 };
@@ -200,6 +222,10 @@ const T = {
   replyHint: { ar: "أو اكتب: تأكيد / رفض", en: "Or type: confirm / reject" },
   cancelled: { ar: "تم الإلغاء. لم يتغير شيء.", en: "Cancelled. Nothing was changed." },
   expired: { ar: "انتهت صلاحية هذه الخطوة. اكتب /isp للبدء من جديد.", en: "That step has expired. Type /isp to start again." },
+  askEditField: { ar: "شو بدك تعدّل؟", en: "What do you want to edit?" },
+  editFieldsButton: { ar: "اختار", en: "Choose" },
+  editSaves: { ar: "إذا أكّدت، بينحفظ بـ PI.", en: "Confirming saves it in PI." },
+  badEditValue: { ar: "اكتب القيمة الجديدة (حتى 254 حرف).", en: "Type the new value (up to 254 characters)." },
   nothingWaiting: { ar: "لا توجد عملية بانتظارك. اكتب /isp.", en: "Nothing is waiting. Type /isp." },
   notConnected: {
     ar: "خدمة الإنترنت غير موصولة بعد، فلم أنفّذ شيئًا.",
@@ -306,6 +332,7 @@ export const ispSpeedsId = (nonce: string, page = 0): string => `${ID_PREFIX}v:$
 export const ispSpeedId = (nonce: string, mode: IspSpeedMode, service: number): string => `${ID_PREFIX}s:${nonce}:${mode}:${service}`;
 export const ispDaysId = (nonce: string, days: number): string => `${ID_PREFIX}d:${nonce}:${days}`;
 export const ispDayListId = (nonce: string): string => `${ID_PREFIX}w:${nonce}`;
+export const ispFieldId = (nonce: string, field: IspEditField): string => `${ID_PREFIX}f:${nonce}:${field}`;
 export const ISP_CANCEL_ID = `${ID_PREFIX}x`;
 
 export type IspTap =
@@ -318,6 +345,7 @@ export type IspTap =
   | { type: "speed"; nonce: string; mode: IspSpeedMode; service: number }
   | { type: "days"; nonce: string; days: number }
   | { type: "daylist"; nonce: string }
+  | { type: "field"; nonce: string; field: IspEditField }
   | { type: "cancel" };
 
 /** What a tapped id is, or null when it is not one of this desk's. */
@@ -347,6 +375,8 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   if (days && Number(days[2]) <= 365) return { type: "days", nonce: days[1], days: Number(days[2]) };
   const dayList = /^isp:w:([A-Za-z0-9]{6,32})$/.exec(value);
   if (dayList) return { type: "daylist", nonce: dayList[1] };
+  const detail = /^isp:f:([A-Za-z0-9]{6,32}):([a-z]{2,12})$/.exec(value);
+  if (detail && isEditField(detail[2])) return { type: "field", nonce: detail[1], field: detail[2] };
   return null;
 }
 
@@ -490,6 +520,9 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
   } else if (pending.action === "newuser") {
     if (quoted) lines.push(quoted);
     lines.push(t(T.creates, lang));
+  } else if (pending.action === "edit") {
+    if (quoted) lines.push(quoted);
+    lines.push(t(T.editSaves, lang));
   }
   const body = clip(lines.join("\n"), 1024);
   const speeds = HAS_SPEEDS.has(pending.action);
@@ -509,13 +542,39 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
         buttons: [
           { type: "reply", reply: { id: ispConfirmId(pending.nonce), title: t(T.confirm, lang) } },
           ...(other ? [{ type: "reply" as const, reply: other }] : []),
-          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(other || pending.action === "newuser" ? T.cancel : T.reject, lang) } },
+          { type: "reply", reply: { id: ispRejectId(pending.nonce), title: t(other || pending.action === "newuser" || pending.action === "edit" ? T.cancel : T.reject, lang) } },
         ],
       },
     },
     text: `${body}\n\n${t(T.replyHint, lang)}`,
   };
 }
+
+/** Which detail to edit: nine details and cancel. */
+export function ispEditFieldsMessage(pending: IspPending): Tappable {
+  const { lang, nonce } = pending;
+  const rows = [
+    ...ISP_EDIT_FIELDS.map((field) => ({ id: ispFieldId(nonce, field), title: clip(t(ISP_EDIT_LABEL[field], lang), 24) })),
+    { id: ispRejectId(nonce), title: t(T.cancel, lang) },
+  ];
+  const body = `${t(T.askEditField, lang)}\n${pending.value ?? ""}`;
+  return {
+    interactive: {
+      type: "list",
+      header: { type: "text", text: t(ACTION_LABEL.edit, lang) },
+      body: { text: clip(body, 1024) },
+      action: { button: t(T.editFieldsButton, lang), sections: [{ title: t(ACTION_LABEL.edit, lang), rows }] },
+    },
+    text: [body, ...rows.map((row) => row.title)].join("\n"),
+  };
+}
+
+/** What to type for the chosen detail. */
+const askEditValue = (field: IspEditField, lang: IspLang): string => {
+  const label = t(ISP_EDIT_LABEL[field], lang);
+  if (field === "password") return lang === "ar" ? `اكتب ${label} الجديدة (4 إلى 32 حرف بلا فراغ). ما رح تنعرض ولا تنحفظ بسجل.` : `Type the new ${label.toLowerCase()} (4 to 32 characters, no spaces). It is not shown or logged.`;
+  return lang === "ar" ? `اكتب ${label} الجديد. اكتب - لتفضّيه.` : `Type the new ${label.toLowerCase()}. Type - to clear it.`;
+};
 
 /** The plans to choose from. Ten rows at most: eight plans, "more" when there are others, and cancel. */
 export function ispSpeedsMessage(pending: IspPending, speeds: IspSpeeds, page = 0): Tappable {
@@ -616,6 +675,31 @@ const askPlans = (pending: IspPending, page = 0): IspStep => ({
   reply: null,
   run: { action: "newuser", kind: pending.kind, value: pending.value ?? "", quote: true, speeds: true, page },
 });
+
+/** "Edit details", one typed answer at a time: the username, a tap on the detail, the new value, the confirm. */
+function editText(pending: IspPending, text: string, answer: IspTypedAnswer, newNonce: () => string): IspStep {
+  const { lang } = pending;
+  if (pending.stage === "await_confirm") {
+    if (answer === "reject") return idle(t(T.cancelled, lang), null);
+    if (answer === "confirm" && pending.value && pending.extra?.field) {
+      return { pending: null, reply: null, run: { action: "edit", kind: "username", value: pending.value, field: pending.extra.field } };
+    }
+    return idle(ispConfirmMessage(pending), pending);
+  }
+  if (!pending.value) {
+    const value = cleanIdentifier("username", text);
+    if (!value) return idle(t(T.badUsername, lang), pending);
+    const next: IspPending = { ...pending, value, extra: {}, nonce: newNonce() };
+    return idle(ispEditFieldsMessage(next), next);
+  }
+  // A detail is chosen by a tap; typing here just asks again.
+  const field = pending.extra?.field;
+  if (!field) return idle(ispEditFieldsMessage(pending), pending);
+  if (!text.trim() || text.length > 254) return idle(t(T.badEditValue, lang), pending);
+  const next: IspPending = { ...pending, stage: "await_confirm", nonce: newNonce() };
+  // The new value goes to the bridge once, with the question, and is kept nowhere here.
+  return { pending: next, reply: null, run: { action: "edit", kind: "username", value: pending.value, quote: true, field, text } };
+}
 
 /** "-" or the word for it leaves an optional field empty. */
 const SKIP = /^(-|ـ|تخطي|تخطّي|skip)$/i;
@@ -741,6 +825,14 @@ export function ispStep(
 
     if (!pending) return idle(t(wasExpired ? T.expired : T.nothingWaiting, lang), null);
 
+    if (tap.type === "field") {
+      if (pending.action !== "edit" || pending.stage !== "await_value" || !pending.value || pending.extra?.field || tap.nonce !== pending.nonce) {
+        return idle(t(T.expired, lang), pending);
+      }
+      const next: IspPending = { ...pending, extra: { field: tap.field }, nonce: newNonce() };
+      return idle(askEditValue(tap.field, pending.lang), next);
+    }
+
     if (tap.type === "kind") {
       if (pending.stage !== "await_kind") return idle(t(T.nothingWaiting, lang), pending);
       const next: IspPending = { ...pending, kind: tap.kind, stage: "await_value", value: null };
@@ -792,7 +884,7 @@ export function ispStep(
     return {
       pending: null,
       reply: null,
-      run: { action: pending.action, kind: pending.kind, value: pending.value },
+      run: { action: pending.action, kind: pending.kind, value: pending.value, ...(pending.action === "edit" ? { field: pending.extra?.field } : {}) },
     };
   }
 
@@ -801,6 +893,7 @@ export function ispStep(
   if (!pending) return idle(t(wasExpired ? T.expired : T.nothingWaiting, lang), null);
   if (answer === "cancel") return idle(t(T.cancelled, lang), null);
   if (pending.action === "newuser") return newUserText(pending, input.text, newNonce);
+  if (pending.action === "edit") return editText(pending, input.text, answer, newNonce);
   if (pending.action === "remindon" && pending.stage === "await_value") {
     const pay = ispPayNumber(input.text);
     if (!pay) return idle(t(T.badPayNumber, lang), pending);

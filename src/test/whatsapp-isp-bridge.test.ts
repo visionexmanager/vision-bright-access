@@ -234,3 +234,52 @@ describe("the ISP desk's connected executor", () => {
     expect(checkIspRequest({ kind: "name", value: "x".repeat(81) }).ok).toBe(false);
   });
 });
+
+describe("the ISP desk's executor: editing a detail", () => {
+  const quoteRequest = { action: "edit", kind: "username", value: "cust1", field: "address", text: "Main St", quote: true } as const;
+  const sendRequest = { action: "edit", kind: "username", value: "cust1", field: "address" } as const;
+
+  it("asks the quote and the save on their own routes, and the save carries no value", async () => {
+    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", name: "Test One", field: "address", before: "", after: "Main St" });
+    const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
+    expect(await run(quoteRequest)).toEqual({ ok: true, detail: "Username: cust1\nName: Test One\nAddress: empty\nBecomes: Main St" });
+    expect(await run(sendRequest)).toEqual({ ok: true, detail: "Username: cust1\nName: Test One\nSaved. Address: Main St" });
+    const [first, second] = fetchImpl.mock.calls as unknown as [string, RequestInit][][];
+    expect((first as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/editquote");
+    expect((second as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/edit");
+    expect(JSON.parse(String(((first as unknown as [string, RequestInit])[1]).body))).toMatchObject({ kind: "username", value: "cust1", field: "address", text: "Main St" });
+    expect(JSON.parse(String(((second as unknown as [string, RequestInit])[1]).body)).text).toBeUndefined();
+  });
+
+  it("never words a password, and says only that it changes", async () => {
+    const fetchImpl = answer({ ok: true, found: 1, username: "cust1", field: "password" });
+    const run = ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
+    const quoted = await run({ ...quoteRequest, field: "password", text: "NewPass999" });
+    const saved = await run({ ...sendRequest, field: "password" });
+    expect(quoted).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nكلمة السر رح تتغيّر (ما بتنعرض)." });
+    expect(saved).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nتم تغيير كلمة السر." });
+  });
+
+  it("words the refusals, and treats a lost answer to a save as unsure", async () => {
+    const reasons = async (reason: string, request: typeof sendRequest | typeof quoteRequest) =>
+      ispExecutor("en", { read, fetchImpl: answer({ ok: false, reason }) as unknown as typeof fetch })(request);
+    expect(await reasons("unchanged", quoteRequest)).toMatchObject({ ok: false, reason: "refused", detail: expect.stringContaining("nothing to change") });
+    expect(await reasons("unsupported_shape", quoteRequest)).toMatchObject({ ok: false, reason: "refused", detail: expect.stringContaining("nothing was sent") });
+    expect(await reasons("record_changed", sendRequest)).toEqual({ ok: false, reason: "stale" });
+    expect(await reasons("quote_expired", sendRequest)).toEqual({ ok: false, reason: "stale" });
+    expect(await reasons("unsure", sendRequest)).toEqual({ ok: false, reason: "unsure" });
+    const lost = vi.fn(async () => { throw new Error("network"); });
+    expect(await ispExecutor("en", { read, fetchImpl: lost as unknown as typeof fetch })(sendRequest)).toEqual({ ok: false, reason: "unsure" });
+    expect(await ispExecutor("en", { read, fetchImpl: lost as unknown as typeof fetch })(quoteRequest)).toEqual({ ok: false, reason: "failed" });
+  });
+
+  it("is by exact username only, and the processor passes the detail and its value on, bounded", () => {
+    expect(ISP_ROUTES["/isp/editquote"]).toEqual({ bridge: "/editquote", kinds: ["username"] });
+    expect(ISP_ROUTES["/isp/edit"]).toEqual({ bridge: "/edit", kinds: ["username"] });
+    expect(checkIspRequest({ kind: "username", value: "cust1", field: "address", text: "Main St" }, ["username"])).toEqual({ ok: true, kind: "username", value: "cust1", field: "address", text: "Main St" });
+    for (const bad of [{ field: "price" }, { field: "discount", text: "1" }, { field: "address", text: "" }, { field: "address", text: "x".repeat(255) }, { field: "address", text: 5 }]) {
+      expect(checkIspRequest({ kind: "username", value: "cust1", ...bad }, ["username"]), JSON.stringify(bad)).toEqual({ ok: false, reason: "bad_value" });
+    }
+    expect(checkIspRequest({ kind: "name", value: "Test One", field: "address", text: "x" }, ["username"])).toEqual({ ok: false, reason: "bad_kind" });
+  });
+});
