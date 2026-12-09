@@ -28,7 +28,7 @@ name: Deploy inverter Alexa skill
 #   INVERTER_SWITCH_OFF_URL, _ON_URL            optional: two secret URLs that run Alexa
 #                                               routines switching the heavy loads. Without
 #                                               both, nothing can be switched
-#   INVERTER_SWITCH_HOURS                       optional: "8-17", when it may switch back on
+#   INVERTER_SWITCH_HOURS                       optional: "8-17", fixed hours for switching back on (default: sunrise+1h to sunset-75min from INVERTER_LOCATION)
 #
 # The repository is public and these logs are world-readable. Nothing here prints
 # a secret, a reading or a serial number; `probe` prints reading TITLES only.

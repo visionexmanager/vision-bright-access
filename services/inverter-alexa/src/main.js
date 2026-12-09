@@ -12,6 +12,7 @@ import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
 import { telegram } from "./telegram.js";
+import { sunWindow } from "./sun.js";
 import { parseLocation, Weather } from "./weather.js";
 
 const config = configFromEnv();
@@ -67,7 +68,8 @@ if (alertsOn) {
   const loadSwitch = new LoadSwitch({
     offUrl: config.switchOffUrl,
     onUrl: config.switchOnUrl,
-    hours: parseHours(config.switchHours),
+    // Hours typed by the owner win; otherwise the sun decides, like the Alexa schedule.
+    hours: config.switchHours || !place ? parseHours(config.switchHours) : sunWindow(place.latitude, place.longitude),
     file: join(config.stateDir, "switch.json"),
     log,
   });

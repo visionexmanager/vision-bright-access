@@ -50,9 +50,9 @@ function room(r, sky, heavy) {
 
 export class LoadSwitch {
   /**
-   * @param {{offUrl?:string, onUrl?:string, hours?:number[], file?:string,
+   * @param {{offUrl?:string, onUrl?:string, hours?:number[]|((at:number)=>object|null), file?:string,
    *          fetchImpl?:typeof fetch, log?:(event:object)=>void}} [options]
-   *   hours: when it may be switched back on.
+   *   hours: when it may be switched back on: [from, to] hours, or `sunWindow()`.
    */
   constructor({ offUrl = "", onUrl = "", hours = [8, 17], file = "", fetchImpl = fetch, log = () => {} } = {}) {
     this.urls = { off: httpsUrl(offUrl), on: httpsUrl(onUrl) };
@@ -187,8 +187,11 @@ export class LoadSwitch {
     }
 
     if (data.cut?.checked) {
-      const [from, to] = this.hours;
-      const inHours = hour >= from && hour < to;
+      // Fixed hours, or a window that follows the sun (a function of the time).
+      const span = typeof this.hours === "function" ? this.hours(at) : null;
+      const [from, to] = span ? [span.fromText, span.toText] : Array.isArray(this.hours) ? this.hours : [8, 17];
+      const inHours = span ? at >= span.from && at < span.to : hour >= from && hour < to;
+      const late = span ? at >= span.to : hour >= to;
       const wait = Math.min(MIN_OFF_MINUTES * 2 ** Math.max(data.cuts - 1, 0), MAX_OFF_MINUTES);
       const reason = room(r, sky, data.cut.heavy);
       const ready = Boolean(reason) && inHours && data.cuts < MAX_CUTS_A_DAY && at - data.cut.at >= wait * MINUTE;
@@ -202,7 +205,7 @@ export class LoadSwitch {
           this.failedOn = true;
           say("ما قدرت رجّع شغّل المفتاح. بجرّب كمان مرة، أو شغّلو إنت.", true);
         }
-      } else if (!inHours && hour >= to && !data.cut.nightSaid) {
+      } else if (!inHours && late && !data.cut.nightSaid) {
         data.cut.nightSaid = true;
         say(`المفتاح بعدو مطفي. ما برجّع شغّلو بعد الساعة ${to}، بس من ${from} بكرا. إذا بدك ياه هلق، اكبس «شغّل المفتاح».`);
       }
