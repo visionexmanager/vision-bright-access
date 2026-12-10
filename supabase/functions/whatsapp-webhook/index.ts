@@ -22,6 +22,8 @@ import { isBareOrdersReply, ownerOrderMessage, parseOrderButton } from "../_shar
 import {
   ISP_PENDING_MINUTES,
   ispAwaitsPassword,
+  ispCategoriesMessage,
+  ispCategoryMessage,
   ispConfirmMessage,
   ispExpiringPicker,
   ispFollowUp,
@@ -815,7 +817,7 @@ async function handleIspOwner(
       ? ispRecentResult(await ispRecentRead(db), lang)
       : reminding
         ? await ispReminderDesk(db, step.run.action, step.run.value, lang)
-        : await ispExecutor(lang, { hideMoney: who.staff }, !who.staff && (step.run.action === "expiring" || step.run.action === "lapsed") ? await ispNoticedRecently(db) : undefined)(step.run);
+        : await ispExecutor(lang, { hideMoney: who.staff }, !who.staff && ["expiring", "lapsed", "category"].includes(step.run.action) ? await ispNoticedRecently(db) : undefined)(step.run);
     if (!who.staff && !("reason" in result) && step.run.kind === "username" && !step.run.quote && !step.run.speeds) {
       await ispRecentRemember(db, step.run.value);
     }
@@ -825,6 +827,10 @@ async function handleIspOwner(
       entity_id: null,
       metadata: { action: step.run.action, kind: step.run.kind, ok: !("reason" in result), reason: "reason" in result ? result.reason : null },
     });
+    if (step.run.action === "category" && !("reason" in result) && result.listed) {
+      if (canSend) await sendTappable(dest, ispCategoryMessage(result.listed, lang));
+      return true;
+    }
     if (step.run.action === "reminders" && !("reason" in result) && result.detail) {
       if (canSend) await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, ispReminderMessage(result.detail, result.enabled === true, lang));
       return true;
@@ -856,6 +862,10 @@ async function handleIspOwner(
       const pickable = ["expiring", "lapsed", "find", "recent"].includes(step.run.action);
       const picker = done && pickable && "customers" in result && result.customers ? ispExpiringPicker(result.customers, lang) : null;
       if (picker) await sendTappable(dest, picker);
+      // The summary goes on: each of its groups can be opened and worked on.
+      if (done && !who.staff && step.run.action === "summary" && "counts" in result && result.counts) {
+        await sendTappable(dest, ispCategoriesMessage(result.counts, lang));
+      }
       // A renewal that went through: the customer's good news, ready to send.
       if (done && !who.staff && step.run.action === "renew" && !step.run.quote && !step.run.speeds) {
         await ispNoticeDesk(db, who.key, step.run.value, "renewed", lang, undefined, dest);

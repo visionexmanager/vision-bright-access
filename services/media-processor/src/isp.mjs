@@ -14,6 +14,7 @@ export const ISP_ROUTES = {
   "/isp/ping": { bridge: "/ping", kinds: ["username", "name"] },
   "/isp/summary": { bridge: "/summary", kinds: [] },
   "/isp/due": { bridge: "/due", kinds: [] },
+  "/isp/list": { bridge: "/list", kinds: ["category"] },
   "/isp/lapsed": { bridge: "/lapsed", kinds: [] },
   "/isp/find": { bridge: "/find", kinds: ["name"] },
   "/isp/password": { bridge: "/password", kinds: ["username"] },

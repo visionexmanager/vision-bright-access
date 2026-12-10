@@ -11,7 +11,7 @@
 
 import { processorConfig } from "./whatsappProcessor.ts";
 import type { IspList } from "./whatsappIspReminder.ts";
-import { ISP_EDIT_LABEL, ispDayLabel, type IspExecutor, type IspLang, type IspResult } from "./whatsappIspOwner.ts";
+import { ISP_CATEGORIES, ISP_EDIT_LABEL, ispDayLabel, type IspCategory, type IspCounts, type IspExecutor, type IspLang, type IspResult } from "./whatsappIspOwner.ts";
 
 type EnvReader = (name: string) => string | undefined;
 
@@ -78,6 +78,11 @@ export interface IspBridgeAnswer {
   phone?: string;
   address?: string;
   speeds?: { id: number; name: string; price?: string }[];
+  /** One page of a summary group. */
+  category?: IspCategory;
+  page?: number;
+  pages?: number;
+  customers?: { username: string; name?: string; days?: number }[];
   sessions?: { start: string; duration?: string; total?: string }[];
 }
 
@@ -198,6 +203,20 @@ function ispMarkNoticed(answer: IspBridgeAnswer, noticed: ReadonlySet<string> | 
   const mark = <A extends { username: string; name?: string }>(list: A[] | undefined) =>
     list?.map((c) => (noticed.has(c.username) ? { ...c, name: c.name ? `${c.name} ${note}` : note } : c));
   return { ...answer, expiring: mark(answer.expiring), lapsed: mark(answer.lapsed) };
+}
+
+/** The summary's numbers by group, for the list that opens each. */
+function ispCountsOf(answer: IspBridgeAnswer): IspCounts {
+  const given: IspCounts = {
+    online: answer.online,
+    offline: answer.offline,
+    active: answer.active,
+    expired: answer.expired,
+    suspended: answer.suspended,
+    cancelled: answer.cancelled,
+    expiring: answer.expiringTotal,
+  };
+  return Object.fromEntries(Object.entries(given).filter(([, n]) => typeof n === "number"));
 }
 
 /** A search by name: how many, and the first few to pick from. */
@@ -358,13 +377,16 @@ export function ispExecutor(
     const charging = (priced || switching || creating || editing) && !request.quote && !request.speeds;
     const list = action === "summary" || action === "expiring" || action === "lapsed";
     const finding = action === "find" && kind === "name";
+    const browsing = action === "category" && (ISP_CATEGORIES as readonly string[]).includes(request.value);
     const reads = list || finding || action === "status" || action === "ping";
     const change = Object.keys(AFTER_CHANGE).includes(action) && kind === "username";
     // Asked by exact username only.
     const one = (action === "renewcheck" || action === "plans" || action === "sessions" || action === "showpass") && kind === "username";
-    if (!reads && !change && !one && !priced && !switching && !creating && !editing) return { ok: false, reason: "unsupported" };
+    if (!reads && !browsing && !change && !one && !priced && !switching && !creating && !editing) return { ok: false, reason: "unsupported" };
     // The renewal check is the renewal's quote, and nothing after it.
-    const route = action === "lapsed"
+    const route = browsing
+      ? "list"
+      : action === "lapsed"
       ? "lapsed"
       : list
       ? "summary"
@@ -391,7 +413,8 @@ export function ispExecutor(
           "x-isp-token": token,
         },
         body: JSON.stringify(
-          list ? {} : { kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password, phone: request.phone, address: request.address, field: request.field, text: request.text },
+          // The page of a group rides in the number a plan's choice uses.
+          list ? {} : browsing ? { kind: "category", value: request.value, service: request.page ?? 1 } : { kind, value: request.value, service: request.service, days: request.days, name: request.name, password: request.password, phone: request.phone, address: request.address, field: request.field, text: request.text },
         ),
         signal: controller.signal,
       });
@@ -425,7 +448,14 @@ export function ispExecutor(
       if (!response.ok || answer.ok !== true) {
         return { ok: false, reason: answer.reason === "not_configured" ? "not_connected" : "failed" };
       }
-      if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang, !deps.hideMoney) };
+      if (browsing) {
+        const marked = ispMarkNoticed({ ok: true, expiring: answer.customers as IspBridgeAnswer["expiring"] }, noticed, lang);
+        return {
+          ok: true,
+          listed: { category: request.value as IspCategory, total: answer.total ?? 0, page: answer.page ?? 1, pages: answer.pages ?? 1, customers: marked.expiring ?? [] },
+        };
+      }
+      if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang, !deps.hideMoney), counts: ispCountsOf(answer) };
       if (action === "expiring" || action === "lapsed") {
         const marked = ispMarkNoticed(answer, noticed, lang);
         return action === "expiring"
