@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { charge, due, handleDue, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, createUser, newUserDraft, newUserPlans, type Drafts, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
+import { categoryList, charge, due, handleDue, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, createUser, newUserDraft, newUserPlans, type Drafts, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -764,5 +764,59 @@ describe("ISP bridge: ping", () => {
   it("falls back to the message, and does not call a refusal a success", async () => {
     expect((await run({ success: true, message: "Alive", body: {} })).answer).toMatchObject({ lines: ["Alive"] });
     expect((await run({ success: false, message: "no" })).answer).toEqual({ ok: false, reason: "pi_refused" });
+  });
+});
+
+describe("ISP bridge: one group of the summary", () => {
+  const now = new Date("2026-12-10T09:00:00Z");
+  // As PI lists them: `status` is a colour, the state is in 0/1 flags.
+  const row = (username: string, expire: string, status = "green") => ({ username, shortname: username, expire_datetime: expire, status, expired: 0, system_blocked: 0, line_cancelled: 0 });
+  const rows = [
+    ...Array.from({ length: 9 }, (_, i) => row(`run${i}`, "2027-01-15 00:00:00")),
+    row("soon", "2026-12-12 00:00:00"),
+    { ...row("old", "2026-11-01 00:00:00", "yellow"), expired: 1 },
+    { ...row("late", "2026-12-08 00:00:00", "yellow"), expired: 1 },
+    row("held", "2027-01-15 00:00:00", "grey"),
+  ];
+  const asked: string[] = [];
+  const client = (data: unknown[] = rows) =>
+    readOnlyClient({
+      baseUrl: "https://pi.example.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: unknown) => {
+        const at = new URL(String(url));
+        if (at.pathname === "/api/token/") return new Response(JSON.stringify({ access: "a", refresh: "r" }));
+        asked.push(at.searchParams.get("status") ?? "");
+        return new Response(JSON.stringify({ body: { data, itemscount: data.length } }));
+      }) as typeof fetch,
+    });
+
+  it("lists seven at a time, and keeps a page that is out of range inside the list", async () => {
+    const first = await categoryList(client(), "active", 1, now);
+    expect(first).toMatchObject({ ok: true, total: 10, page: 1, pages: 2 });
+    const last = await categoryList(client(), "active", 99, now);
+    expect(last).toMatchObject({ ok: true, page: 2 });
+    expect(last.ok && last.customers).toHaveLength(3);
+  });
+
+  it("tells the groups apart, the latest ended first", async () => {
+    const names = async (group: string) => {
+      const answer = await categoryList(client(), group, 1, now);
+      return answer.ok ? answer.customers.map((c) => c.username) : answer.reason;
+    };
+    expect(await names("expired")).toEqual(["late", "old"]);
+    expect(await names("suspended")).toEqual(["held"]);
+    expect(await names("expiring")).toEqual(["soon"]);
+    expect(await names("cancelled")).toEqual([]);
+    expect(await names("everyone")).toBe("bad_value");
+  });
+
+  it("asks PI's own filter for online and offline, where nobody is an answer", async () => {
+    asked.length = 0;
+    expect(await categoryList(client([]), "online", 1, now)).toMatchObject({ ok: true, total: 0 });
+    expect(await categoryList(client([]), "offline", 1, now)).toMatchObject({ ok: true, total: 0 });
+    expect(asked).toEqual(["1", "2"]);
+    expect(await categoryList(client([]), "active", 1, now)).toEqual({ ok: false, reason: "unavailable" });
   });
 });

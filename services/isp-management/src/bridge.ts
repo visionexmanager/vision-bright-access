@@ -842,13 +842,73 @@ const EXPIRING_LIMIT = 40;
 const LAPSED_DAYS = 90;
 const DAY_MS = 86_400_000;
 
+/** The day in Lebanon, as the end dates are compared with it. */
+const lebanonToday = (now: Date) => Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now));
+const daysUntil = (row: { expire_datetime?: unknown }, today: number) => (Date.parse(String(row.expire_datetime ?? "").slice(0, 10)) - today) / DAY_MS;
+
+/** The groups the summary counts, each of which can be listed. */
+export const CATEGORIES = ["online", "offline", "active", "expired", "suspended", "cancelled", "expiring"] as const;
+export type Category = (typeof CATEGORIES)[number];
+/** A WhatsApp list holds ten rows: seven names, and the way on, back and out. */
+export const LIST_PAGE = 7;
+
+export type CategoryAnswer =
+  | { ok: true; category: Category; total: number; page: number; pages: number; customers: { username: string; name?: string; days?: number }[]; partial: boolean }
+  | { ok: false; reason: string };
+
+/** One page of one group's subscribers. Read only. */
+export async function categoryList(pi: PiClient, value: string, wanted = 1, now: Date = new Date()): Promise<CategoryAnswer> {
+  const category = CATEGORIES.find((c) => c === value);
+  if (!category) return { ok: false, reason: "bad_value" };
+  const { path, sizeParam } = PI_CONTRACT.usersList;
+  // Online and offline are the panel's own filters; the rest is told apart as the summary does it.
+  const status = category === "online" ? 1 : category === "offline" ? 2 : 0;
+  const body = await pi.get(path, { ...LIST_QUERY, status, [sizeParam]: 5000 });
+  const rows = unwrapList(body);
+  // Nobody online is an answer; an empty whole list is not.
+  if (body === null || (!rows.length && !status)) return { ok: false, reason: "unavailable" };
+  const today = lebanonToday(now);
+  const found: { username: string; name?: string; days?: number }[] = [];
+  for (const row of rows) {
+    const customer = mapCustomer(row);
+    if (!customer) continue;
+    const standing = row.status === "grey" ? "SUSPENDED" : customer.status;
+    const left = daysUntil(row, today);
+    const days = Number.isFinite(left) ? left : undefined;
+    const belongs =
+      category === "online" || category === "offline"
+        ? true
+        : category === "expiring"
+          ? (standing === "ACTIVE" || standing === "EXPIRED") && days !== undefined && days >= 0 && days <= EXPIRING_DAYS
+          : standing === { active: "ACTIVE", expired: "EXPIRED", suspended: "SUSPENDED", cancelled: "TERMINATED" }[category];
+    if (belongs) found.push({ username: customer.username, name: customer.fullName, days });
+  }
+  const byName = (a: { username: string }, b: { username: string }) => a.username.localeCompare(b.username);
+  // Those about to end: soonest first. Those ended: the latest first.
+  if (category === "expiring") found.sort((a, b) => a.days! - b.days! || byName(a, b));
+  else if (category === "expired") found.sort((a, b) => (b.days ?? -Infinity) - (a.days ?? -Infinity) || byName(a, b));
+  else found.sort(byName);
+  const pages = Math.max(1, Math.ceil(found.length / LIST_PAGE));
+  const page = Math.min(Math.max(1, wanted), pages);
+  const held = Number(unwrapObject(body)?.itemscount);
+  return {
+    ok: true,
+    category,
+    total: found.length,
+    page,
+    pages,
+    customers: found.slice((page - 1) * LIST_PAGE, page * LIST_PAGE),
+    partial: Number.isFinite(held) && held > rows.length,
+  };
+}
+
 /** Every subscriber in the owner's own list, counted, and those who expire from today on. */
 export async function summary(pi: PiClient, now: Date = new Date()): Promise<Summary> {
   const { path, sizeParam } = PI_CONTRACT.usersList;
   const body = await pi.get(path, { ...LIST_QUERY, [sizeParam]: 5000 });
   const rows = unwrapList(body);
   if (body === null || !rows.length) return { ok: false, reason: "unavailable" };
-  const today = Date.parse(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now));
+  const today = lebanonToday(now);
   const counts = { ACTIVE: 0, EXPIRED: 0, SUSPENDED: 0, TERMINATED: 0, UNKNOWN: 0 };
   const expiring: Expiring[] = [];
   const lapsed: Expiring[] = [];
@@ -860,7 +920,7 @@ export async function summary(pi: PiClient, now: Date = new Date()): Promise<Sum
     // A deactivated account is listed grey.
     const status = row.status === "grey" ? "SUSPENDED" : customer.status;
     counts[status] += 1;
-    const days = (Date.parse(String(row.expire_datetime ?? "").slice(0, 10)) - today) / DAY_MS;
+    const days = daysUntil(row, today);
     if ((status === "ACTIVE" || status === "EXPIRED") && days >= 0 && days <= EXPIRING_DAYS) {
       expiring.push({ username: customer.username, name: customer.fullName, days });
     } else if (status === "EXPIRED" && days < 0 && days >= -LAPSED_DAYS) {
@@ -1039,6 +1099,11 @@ export async function find(pi: PiClient, value: string): Promise<FindAnswer> {
   const rows = await search(pi, "name", text);
   if (rows === null) return { ok: false, reason: "unavailable" };
   return { ok: true, found: rows.length, matches: rows.slice(0, FIND_LIMIT).map(whoIs) };
+}
+
+/** POST /list: the group is the "value", and the page rides in the choice's number. */
+export function handleList(pi: PiClient, expectedToken: string, offeredToken: string, rawBody: string): Promise<Handled<CategoryAnswer>> {
+  return handle(expectedToken, offeredToken, rawBody, ["category"], (_kind, value, page) => categoryList(pi, value, page));
 }
 
 /** The password PI holds for one subscriber, for the owner to read. Never logged, never stored. */

@@ -124,6 +124,8 @@ export function ispStaffStep(
     // A customer's card, with only what staff may do.
     if (tap.type === "customer") return { pending: null, reply: ispCustomerMessage(tap.username, tap.lang, ISP_STAFF_ACTIONS), run: null };
     if (tap.type === "do" && !ALLOWED.has(tap.action)) return refuse(tap.lang);
+    // The groups list every customer; staff keep to their own reads.
+    if (tap.type === "categories" || tap.type === "category") return refuse(tap.lang);
   }
   if (input.type === "tap" && input.tap.type === "action" && !ALLOWED.has(input.tap.action)) return refuse(input.tap.lang);
   if (pending && !ALLOWED.has(pending.action)) return refuse(lang);

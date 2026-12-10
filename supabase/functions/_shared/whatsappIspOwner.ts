@@ -49,7 +49,19 @@ const TAP_USERNAME = /^[A-Za-z0-9._@-]{1,64}$/;
 /** The two buttons under the reminders' status. */
 const REMINDER_SWITCHES = ["remindon", "remindoff"] as const;
 /** "changeservice" is reached from a renewal's "change speed", not from the menu. */
-export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice" | (typeof REMINDER_SWITCHES)[number];
+export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice" | "category" | (typeof REMINDER_SWITCHES)[number];
+
+/** The summary's groups, in the order it counts them. The bridge holds the same list. */
+export const ISP_CATEGORIES = ["online", "offline", "active", "expired", "suspended", "cancelled", "expiring"] as const;
+export type IspCategory = (typeof ISP_CATEGORIES)[number];
+export type IspCounts = Partial<Record<IspCategory, number>>;
+export interface IspListed {
+  category: IspCategory;
+  total: number;
+  page: number;
+  pages: number;
+  customers: { username: string; name?: string; days?: number }[];
+}
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
 const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions", "find", "remind"]);
@@ -145,7 +157,7 @@ export interface IspRequest {
 }
 
 export type IspResult =
-  | { ok: true; detail?: string; speeds?: IspSpeeds; customers?: { username: string; name?: string; days?: number }[] }
+  | { ok: true; detail?: string; speeds?: IspSpeeds; customers?: { username: string; name?: string; days?: number }[]; counts?: IspCounts; listed?: IspListed }
   | {
       ok: false;
       reason: "not_connected" | "unsupported" | "not_found" | "failed" | "refused" | "no_speeds" | "already" | "taken" | "stale" | "unsure";
@@ -159,6 +171,7 @@ export const ISP_PENDING_MINUTES = 10;
 
 const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   summary: { ar: "ملخص المشتركين", en: "Subscriber summary" },
+  category: { ar: "عرض فئة", en: "Show a group" },
   expiring: { ar: "رح يخلصوا قريبًا", en: "Expiring soon" },
   remind: { ar: "تذكير بالواتساب", en: "Send a reminder" },
   ping: { ar: "فحص الاتصال (Ping)", en: "Ping" },
@@ -189,6 +202,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
 
 const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   summary: { ar: "المتصلين والمنتهيين والموقوفين", en: "Online, expired and suspended counts" },
+  category: { ar: "زباين فئة وحدة", en: "One group's customers" },
   expiring: { ar: "اليوم وخلال 3 أيام", en: "Today and the next 3 days" },
   remind: { ar: "رسالة جاهزة بتبعتها من رقمك", en: "A ready message you send yourself" },
   ping: { ar: "هل الزبون متصل ويرد", en: "Is the customer reachable" },
@@ -386,12 +400,16 @@ export const ispMenuId = (lang: IspLang): string => `${ID_PREFIX}m:${lang}`;
 export const ispCustomerId = (username: string, lang: IspLang): string => `${ID_PREFIX}u:${lang}:${username}`;
 export const ispOthersId = (username: string, lang: IspLang): string => `${ID_PREFIX}o:${lang}:${username}`;
 export const ispDoId = (action: IspAction, lang: IspLang, username: string): string => `${ID_PREFIX}c:${action}:${lang}:${username}`;
+export const ispCategoriesId = (lang: IspLang): string => `${ID_PREFIX}ls:${lang}`;
+export const ispCategoryId = (category: IspCategory, lang: IspLang, page = 1): string => `${ID_PREFIX}l:${category}:${lang}:${page}`;
 export const ISP_CANCEL_ID = `${ID_PREFIX}x`;
 
 export type IspTap =
   | { type: "action"; action: IspAction; lang: IspLang }
   | { type: "more"; lang: IspLang }
   | { type: "menu"; lang: IspLang }
+  | { type: "categories"; lang: IspLang }
+  | { type: "category"; category: IspCategory; page: number; lang: IspLang }
   | { type: "group"; group: IspGroup; lang: IspLang }
   | { type: "customer"; username: string; lang: IspLang; others: boolean }
   | { type: "do"; action: IspAction; username: string; lang: IspLang }
@@ -425,6 +443,12 @@ export function parseIspTap(id: string | null | undefined): IspTap | null {
   const doing = /^isp:c:([a-z]+):(ar|en):([^:]+)$/.exec(value);
   if (doing && DO_ACTIONS.has(doing[1]) && TAP_USERNAME.test(doing[3])) {
     return { type: "do", action: doing[1] as IspAction, username: doing[3], lang: doing[2] as IspLang };
+  }
+  const groups = /^isp:ls:(ar|en)$/.exec(value);
+  if (groups) return { type: "categories", lang: groups[1] as IspLang };
+  const listing = /^isp:l:([a-z]+):(ar|en):([1-9]\d{0,3})$/.exec(value);
+  if (listing && (ISP_CATEGORIES as readonly string[]).includes(listing[1])) {
+    return { type: "category", category: listing[1] as IspCategory, lang: listing[2] as IspLang, page: Number(listing[3]) };
   }
   const kind = /^isp:k:([a-z]+)$/.exec(value);
   if (kind && (ISP_ID_KINDS as readonly string[]).includes(kind[1])) {
@@ -580,7 +604,7 @@ export function ispCustomerMessage(username: string, lang: IspLang, only?: reado
 /** When, from today: ahead for those who end, behind for those who ended. */
 export function ispDayLabel(days: number, lang: IspLang): string {
   const ar = lang === "ar";
-  if (days >= 0) return EXPIRY_DAY[lang][days] ?? (ar ? `بعد ${days} أيام` : `In ${days} days`);
+  if (days >= 0) return EXPIRY_DAY[lang][days] ?? (ar ? `بعد ${days} ${days > 10 ? "يوم" : "أيام"}` : `In ${days} days`);
   if (days === -1) return ar ? "من أمس" : "Yesterday";
   return ar ? `من ${-days} يوم` : `${-days} days ago`;
 }
@@ -589,6 +613,63 @@ const EXPIRY_DAY: Record<IspLang, string[]> = {
   ar: ["اليوم", "بكرا", "بعد يومين", "بعد 3 أيام"],
   en: ["Today", "Tomorrow", "In 2 days", "In 3 days"],
 };
+
+const CATEGORY_LABEL: Record<IspCategory, Record<IspLang, string>> = {
+  online: { ar: "متصلين هلق", en: "Online now" },
+  offline: { ar: "مش متصلين", en: "Offline" },
+  active: { ar: "شغّالين", en: "Active" },
+  expired: { ar: "منتهيين", en: "Expired" },
+  suspended: { ar: "موقوفين", en: "Suspended" },
+  cancelled: { ar: "ملغيين", en: "Cancelled" },
+  expiring: { ar: "بيخلصوا قريبًا", en: "Expiring soon" },
+};
+
+/** The summary's groups to open. A group counted as empty is left out. */
+export function ispCategoriesMessage(counts: IspCounts, lang: IspLang): Tappable {
+  const ar = lang === "ar";
+  const rows: Row[] = [
+    ...ISP_CATEGORIES.filter((category) => counts[category] !== 0).map((category) => ({
+      id: ispCategoryId(category, lang),
+      title: t(CATEGORY_LABEL[category], lang),
+      ...(counts[category] === undefined ? {} : { description: `${ar ? "العدد" : "Count"}: ${counts[category]}` }),
+    })),
+    menuRow(lang),
+  ];
+  const title = ar ? "المشتركين حسب الفئة" : "Subscribers by group";
+  const body = ar ? "اختار فئة لتشوف زباينها وتشتغل عليهم." : "Pick a group to see and handle its customers.";
+  const button = ar ? "الفئات" : "Groups";
+  return {
+    interactive: { type: "list", header: { type: "text", text: title }, body: { text: body }, action: { button, sections: [{ title: button, rows }] } },
+    text: [body, ...rows.map((row, i) => `${i + 1}. ${row.title}`)].join("\n"),
+  };
+}
+
+/** One page of a group: tap a customer for their card, or move through the pages. */
+export function ispCategoryMessage(listed: IspListed, lang: IspLang): Tappable {
+  const ar = lang === "ar";
+  const { category, total, page, pages } = listed;
+  const label = t(CATEGORY_LABEL[category], lang);
+  const when = (days?: number) => {
+    if (days === undefined) return "";
+    if (days >= 0) return ar ? `بيخلص ${ispDayLabel(days, lang)}` : `Ends ${ispDayLabel(days, lang).toLowerCase()}`;
+    return ar ? `خلص ${ispDayLabel(days, lang)}` : `Ended ${ispDayLabel(days, lang).toLowerCase()}`;
+  };
+  const rows: Row[] = listed.customers
+    .filter((c) => TAP_USERNAME.test(c.username))
+    .slice(0, 7)
+    .map((c) => ({ id: ispCustomerId(c.username, lang), title: clip(c.username, 24), description: clip([when(c.days), c.name ?? ""].filter(Boolean).join(" · "), 72) }));
+  if (page < pages) rows.push({ id: ispCategoryId(category, lang, page + 1), title: ar ? "الصفحة التالية" : "Next page" });
+  if (page > 1) rows.push({ id: ispCategoryId(category, lang, page - 1), title: ar ? "الصفحة السابقة" : "Previous page" });
+  rows.push({ id: ispCategoriesId(lang), title: ar ? "فئة تانية" : "Another group" });
+  const body = !total
+    ? `${label}: ${ar ? "ما في حدا." : "nobody."}`
+    : `${label}: ${total}${pages > 1 ? (ar ? `، صفحة ${page} من ${pages}` : `, page ${page} of ${pages}`) : ""}`;
+  const button = t(T.customersButton, lang);
+  return {
+    interactive: { type: "list", header: { type: "text", text: label }, body: { text: body }, action: { button, sections: [{ title: button, rows }] } },
+    text: [body, ...rows.map((row, i) => `${i + 1}. ${row.title}`)].join("\n"),
+  };
+}
 
 /** Those who expire soon, to tap one: ten rows at most; the text above has the rest. */
 export function ispExpiringPicker(list: readonly { username: string; name?: string; days?: number }[], lang: IspLang): Tappable | null {
@@ -976,6 +1057,10 @@ export function ispStep(
     // The old "more" row, still in lists already sent, opens the menu.
     if (tap.type === "more" || tap.type === "menu") return idle(ispMenuMessage(tap.lang), null);
     if (tap.type === "group") return idle(ispGroupMessage(tap.group, tap.lang), null);
+    if (tap.type === "categories") return idle(ispCategoriesMessage({}, tap.lang), null);
+    if (tap.type === "category") {
+      return { pending: null, reply: null, run: { action: "category", kind: null, value: tap.category, page: tap.page }, lang: tap.lang };
+    }
     if (tap.type === "customer") return idle(ispCustomerMessage(tap.username, tap.lang, undefined, tap.others), null);
     // A tap on a customer's action is that action started with the customer already named.
     if (tap.type === "do") {
