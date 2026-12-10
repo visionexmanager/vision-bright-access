@@ -42,6 +42,7 @@ import {
   type IspPending,
 } from "../_shared/whatsappIspOwner.ts";
 import { ispDue, ispExecutor } from "../_shared/whatsappIspBridge.ts";
+import { ispTypedMove, parseIspTyped, type IspTyped } from "../_shared/whatsappIspCommand.ts";
 import {
   ISP_STAFF_ACTIONS,
   ISP_STAFF_MAX,
@@ -876,6 +877,30 @@ async function handleIspOwner(
 }
 
 /**
+ * `/isp ping name` and the rest: turned into the taps the menus send, so every
+ * confirm and every staff refusal is the same as by tapping.
+ */
+async function ispShortcut(
+  db: ReturnType<typeof service>,
+  typed: IspTyped,
+  to: { token?: string; phoneNumberId?: string; to: string },
+  who: { key: string; staff: boolean },
+): Promise<void> {
+  const find = (query: string) => ispExecutor(typed.lang)({ action: "find", kind: "name", value: query });
+  const move = await ispTypedMove(typed, { find: who.staff ? undefined : find });
+  if ("input" in move) {
+    await handleIspOwner(db, move.input, to, who);
+    return;
+  }
+  if (!to.token || !to.phoneNumberId) return;
+  if (typeof move.message === "string") {
+    await sendWhatsAppText({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to, body: move.message });
+  } else {
+    await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, move.message);
+  }
+}
+
+/**
  * The wa.me message for one customer. A reminder says where to pay: with no
  * number saved yet it is asked for once, and the step waits for it. True when
  * the link reached the owner's chat. Owner only; numbers are never logged.
@@ -1664,6 +1689,15 @@ Deno.serve(async (req) => {
         const staffTap = incoming.selection ? parseIspTap(incoming.selection) : null;
         const staffText = !incoming.selection ? incoming.text : null;
         const staffCommand = staffText ? parseIspCommand(staffText) : null;
+        const staffTyped = staffText ? parseIspTyped(staffText) : null;
+        if (staffTyped) {
+          // A shortcut from staff names the exact username: no searching, no wider reads.
+          const staffNumber = await ispStaffNumberOf(db, incoming.from);
+          if (staffNumber) {
+            await ispShortcut(db, staffTyped, { token, phoneNumberId, to: incoming.from }, { key: ispStaffKey(staffNumber), staff: true });
+            continue;
+          }
+        }
         const staffInput: IspInput | null = staffTap
           ? { type: "tap", tap: staffTap }
           : staffCommand
@@ -1701,6 +1735,11 @@ Deno.serve(async (req) => {
 
       // The owner's ISP desk: `/isp`, and the free text that answers it.
       if (incoming.text && isOwner(incoming.from, configuredOwner)) {
+        const ispTyped = parseIspTyped(incoming.text);
+        if (ispTyped) {
+          await ispShortcut(db, ispTyped, { token, phoneNumberId, to: incoming.from }, { key: "owner", staff: false });
+          continue;
+        }
         const ispCommand = parseIspCommand(incoming.text);
         const ispInput: IspInput | null = ispCommand
           ? { type: "command", lang: ispCommand.lang }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { categoryList, charge, due, handleDue, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, createUser, newUserDraft, newUserPlans, type Drafts, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
+import { categoryList, find, charge, due, handleDue, handlePing, handlePlans, handleSessions, quote, speeds, switchAccount, switchPreview, createUser, newUserDraft, newUserPlans, type Drafts, handleStatus, handleSummary, handleWrite, readOnlyClient, summary, writeClient, type Quotes } from "../src/bridge.js";
 
 const rows = [
   // The field names PI really returns.
@@ -818,5 +818,36 @@ describe("ISP bridge: one group of the summary", () => {
     expect(await categoryList(client([]), "offline", 1, now)).toMatchObject({ ok: true, total: 0 });
     expect(asked).toEqual(["1", "2"]);
     expect(await categoryList(client([]), "active", 1, now)).toEqual({ ok: false, reason: "unavailable" });
+  });
+});
+
+describe("ISP bridge: find by name or part of a username", () => {
+  const row = (username: string, shortname: string) => ({ username, shortname, status: "green", expired: 0, system_blocked: 0, line_cancelled: 0 });
+  const rows = [row("ankoun22", "Ali Home"), row("ankoun228", "Mohammad Home"), row("cust3", "أحمد علي")];
+  const client = () =>
+    readOnlyClient({
+      baseUrl: "https://pi.example.test",
+      username: "u",
+      password: "p",
+      fetchImpl: (async (url: unknown) =>
+        new Response(
+          JSON.stringify(new URL(String(url)).pathname === "/api/token/" ? { access: "a", refresh: "r" } : { body: { data: rows } }),
+        )) as typeof fetch,
+    });
+  const names = async (query: string) => {
+    const answer = await find(client(), query);
+    return answer.ok ? (answer.matches ?? []).map((m) => m.username) : answer.reason;
+  };
+
+  it("takes a username typed whole as that one account", async () => {
+    expect(await names("ANKOUN22")).toEqual(["ankoun22"]);
+  });
+
+  it("matches part of a username, every word of a name, and either hamza", async () => {
+    expect(await names("228")).toEqual(["ankoun228"]);
+    expect(await names("home mohammad")).toEqual(["ankoun228"]);
+    expect(await names("احمد")).toEqual(["cust3"]);
+    expect(await names("nobody")).toEqual([]);
+    expect(await names("a")).toBe("bad_value");
   });
 });

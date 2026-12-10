@@ -1089,15 +1089,31 @@ export const handleNewUser =
           : createUser(pi, drafts, value),
     );
 
-/** Subscribers whose name has this text in it: a few, to pick from. Read only. */
+/** One spelling to compare names by: case, hamza, ta marbuta and the marks aside. */
+const fold = (value: string) =>
+  value.normalize("NFKC").toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/\s+/g, " ").trim();
+
+/** Subscribers whose name or username has every word of this text: a few, to pick from. Read only. */
 export type FindAnswer = { ok: true; found: number; matches?: Who[] } | { ok: false; reason: string };
 const FIND_LIMIT = 9;
 
 export async function find(pi: PiClient, value: string): Promise<FindAnswer> {
   const text = value.normalize("NFC").trim();
   if ([...text].length < 2 || [...text].length > 80) return { ok: false, reason: "bad_value" };
-  const rows = await search(pi, "name", text);
-  if (rows === null) return { ok: false, reason: "unavailable" };
+  const { path, sizeParam } = PI_CONTRACT.usersList;
+  const body = await pi.get(path, { ...LIST_QUERY, [sizeParam]: 5000 });
+  if (body === null) return { ok: false, reason: "unavailable" };
+  const all = unwrapList(body).filter((row) => mapCustomer(row));
+  // A username typed whole means that account, however many others contain it.
+  const exact = all.filter((row) => mapCustomer(row)!.username.toLowerCase() === text.toLowerCase());
+  const words = fold(text).split(" ");
+  const rows = exact.length
+    ? exact
+    : all.filter((row) => {
+        const { username, fullName } = mapCustomer(row)!;
+        const held = `${fold(fullName ?? "")} ${fold(username)}`;
+        return words.every((word) => held.includes(word));
+      });
   return { ok: true, found: rows.length, matches: rows.slice(0, FIND_LIMIT).map(whoIs) };
 }
 
