@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ispTypedMove, parseIspTyped } from "../../supabase/functions/_shared/whatsappIspCommand.ts";
+import { ispNamedMove, ispTypedMove, parseIspTyped } from "../../supabase/functions/_shared/whatsappIspCommand.ts";
 import { ispCustomerId, ispResultText, ispStep, parseIspCommand, type IspResult } from "../../supabase/functions/_shared/whatsappIspOwner.ts";
 import { ispStaffStep } from "../../supabase/functions/_shared/whatsappIspStaff.ts";
 
@@ -80,5 +80,37 @@ describe("typed shortcuts", () => {
     const text = ispResultText({ action: "ping", kind: "username", value: "a" }, { ok: true, detail: "12 ms" }, "ar");
     expect(text).toBe("*Ping · فحص الاتصال*\n12 ms");
     expect(text).not.toContain("تم التنفيذ");
+  });
+});
+
+describe("a name typed where the desk asked for a username", () => {
+  const asked = (action: "ping" | "resetmac" | "renew") =>
+    ispStep(null, { type: "tap", tap: { type: "action", action, lang: "ar" } }, nonce).pending!;
+
+  it("goes on as the one customer it names, whether or not it asked which kind first", async () => {
+    for (const action of ["ping", "resetmac", "renew"] as const) {
+      const move = await ispNamedMove(asked(action), "mohammad home", found("ankoun228"));
+      expect(move).toEqual({ input: { type: "tap", tap: { type: "do", action, username: "ankoun228", lang: "ar" } } });
+    }
+    const step = ispStep(asked("resetmac"), { type: "tap", tap: { type: "do", action: "resetmac", username: "ankoun228", lang: "ar" } }, nonce);
+    expect(step.run).toBeNull();
+    expect(step.pending).toMatchObject({ stage: "await_confirm", value: "ankoun228" });
+  });
+
+  it("offers the matches, or says there are none", async () => {
+    expect(JSON.stringify(await ispNamedMove(asked("renew"), "mohammad", found("m1", "m2")))).toContain("isp:c:renew:ar:m2");
+    expect(await ispNamedMove(asked("renew"), "nobody", found())).toMatchObject({ message: expect.stringContaining("nobody") });
+  });
+
+  it("never searches a number, a yes or no, a step that has its customer, or a new account", async () => {
+    const never = async (): Promise<IspResult> => {
+      throw new Error("searched");
+    };
+    const mac = asked("resetmac");
+    for (const text of ["1", "إلغاء", "cancel"]) expect(await ispNamedMove(asked("ping"), text, never), text).toBeNull();
+    expect(await ispNamedMove({ ...mac, value: "ankoun228" }, "secret99", never)).toBeNull();
+    expect(await ispNamedMove({ ...mac, action: "newuser" }, "Ali Home", never)).toBeNull();
+    const failing = async (): Promise<IspResult> => ({ ok: false, reason: "failed" });
+    expect(await ispNamedMove(mac, "ankoun228", failing)).toBeNull();
   });
 });

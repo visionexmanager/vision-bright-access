@@ -16,8 +16,10 @@ import {
   ispDoId,
   type IspAction,
   type IspCategory,
+  parseIspAnswer,
   type IspInput,
   type IspLang,
+  type IspPending,
   type IspResult,
 } from "./whatsappIspOwner.ts";
 
@@ -165,10 +167,43 @@ export async function ispTypedMove(
   if ([...query].length < 2) return { message: SAY.short[lang] };
   const found = await deps.find(query);
   if ("reason" in found) return { message: SAY.failed[lang] };
+  return matched(action, query, found, lang, named);
+}
+
+/** One match goes on; several are offered as taps; none is said. */
+function matched(
+  action: IspAction | null,
+  query: string,
+  found: Extract<IspResult, { ok: true }>,
+  lang: IspLang,
+  named: (username: string) => IspTypedMove,
+): IspTypedMove {
   const matches = (found.customers ?? []).filter((c) => USERNAME.test(c.username));
   if (!matches.length) return { message: `${SAY.nobody[lang]}: ${query}` };
   if (matches.length === 1) return named(matches[0].username);
   return { message: ispMatchesMessage(action, matches, lang, found.detail ?? "") };
+}
+
+/**
+ * The desk asked who, and a name was typed: the same move as if the username had
+ * been. Null leaves the text to the desk (a number, a yes or no, another step).
+ */
+export async function ispNamedMove(
+  pending: IspPending,
+  text: string,
+  find: (query: string) => Promise<IspResult>,
+): Promise<IspTypedMove | null> {
+  const { action, lang } = pending;
+  // Only a step that has no customer yet. "New user" takes a new name, and
+  // "find" searches by itself; neither a value nor a password gets this far.
+  if (pending.value || pending.stage === "await_confirm" || ["newuser", "find", "remindon"].includes(action)) return null;
+  const query = text.replace(/\s+/g, " ").trim();
+  const length = [...query].length;
+  if (length < 2 || length > 80 || parseIspAnswer(query)) return null;
+  const found = await find(query);
+  // PI cannot be searched: what was typed goes on as it did before.
+  if ("reason" in found) return null;
+  return matched(action, query, found, lang, (username) => ({ input: { type: "tap", tap: { type: "do", action, username, lang } } }));
 }
 
 /** Several fit what was typed: tap the one meant, and the command goes on with it. */

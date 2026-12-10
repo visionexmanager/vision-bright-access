@@ -42,7 +42,7 @@ import {
   type IspPending,
 } from "../_shared/whatsappIspOwner.ts";
 import { ispDue, ispExecutor } from "../_shared/whatsappIspBridge.ts";
-import { ispTypedMove, parseIspTyped, type IspTyped } from "../_shared/whatsappIspCommand.ts";
+import { ispNamedMove, ispTypedMove, parseIspTyped, type IspTyped } from "../_shared/whatsappIspCommand.ts";
 import {
   ISP_STAFF_ACTIONS,
   ISP_STAFF_MAX,
@@ -758,6 +758,16 @@ async function handleIspOwner(
   // A late password is still ours: passed on, it would be answered and stored like any message.
   if (input.type === "text" && !pending && !(row && ispAwaitsPassword(row))) return false;
 
+  // A full name does what a username does: looked up, then the same move. Staff name the exact username.
+  if (!who.staff && input.type === "text" && pending) {
+    const named = await ispNamedMove(pending, input.text, (query) => ispExecutor(pending.lang)({ action: "find", kind: "name", value: query }));
+    if (named && "message" in named) {
+      await ispSay(to, named.message);
+      return true;
+    }
+    if (named) input = named.input;
+  }
+
   const nonce = () => crypto.randomUUID().replace(/-/g, "").slice(0, 12);
   const step = (who.staff ? ispStaffStep : ispStep)(pending, input, nonce, expired);
 
@@ -892,11 +902,15 @@ async function ispShortcut(
     await handleIspOwner(db, move.input, to, who);
     return;
   }
+  await ispSay(to, move.message);
+}
+
+async function ispSay(to: { token?: string; phoneNumberId?: string; to: string }, message: Tappable | string): Promise<void> {
   if (!to.token || !to.phoneNumberId) return;
-  if (typeof move.message === "string") {
-    await sendWhatsAppText({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to, body: move.message });
+  if (typeof message === "string") {
+    await sendWhatsAppText({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to, body: message });
   } else {
-    await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, move.message);
+    await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, message);
   }
 }
 
