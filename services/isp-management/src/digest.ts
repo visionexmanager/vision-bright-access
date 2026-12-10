@@ -2,7 +2,7 @@
 // ending. It sends nothing itself: the function decides whether it is time and
 // whether today's note already went. The log carries a fixed word only.
 
-const WORDS = new Set(["text", "template", "night", "already", "no_list", "nobody", "no_owner", "refused"]);
+const WORDS = new Set(["text", "night", "already", "no_list", "nobody", "no_owner", "closed", "refused"]);
 
 export async function askDigest(url: string, token: string, fetchImpl: typeof fetch = fetch): Promise<string> {
   try {

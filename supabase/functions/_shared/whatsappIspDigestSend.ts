@@ -1,7 +1,6 @@
-// The owner's daily note, wired to the database, PI and WhatsApp. Apart from
-// whatsappIspDigest.ts so that the template script can read the wording alone.
+// The owner's daily note, wired to the database, PI and WhatsApp.
 
-import { sendWhatsAppTemplate, sendWhatsAppText } from "./whatsapp.ts";
+import { sendWhatsAppText } from "./whatsapp.ts";
 import { ownerTarget } from "./ownerContentActions.ts";
 import { ownerWindowOpen } from "./ownerContent.ts";
 import { ispDue } from "./whatsappIspBridge.ts";
@@ -25,9 +24,5 @@ export function sendIspDigest(db: any): Promise<IspDigestRun> {
     },
     sendText: (to, body) =>
       token && phoneNumberId ? sendWhatsAppText({ phoneNumberId, token, to, body }) : Promise.resolve(false),
-    sendTemplate: (to, template, variables) =>
-      token && phoneNumberId
-        ? sendWhatsAppTemplate({ phoneNumberId, token, to, template, language: "ar", variables, attempts: 1 })
-        : Promise.resolve(false),
   });
 }

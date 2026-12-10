@@ -114,7 +114,7 @@ jobs:
           esac
           # Fixed words only: the watch never logs a count.
           sleep 15
-          sudo docker logs visionex-isp-bridge 2>&1 | grep -E '^isp-bridge: (watch (on|off|first reading ok|told|message not sent)|digest (off|text|template|night|already|no_list|nobody|no_owner|refused|failed))$' || echo "isp-bridge: nothing logged"
+          sudo docker logs visionex-isp-bridge 2>&1 | grep -E '^isp-bridge: (watch (on|off|first reading ok|told|message not sent)|digest (off|text|night|already|no_list|nobody|no_owner|closed|refused|failed))$' || echo "isp-bridge: nothing logged"
           REMOTE
 
       # One fixed message from inside the container, to prove the chat receives it.

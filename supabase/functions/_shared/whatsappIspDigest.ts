@@ -1,31 +1,14 @@
 // The owner's own daily note: every subscriber whose internet ends today.
 //
-// Sent once a day, from nine in the morning Beirut. Inside WhatsApp's 24-hour
-// window it is the full list with phone numbers; outside it, an approved
-// template with the names. It goes to the owner's number and nowhere else, and
-// the answer to the caller says only whether it went.
+// Sent once a day, from nine in the morning Beirut, as an ordinary message:
+// the owner chose not to register a template with Meta, so it waits while
+// WhatsApp's 24-hour window is closed and goes once they have written. It goes
+// to the owner's number and nowhere else, and the answer to the caller says only
+// whether it went.
 
 import type { IspAccount, IspList } from "./whatsappIspReminder.ts";
 import { inSendingHours, ispPhone, ispReminderDay } from "./whatsappIspReminder.ts";
 
-export const ISP_DIGEST_TEMPLATE = {
-  name: "isp_expiring_today",
-  category: "UTILITY" as const,
-  translations: {
-    ar: {
-      body: [
-        "تقرير Ankoun Net اليومي.",
-        "عدد الاشتراكات التي تنتهي اليوم: {{1}}.",
-        "الأسماء: {{2}}.",
-        "لعرض خيارات الإدارة أرسلوا /isp في هذه المحادثة.",
-      ].join("\n"),
-      example: ["2", "علي (ali120)، سمير (samir4)"],
-    },
-  },
-};
-
-/** A template's whole text is capped at 1024 characters by Meta. */
-const NAMES_ROOM = 750;
 const TEXT_ROOM = 3800;
 
 const beirutDate = (now: Date): string => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now);
@@ -57,14 +40,9 @@ export function ispDigestText(rows: IspAccount[], today: string): string {
   ].join("\n");
 }
 
-export const ispDigestVariables = (rows: IspAccount[]): string[] => [
-  String(rows.length),
-  fit(rows.map((row) => (row.name ? `${row.name} (${row.username})` : row.username)), NAMES_ROOM, "، "),
-];
-
 export interface IspDigestRun {
-  sent: "text" | "template" | "none";
-  reason?: "night" | "already" | "no_list" | "nobody" | "no_owner" | "refused";
+  sent: "text" | "none";
+  reason?: "night" | "already" | "no_list" | "nobody" | "no_owner" | "closed" | "refused";
 }
 
 export async function runIspDigest(deps: {
@@ -74,7 +52,6 @@ export async function runIspDigest(deps: {
   fetchDue: () => Promise<IspList | null>;
   owner: () => Promise<{ to: string; windowOpen: boolean } | null>;
   sendText: (to: string, body: string) => Promise<boolean>;
-  sendTemplate: (to: string, name: string, variables: string[]) => Promise<boolean>;
   now?: Date;
 }): Promise<IspDigestRun> {
   const now = deps.now ?? new Date();
@@ -94,15 +71,12 @@ export async function runIspDigest(deps: {
     }
     const owner = await deps.owner();
     if (!owner) return { sent: "none", reason: "no_owner" };
-    if (owner.windowOpen && (await deps.sendText(owner.to, ispDigestText(rows, today)).catch(() => false))) {
-      keep = true;
-      return { sent: "text" };
+    if (!owner.windowOpen) return { sent: "none", reason: "closed" };
+    if (!(await deps.sendText(owner.to, ispDigestText(rows, today)).catch(() => false))) {
+      return { sent: "none", reason: "refused" };
     }
-    if (await deps.sendTemplate(owner.to, ISP_DIGEST_TEMPLATE.name, ispDigestVariables(rows)).catch(() => false)) {
-      keep = true;
-      return { sent: "template" };
-    }
-    return { sent: "none", reason: "refused" };
+    keep = true;
+    return { sent: "text" };
   } finally {
     // Anything that did not go out is tried again on the next call.
     if (!keep) await deps.release(today);
