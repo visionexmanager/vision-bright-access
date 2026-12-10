@@ -191,6 +191,15 @@ export function ispLapsedDetail(answer: IspBridgeAnswer, lang: IspLang): string 
   return [...lines, partialNote(answer, lang)].filter(Boolean).join("\n");
 }
 
+/** Says beside a name that a reminder was already prepared. It cannot say it was sent. */
+function ispMarkNoticed(answer: IspBridgeAnswer, noticed: ReadonlySet<string> | undefined, lang: IspLang): IspBridgeAnswer {
+  if (!noticed?.size) return answer;
+  const note = lang === "ar" ? "(جهّزتلو تذكير)" : "(reminder prepared)";
+  const mark = <A extends { username: string; name?: string }>(list: A[] | undefined) =>
+    list?.map((c) => (noticed.has(c.username) ? { ...c, name: c.name ? `${c.name} ${note}` : note } : c));
+  return { ...answer, expiring: mark(answer.expiring), lapsed: mark(answer.lapsed) };
+}
+
 /** A search by name: how many, and the first few to pick from. */
 export function ispFindResult(answer: IspBridgeAnswer, lang: IspLang): IspResult {
   const ar = lang === "ar";
@@ -335,6 +344,8 @@ export async function ispDue(deps: { read?: EnvReader; fetchImpl?: typeof fetch 
 export function ispExecutor(
   lang: IspLang,
   deps: { read?: EnvReader; fetchImpl?: typeof fetch; /** Staff do not see the owner's balance. */ hideMoney?: boolean } = {},
+  /** Customers the owner already has a reminder for. */
+  noticed?: ReadonlySet<string>,
 ): IspExecutor {
   const read = deps.read ?? ((name: string) => Deno.env.get(name));
   return async (request) => {
@@ -415,8 +426,12 @@ export function ispExecutor(
         return { ok: false, reason: answer.reason === "not_configured" ? "not_connected" : "failed" };
       }
       if (action === "summary") return { ok: true, detail: ispSummaryDetail(answer, lang, !deps.hideMoney) };
-      if (action === "expiring") return { ok: true, detail: ispExpiringDetail(answer, lang), customers: answer.expiring };
-      if (action === "lapsed") return { ok: true, detail: ispLapsedDetail(answer, lang), customers: answer.lapsed };
+      if (action === "expiring" || action === "lapsed") {
+        const marked = ispMarkNoticed(answer, noticed, lang);
+        return action === "expiring"
+          ? { ok: true, detail: ispExpiringDetail(marked, lang), customers: marked.expiring }
+          : { ok: true, detail: ispLapsedDetail(marked, lang), customers: marked.lapsed };
+      }
       if (action === "find") return ispFindResult(answer, lang);
       if (action === "ping") return { ok: true, detail: ispPingDetail(answer, lang) };
       if (action === "status") return { ok: true, detail: ispStatusDetail(answer, lang) };

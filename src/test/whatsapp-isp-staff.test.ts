@@ -237,7 +237,7 @@ describe("where the webhook and the database put it", () => {
     expect(desk).toContain("who.key");
     expect(desk).toContain("ISP_STAFF_ACTIONS");
     // The owner's own balance is not for staff: the executor leaves it out of the summary.
-    expect(desk).toContain("ispExecutor(lang, { hideMoney: who.staff })");
+    expect(desk).toContain("ispExecutor(lang, { hideMoney: who.staff }");
     expect(desk).not.toMatch(/console\./);
     expect(webhook.slice(webhook.indexOf("async function ispStaffAdmin("), webhook.indexOf("async function ispReminderDesk("))).not.toMatch(/console\./);
   });

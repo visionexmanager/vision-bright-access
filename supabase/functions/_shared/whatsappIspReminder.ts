@@ -138,6 +138,13 @@ export interface IspReminderStore {
   saveEnds(rows: { username: string; expires: string }[]): Promise<void>;
 }
 
+/** Saves the payment number alone: the automatic reminders stay as they are. */
+// deno-lint-ignore no-explicit-any
+export async function ispSavePayNumber(db: any, payNumber: string): Promise<boolean> {
+  const { error } = await db.from("isp_reminder_settings").upsert({ id: true, pay_number: payNumber, updated_at: new Date().toISOString() });
+  return !error;
+}
+
 // deno-lint-ignore no-explicit-any
 export function ispReminderStore(db: any): IspReminderStore {
   const key = (row: Sent) => ({ username: row.username, expires: row.expires, stage: row.stage });
@@ -174,7 +181,7 @@ export function ispReminderStore(db: any): IspReminderStore {
       await db.from("isp_reminder_sends").delete().match(key(row));
     },
     async sentSince(iso) {
-      const { count } = await db.from("isp_reminder_sends").select("username", { count: "exact", head: true }).gte("sent_at", iso);
+      const { count } = await db.from("isp_reminder_sends").select("username", { count: "exact", head: true }).gte("sent_at", iso).neq("stage", "manual");
       return count ?? 0;
     },
   };

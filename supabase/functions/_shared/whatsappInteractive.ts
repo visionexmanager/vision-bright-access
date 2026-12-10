@@ -122,12 +122,25 @@ export interface InteractiveButtons {
   action: { buttons: Array<{ type: "reply"; reply: { id: string; title: string } }> };
 }
 
+/** One button that opens a link. */
+export interface InteractiveCtaUrl {
+  type: "cta_url";
+  body: { text: string };
+  action: { name: "cta_url"; parameters: { display_text: string; url: string } };
+}
+
 export type InteractiveMessage = InteractiveList | InteractiveButtons;
 
 /** An interactive message and the words that say the same thing without it. */
 export interface Tappable {
   interactive: InteractiveMessage;
   /** Sent instead when Meta refuses the interactive one. Always says the same thing. */
+  text: string;
+}
+
+/** The same pair for a link button. */
+export interface LinkTappable {
+  interactive: InteractiveCtaUrl;
   text: string;
 }
 
@@ -530,7 +543,7 @@ export interface Delivery {
  * a run of refusals means something is wrong with the payloads rather than with
  * one sender's phone.
  */
-export async function sendTappable(to: Delivery, message: Tappable): Promise<boolean> {
+export async function sendTappable(to: Delivery, message: Tappable | LinkTappable): Promise<boolean> {
   if (to.record) await to.record(message.text);
   if (!to.token || !to.phoneNumberId) return false;
 

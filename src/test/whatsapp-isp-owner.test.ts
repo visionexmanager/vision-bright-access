@@ -232,7 +232,7 @@ describe("the flow", () => {
 
   it("runs a read as soon as the customer is named, and only a read", () => {
     // The changes that ask for a username straight away, and the whole-list reads, have their own tests.
-    for (const action of ISP_ACTIONS.filter((a) => !["reminders", "refill", "addon", "newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring", "edit", "lapsed", "recent", "find", "showpass"].includes(a))) {
+    for (const action of ISP_ACTIONS.filter((a) => !["reminders", "refill", "addon", "newuser", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "summary", "expiring", "edit", "lapsed", "recent", "find", "showpass", "remind"].includes(a))) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       step = ispStep(step.pending, tap("isp:k:username"), nonce);
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -543,7 +543,7 @@ describe("a customer's card, the buttons under a result, and the list of who exp
     const ids = [...rows, ...others].map((r) => parseIspTap(r.id)).flatMap((x) => (x?.type === "do" ? [x.action] : []));
     expect(new Set(ids).size).toBe(ids.length);
     // Find by name is not done to a customer who is already named.
-    expect(ids).toHaveLength(16);
+    expect(ids).toHaveLength(17);
     expect(ids).toContain("showpass");
     expect(ids).not.toContain("find");
   });
