@@ -1104,8 +1104,9 @@ export async function find(pi: PiClient, value: string): Promise<FindAnswer> {
   const body = await pi.get(path, { ...LIST_QUERY, [sizeParam]: 5000 });
   if (body === null) return { ok: false, reason: "unavailable" };
   const all = unwrapList(body).filter((row) => mapCustomer(row));
-  // A username typed whole means that account, however many others contain it.
-  const exact = all.filter((row) => mapCustomer(row)!.username.toLowerCase() === text.toLowerCase());
+  // A username or a name typed whole means that one, however many others contain it.
+  const username = all.filter((row) => mapCustomer(row)!.username.toLowerCase() === text.toLowerCase());
+  const exact = username.length ? username : all.filter((row) => fold(mapCustomer(row)!.fullName ?? "") === fold(text));
   const words = fold(text).split(" ");
   const rows = exact.length
     ? exact

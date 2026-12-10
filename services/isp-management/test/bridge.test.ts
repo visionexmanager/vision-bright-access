@@ -823,7 +823,7 @@ describe("ISP bridge: one group of the summary", () => {
 
 describe("ISP bridge: find by name or part of a username", () => {
   const row = (username: string, shortname: string) => ({ username, shortname, status: "green", expired: 0, system_blocked: 0, line_cancelled: 0 });
-  const rows = [row("ankoun22", "Ali Home"), row("ankoun228", "Mohammad Home"), row("cust3", "أحمد علي")];
+  const rows = [row("ankoun22", "Ali Home"), row("ankoun228", "Mohammad Home"), row("cust3", "أحمد علي"), row("cust4", "Mohammad Home 2")];
   const client = () =>
     readOnlyClient({
       baseUrl: "https://pi.example.test",
@@ -843,9 +843,14 @@ describe("ISP bridge: find by name or part of a username", () => {
     expect(await names("ANKOUN22")).toEqual(["ankoun22"]);
   });
 
+  it("takes a full name as that one, though longer names contain it", async () => {
+    expect(await names("mohammad home")).toEqual(["ankoun228"]);
+    expect(await names("mohammad")).toEqual(["ankoun228", "cust4"]);
+  });
+
   it("matches part of a username, every word of a name, and either hamza", async () => {
     expect(await names("228")).toEqual(["ankoun228"]);
-    expect(await names("home mohammad")).toEqual(["ankoun228"]);
+    expect(await names("home mohammad")).toEqual(["ankoun228", "cust4"]);
     expect(await names("احمد")).toEqual(["cust3"]);
     expect(await names("nobody")).toEqual([]);
     expect(await names("a")).toBe("bad_value");
