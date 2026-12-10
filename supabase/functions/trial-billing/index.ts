@@ -30,6 +30,7 @@ installUsageMetering("trial-billing");
 import { sendWhatsAppTemplate, sendWhatsAppText } from "../_shared/whatsapp.ts";
 import { ispDue } from "../_shared/whatsappIspBridge.ts";
 import { ispReminderStore, runIspReminders } from "../_shared/whatsappIspReminder.ts";
+import { sendIspDigest } from "../_shared/whatsappIspDigestSend.ts";
 import {
   formatEndsAt,
   planLabel,
@@ -71,6 +72,14 @@ async function sendEmail(to: string, subject: string, html: string) {
   });
 }
 
+/** Equal or not, in the same time either way. */
+async function sameSecret(offered: string, expected: string): Promise<boolean> {
+  const [a, b] = await Promise.all(
+    [offered, expected].map(async (v) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(v)))),
+  );
+  return a.reduce((diff, byte, i) => diff | (byte ^ b[i]), 0) === 0;
+}
+
 Deno.serve(async (req) => {
   // Subscription-order notices come from the browser (a buyer, an admin), not
   // the cron, and check their own caller. Everything below is the cron's.
@@ -82,9 +91,16 @@ Deno.serve(async (req) => {
 
   // ── Security: only accept requests with the correct cron secret ──
   // Fails closed: with the secret unset, nobody may start a billing run.
+  // The server's ISP bridge may ask for one thing, the owner's daily note, with
+  // the token it already shares with these functions. It runs on a timer there
+  // because GitHub's schedule is often hours late.
+  const bridgeToken = Deno.env.get("ISP_BRIDGE_TOKEN") ?? "";
+  const fromBridge = parsed?.task === "isp_owner_digest" && bridgeToken.length >= 32 &&
+    await sameSecret(req.headers.get("x-isp-token") ?? "", bridgeToken);
+
   const secret = Deno.env.get("CRON_SECRET");
   const auth = req.headers.get("Authorization") ?? "";
-  if (!secret || auth !== `Bearer ${secret}`) {
+  if (!fromBridge && (!secret || auth !== `Bearer ${secret}`)) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
   }
 
@@ -109,6 +125,12 @@ Deno.serve(async (req) => {
           ? sendWhatsAppTemplate({ phoneNumberId, token, to, template, language: "ar", variables, attempts: 1 })
           : Promise.resolve(false),
     });
+    return new Response(JSON.stringify(run), { headers: { "Content-Type": "application/json" } });
+  }
+
+  // Who ends today, to the owner. The answer says only whether it went.
+  if (task === "isp_owner_digest") {
+    const run = await sendIspDigest(supabase);
     return new Response(JSON.stringify(run), { headers: { "Content-Type": "application/json" } });
   }
 
