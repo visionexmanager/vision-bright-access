@@ -8,6 +8,7 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { charge, handleEdit, handleFind, handlePassword, handlePing, handleNewUser, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleDue, handleList, handleSummary, handleSwitch, handleWrite, quote, readOnlyClient, writeClient, type Drafts, type Edits, type Quotes } from "./bridge.js";
+import { startDigest } from "./digest.js";
 import { parseEnv } from "./pi-check.js";
 import { startWatch, telegramSender } from "./watch.js";
 
@@ -77,6 +78,18 @@ if (process.env.TELEGRAM_TOKEN && process.env.TELEGRAM_CHAT_ID) {
   watchLog("on");
 } else {
   watchLog("off");
+}
+
+// The owner's daily note of who ends today, asked for every quarter hour.
+if (process.env.FUNCTIONS_URL) {
+  startDigest({
+    url: process.env.FUNCTIONS_URL,
+    token,
+    everyMs: 900_000,
+    log: (word) => console.log(`isp-bridge: digest ${word}`),
+  });
+} else {
+  console.log("isp-bridge: digest off");
 }
 
 createServer((req, res) => {

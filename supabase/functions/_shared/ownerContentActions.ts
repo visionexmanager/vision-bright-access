@@ -458,12 +458,12 @@ type OwnerTarget =
  * publish report — because the alternative is two copies of a lookup that has
  * to agree with `isOwner()` and with itself.
  */
-export async function ownerTarget(db: Db): Promise<OwnerTarget> {
+export async function ownerTarget(db: Db, options: { evenIfProposalsOff?: boolean } = {}): Promise<OwnerTarget> {
   const { data: setting } = await db.from("site_settings").select("value").eq("key", "owner_contact").maybeSingle();
   const value = (setting?.value ?? {}) as { whatsapp_number?: string | null; notify_content_proposals?: boolean };
   const owner = normalizePhone(value.whatsapp_number);
   if (!owner || owner.length < 8) return { ok: false, reason: "no_owner_number" };
-  if (value.notify_content_proposals === false) return { ok: false, reason: "notifications_off" };
+  if (value.notify_content_proposals === false && !options.evenIfProposalsOff) return { ok: false, reason: "notifications_off" };
 
   const { data: candidates } = await db
     .from("whatsapp_conversations")

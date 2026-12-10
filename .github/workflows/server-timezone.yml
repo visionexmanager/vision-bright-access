@@ -1,0 +1,72 @@
+name: Server time zone
+
+# The server's own clock runs on UTC (GMT). What the owner reads is not taken
+# from it: the ISP and energy code name Asia/Beirut where they tell the time.
+#
+# `status` changes nothing. `set-utc` sets the zone and restarts cron, which
+# reads it only at start. The repository is public, so this prints the zone,
+# the clock and counts, never the contents of a schedule.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [status, set-utc]
+        default: status
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-timezone
+  cancel-in-progress: false
+
+jobs:
+  timezone:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the administrator connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          ADMIN_USER: ${{ secrets.SERVER_USER }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$HOST" ] && [ -n "$ADMIN_USER" ] && [ -n "$KEY" ] || { echo "::error::Admin SSH secrets are missing"; exit 1; }
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_admin
+          chmod 600 ~/.ssh/id_admin
+          printf 'Host target\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/id_admin\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n  BatchMode yes\n  ConnectTimeout 15\n' "$HOST" "$ADMIN_USER" > ~/.ssh/config
+          chmod 600 ~/.ssh/config
+
+      - name: Set UTC
+        if: inputs.action == 'set-utc'
+        run: ssh target 'sudo timedatectl set-timezone Etc/UTC && sudo systemctl restart cron && echo "zone set"'
+
+      - name: Report
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh target 'bash -s' <<'REMOTE'
+          set -uo pipefail
+          echo "zone        : $(timedatectl show -p Timezone --value)"
+          echo "clock synced: $(timedatectl show -p NTPSynchronized --value)"
+          echo "server time : $(date '+%F %R %Z')"
+          echo "Beirut time : $(TZ=Asia/Beirut date '+%F %R %Z')"
+          jobs=$( { sudo sh -c 'cat /var/spool/cron/crontabs/* /etc/cron.d/* 2>/dev/null'; } | grep -cE '^[[:space:]]*[0-9*]' || true )
+          echo "cron lines  : $jobs"
+          own=0
+          for c in $(sudo docker ps -q); do
+            sudo docker inspect "$c" -f '{{range .Config.Env}}{{println .}}{{end}}{{range .Mounts}}{{println .Destination}}{{end}}' \
+              | grep -qE '^TZ=|^/etc/(localtime|timezone)$' && own=$((own + 1))
+          done
+          echo "containers with their own zone: $own"
+          REMOTE
+
+      - name: Forget the key
+        if: always()
+        run: rm -f ~/.ssh/id_admin ~/.ssh/config

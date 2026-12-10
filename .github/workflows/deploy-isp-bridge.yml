@@ -59,6 +59,8 @@ jobs:
           TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
           ALERT_AT: ${{ secrets.ISP_ALERT_OFFLINE }}
+          # Where the owner's daily "who ends today" note is asked for.
+          FUNCTIONS_URL: ${{ secrets.SUPABASE_URL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -67,7 +69,7 @@ jobs:
           ssh target 'rm -rf ~/visionex-isp-bridge && mkdir -p ~/visionex-isp-bridge'
           tar -C services/isp-management -czf - package.json package-lock.json src deploy/bridge.Dockerfile \
             | ssh target 'tar -C ~/visionex-isp-bridge -xzf -'
-          printf 'ISP_BRIDGE_TOKEN=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nISP_ALERT_OFFLINE=%s\n' "$TOKEN" "$TG_TOKEN" "$TG_CHAT" "$ALERT_AT" \
+          printf 'ISP_BRIDGE_TOKEN=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nISP_ALERT_OFFLINE=%s\nFUNCTIONS_URL=%s\n' "$TOKEN" "$TG_TOKEN" "$TG_CHAT" "$ALERT_AT" "$FUNCTIONS_URL" \
             | ssh target 'umask 077 && cat > ~/.visionex-isp-bridge.env'
 
       - name: Build and run
@@ -112,7 +114,7 @@ jobs:
           esac
           # Fixed words only: the watch never logs a count.
           sleep 15
-          sudo docker logs visionex-isp-bridge 2>&1 | grep -E '^isp-bridge: watch (on|off|first reading ok|told|message not sent)$' || echo "isp-bridge: watch said nothing"
+          sudo docker logs visionex-isp-bridge 2>&1 | grep -E '^isp-bridge: (watch (on|off|first reading ok|told|message not sent)|digest (off|text|night|already|no_list|nobody|no_owner|closed|refused|failed))$' || echo "isp-bridge: nothing logged"
           REMOTE
 
       # One fixed message from inside the container, to prove the chat receives it.

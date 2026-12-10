@@ -181,7 +181,7 @@ export function ispReminderStore(db: any): IspReminderStore {
       await db.from("isp_reminder_sends").delete().match(key(row));
     },
     async sentSince(iso) {
-      const { count } = await db.from("isp_reminder_sends").select("username", { count: "exact", head: true }).gte("sent_at", iso).neq("stage", "manual");
+      const { count } = await db.from("isp_reminder_sends").select("username", { count: "exact", head: true }).gte("sent_at", iso).not("stage", "in", "(manual,digest)");
       return count ?? 0;
     },
   };
