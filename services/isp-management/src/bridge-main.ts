@@ -3,12 +3,13 @@
  * server's env file (mounted read-only) and serves POST /status, /ping, /summary,
  * /resetmac, /disconnect, /renewquote, /renew, /resetfupquote, /resetfup, /speeds, /changeservicequote, /changeservice, /adddaysquote, /adddays, /refillquote, /refill, /addonquote, /addon, /newuser (and its plans and quote), /inactive, /activate (and their quotes), /plans and
  * /sessions to the media processor on the Docker bridge address. It is never published to the
- * internet.
+ * internet. With Telegram set, it also watches how many are connected (watch.ts).
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { charge, handleEdit, handleFind, handlePassword, handlePing, handleNewUser, handlePlans, handlePriced, handleSessions, handleSpeeds, handleStatus, handleDue, handleList, handleSummary, handleSwitch, handleWrite, quote, readOnlyClient, writeClient, type Drafts, type Edits, type Quotes } from "./bridge.js";
 import { parseEnv } from "./pi-check.js";
+import { startWatch, telegramSender } from "./watch.js";
 
 const env = parseEnv(readFileSync(process.env.ISP_ENV_FILE ?? "/run/isp.env", "utf8"));
 const token = process.env.ISP_BRIDGE_TOKEN ?? "";
@@ -61,6 +62,22 @@ const routes = {
   "/changeservicequote": { handler: handlePriced("changeservice", quote, quotes), pi: writer },
   "/changeservice": { handler: handlePriced("changeservice", charge, quotes), pi: writer },
 };
+
+// The outage watch is off until Telegram is set. Its logs carry words, never counts.
+const watchLog = (word: string) => console.log(`isp-bridge: watch ${word}`);
+if (process.env.TELEGRAM_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+  const asked = Number(process.env.ISP_ALERT_OFFLINE);
+  startWatch({
+    pi: reader,
+    announce: telegramSender(process.env.TELEGRAM_TOKEN, process.env.TELEGRAM_CHAT_ID),
+    threshold: Number.isInteger(asked) && asked > 0 ? asked : 25,
+    everyMs: 120_000,
+    log: watchLog,
+  });
+  watchLog("on");
+} else {
+  watchLog("off");
+}
 
 createServer((req, res) => {
   const send = (code: number, body: unknown) => {

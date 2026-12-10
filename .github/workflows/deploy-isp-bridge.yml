@@ -10,7 +10,7 @@ on:
     inputs:
       action:
         type: choice
-        options: [deploy, remove]
+        options: [deploy, remove, test-alert]
         default: deploy
 
 permissions:
@@ -55,6 +55,10 @@ jobs:
         if: inputs.action == 'deploy'
         env:
           TOKEN: ${{ secrets.ISP_BRIDGE_TOKEN }}
+          # The outage watch messages the owner's Telegram, the inverter's chat.
+          TG_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ALERT_AT: ${{ secrets.ISP_ALERT_OFFLINE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -63,7 +67,8 @@ jobs:
           ssh target 'rm -rf ~/visionex-isp-bridge && mkdir -p ~/visionex-isp-bridge'
           tar -C services/isp-management -czf - package.json package-lock.json src deploy/bridge.Dockerfile \
             | ssh target 'tar -C ~/visionex-isp-bridge -xzf -'
-          printf 'ISP_BRIDGE_TOKEN=%s\n' "$TOKEN" | ssh target 'umask 077 && cat > ~/.visionex-isp-bridge.env'
+          printf 'ISP_BRIDGE_TOKEN=%s\nTELEGRAM_TOKEN=%s\nTELEGRAM_CHAT_ID=%s\nISP_ALERT_OFFLINE=%s\n' "$TOKEN" "$TG_TOKEN" "$TG_CHAT" "$ALERT_AT" \
+            | ssh target 'umask 077 && cat > ~/.visionex-isp-bridge.env'
 
       - name: Build and run
         if: inputs.action == 'deploy'
@@ -105,7 +110,25 @@ jobs:
             '{"ok":true,"found":0}') echo "PI search: ok" ;;
             *) echo "PI search: FAILED"; sudo docker logs --tail 20 visionex-isp-bridge 2>&1 | grep ^isp-bridge: || true; exit 1 ;;
           esac
+          # Fixed words only: the watch never logs a count.
+          sleep 15
+          sudo docker logs visionex-isp-bridge 2>&1 | grep -E '^isp-bridge: watch (on|off|first reading ok|told|message not sent)$' || echo "isp-bridge: watch said nothing"
           REMOTE
+
+      # One fixed message from inside the container, to prove the chat receives it.
+      - name: Send a test message
+        if: inputs.action == 'test-alert'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ssh target 'sudo docker exec -i visionex-isp-bridge node -' <<'NODE'
+          const { TELEGRAM_TOKEN: token, TELEGRAM_CHAT_ID: chat } = process.env;
+          if (!token || !chat) { console.log("telegram: not set"); process.exit(1); }
+          const text = "مراقبة انقطاع الإنترنت شغّالة. بيوصلك تنبيه هون إذا زاد عدد غير المتصلين، ورسالة تانية لما يرجعوا.";
+          fetch("https://api.telegram.org/bot" + token + "/sendMessage", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chat, text }) })
+            .then((r) => { console.log(r.ok ? "telegram: sent" : "telegram: refused"); process.exit(r.ok ? 0 : 1); })
+            .catch(() => { console.log("telegram: unreachable"); process.exit(1); });
+          NODE
 
       - name: Forget the key
         if: always()
