@@ -32,7 +32,7 @@ export type IspLang = "ar" | "en";
 const MENU_TOP = ["recent", "expiring", "lapsed", "summary"] as const;
 const MENU_LAST = ["newuser", "reminders"] as const;
 const GROUPS = {
-  customer: ["status", "ping", "plans", "sessions", "edit", "find", "showpass"],
+  customer: ["status", "remind", "ping", "plans", "sessions", "edit", "find", "showpass"],
   subs: ["renew", "renewcheck", "adddays", "refill", "addon"],
   account: ["resetmac", "disconnect", "resetfup", "inactive", "activate"],
 } as const;
@@ -42,8 +42,8 @@ export const ISP_ACTIONS = [...MENU_TOP, ...GROUPS.customer, ...GROUPS.subs, ...
 /** What can be started on one named customer from a tap. */
 const DO_ACTIONS: ReadonlySet<string> = new Set([...GROUPS.customer, ...GROUPS.subs, ...GROUPS.account].filter((action) => action !== "find"));
 /** The customer's own card: the ones used most first, the rest a tap away. */
-const CARD_FIRST = ["status", "renew", "adddays", "resetmac", "edit", "ping", "sessions", "plans"] as const;
-const CARD_REST = ["renewcheck", "refill", "addon", "disconnect", "resetfup", "inactive", "activate", "showpass"] as const;
+const CARD_FIRST = ["status", "renew", "remind", "adddays", "resetmac", "edit", "ping", "sessions"] as const;
+const CARD_REST = ["renewcheck", "plans", "refill", "addon", "disconnect", "resetfup", "inactive", "activate", "showpass"] as const;
 /** A username as PI spells it: what a tap may carry. */
 const TAP_USERNAME = /^[A-Za-z0-9._@-]{1,64}$/;
 /** The two buttons under the reminders' status. */
@@ -52,13 +52,13 @@ const REMINDER_SWITCHES = ["remindon", "remindoff"] as const;
 export type IspAction = (typeof ISP_ACTIONS)[number] | "changeservice" | (typeof REMINDER_SWITCHES)[number];
 
 /** Actions that only read run as soon as the customer is named. Anything not listed here confirms. */
-const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions", "find"]);
+const READ_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["status", "ping", "renewcheck", "plans", "sessions", "find", "remind"]);
 
 /** Reads about the whole list: there is no customer to ask for. */
 const WHOLE_LIST: ReadonlySet<IspAction> = new Set<IspAction>(["summary", "expiring", "lapsed", "recent", "reminders", "remindoff"]);
 
 /** These ask for the exact username: a name can fit someone else. */
-const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["showpass", "edit", "refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions"]);
+const USERNAME_ONLY: ReadonlySet<IspAction> = new Set<IspAction>(["showpass", "edit", "refill", "addon", "adddays", "inactive", "activate", "resetmac", "disconnect", "resetfup", "renew", "renewcheck", "plans", "sessions", "remind"]);
 
 /** Charged for by PI: the price is asked first and shown with the confirm. */
 const PRICED: ReadonlySet<IspAction> = new Set<IspAction>(["renew", "resetfup", "changeservice", "adddays", "refill", "addon"]);
@@ -160,6 +160,7 @@ export const ISP_PENDING_MINUTES = 10;
 const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
   summary: { ar: "ملخص المشتركين", en: "Subscriber summary" },
   expiring: { ar: "رح يخلصوا قريبًا", en: "Expiring soon" },
+  remind: { ar: "تذكير بالواتساب", en: "Send a reminder" },
   ping: { ar: "فحص الاتصال (Ping)", en: "Ping" },
   resetmac: { ar: "تصفير الـ MAC", en: "Reset MAC" },
   plans: { ar: "الباقات والأسعار", en: "Plans and prices" },
@@ -189,6 +190,7 @@ const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
 const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   summary: { ar: "المتصلين والمنتهيين والموقوفين", en: "Online, expired and suspended counts" },
   expiring: { ar: "اليوم وخلال 3 أيام", en: "Today and the next 3 days" },
+  remind: { ar: "رسالة جاهزة بتبعتها من رقمك", en: "A ready message you send yourself" },
   ping: { ar: "هل الزبون متصل ويرد", en: "Is the customer reachable" },
   resetmac: { ar: "فك ربط الجهاز الحالي", en: "Unbind the current device" },
   plans: { ar: "السرعات المتاحة للزبون", en: "What this customer can have" },
@@ -226,7 +228,7 @@ const GROUP_LABEL: Record<IspGroup, Record<IspLang, string>> = {
   account: { ar: "إجراءات الحساب", en: "Account actions" },
 };
 const GROUP_HINT: Record<IspGroup, Record<IspLang, string>> = {
-  customer: { ar: "حالة، فحص، باقات، جلسات، تعديل", en: "Status, ping, plans, sessions, edit" },
+  customer: { ar: "حالة، تذكير، فحص، باقات، تعديل", en: "Status, reminder, ping, plans, edit" },
   subs: { ar: "تجديد، أيام، تعبئة، إضافات", en: "Renew, days, refill, add-ons" },
   account: { ar: "MAC، فصل، تصفير، إيقاف، تفعيل", en: "MAC, disconnect, reset, suspend, activate" },
 };
@@ -562,7 +564,7 @@ export function ispCustomerMessage(username: string, lang: IspLang, only?: reado
   if (!only) {
     rows.push(others ? { id: ispCustomerId(username, lang), title: t(T.backToCustomer, lang) } : { id: ispOthersId(username, lang), title: t(T.otherActions, lang), description: t(T.otherActionsHint, lang) });
   }
-  rows.push(menuRow(lang));
+  if (!others || only) rows.push(menuRow(lang));
   const body = `${t(T.customerBody, lang)}\n${username}`;
   return {
     interactive: {
@@ -1102,6 +1104,12 @@ export function ispStep(
   if (answer === "cancel") return idle(t(T.cancelled, lang), null);
   if (pending.action === "newuser") return newUserText(pending, input.text, newNonce);
   if (pending.action === "edit") return editText(pending, input.text, answer, newNonce);
+  // A reminder waiting for the payment number: the customer is already named.
+  if (pending.action === "remind" && pending.value) {
+    const pay = ispPayNumber(input.text);
+    if (!pay) return idle(t(T.badPayNumber, lang), pending);
+    return { pending: null, reply: null, run: { action: "remind", kind: "username", value: pending.value, text: pay } };
+  }
   if (pending.action === "remindon" && pending.stage === "await_value") {
     const pay = ispPayNumber(input.text);
     if (!pay) return idle(t(T.badPayNumber, lang), pending);

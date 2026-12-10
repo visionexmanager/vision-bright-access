@@ -36,6 +36,7 @@ import {
   parseIspCommand,
   parseIspTap,
   type IspInput,
+  type IspLang,
   type IspPending,
 } from "../_shared/whatsappIspOwner.ts";
 import { ispDue, ispExecutor } from "../_shared/whatsappIspBridge.ts";
@@ -50,7 +51,8 @@ import {
   parseIspStaffCommand,
   type IspStaffCommand,
 } from "../_shared/whatsappIspStaff.ts";
-import { ispReminderStatus, ispReminderStore } from "../_shared/whatsappIspReminder.ts";
+import { ispReminderStatus, ispReminderStore, ispSavePayNumber } from "../_shared/whatsappIspReminder.ts";
+import { ispNoticedRecently, ispNoticeRemember, ispOwnerNotice, type IspNoticeKind } from "../_shared/whatsappIspNotice.ts";
 import { notifyBuyerByReference } from "../_shared/subscriptionOrderNotify.ts";
 import {
   createEmbedding,
@@ -792,6 +794,19 @@ async function handleIspOwner(
   if (step.run && who.staff && !(ISP_STAFF_ACTIONS as readonly string[]).includes(step.run.action)) return true;
   if (step.run) {
     const lang = step.lang ?? pending?.lang ?? "ar";
+    const dest = { phoneNumberId: to.phoneNumberId, token: to.token, to: to.to };
+    // A message for the owner to send from their own number: written here, never sent from here.
+    if (step.run.action === "remind") {
+      const ready = await ispNoticeDesk(db, who.key, step.run.value, "reminder", lang, step.run.text, dest);
+      if (ready) await ispRecentRemember(db, step.run.value);
+      await db.from("audit_logs").insert({
+        action: "owner_isp_action",
+        entity_type: "owner_command",
+        entity_id: null,
+        metadata: { action: "remind", kind: "username", ok: ready, reason: null },
+      });
+      return true;
+    }
     // The reminders are this side's: PI only says who is due.
     const reminding = step.run.action === "reminders" || step.run.action === "remindon" || step.run.action === "remindoff";
     // The last customers worked on are this side's too: a short list of usernames, kept for the owner only.
@@ -800,7 +815,7 @@ async function handleIspOwner(
       ? ispRecentResult(await ispRecentRead(db), lang)
       : reminding
         ? await ispReminderDesk(db, step.run.action, step.run.value, lang)
-        : await ispExecutor(lang, { hideMoney: who.staff })(step.run);
+        : await ispExecutor(lang, { hideMoney: who.staff }, !who.staff && (step.run.action === "expiring" || step.run.action === "lapsed") ? await ispNoticedRecently(db) : undefined)(step.run);
     if (!who.staff && !("reason" in result) && step.run.kind === "username" && !step.run.quote && !step.run.speeds) {
       await ispRecentRemember(db, step.run.value);
     }
@@ -828,7 +843,6 @@ async function handleIspOwner(
       await db.from("whatsapp_isp_pending").delete().eq("key", who.key).eq("nonce", step.pending.nonce);
     }
     if (canSend) {
-      const dest = { phoneNumberId: to.phoneNumberId, token: to.token, to: to.to };
       const text = ispResultText(step.run, result, lang);
       const done = !("reason" in result);
       const follow = done ? ispFollowUp(step.run, text, lang, who.staff) : null;
@@ -842,8 +856,56 @@ async function handleIspOwner(
       const pickable = ["expiring", "lapsed", "find", "recent"].includes(step.run.action);
       const picker = done && pickable && "customers" in result && result.customers ? ispExpiringPicker(result.customers, lang) : null;
       if (picker) await sendTappable(dest, picker);
+      // A renewal that went through: the customer's good news, ready to send.
+      if (done && !who.staff && step.run.action === "renew" && !step.run.quote && !step.run.speeds) {
+        await ispNoticeDesk(db, who.key, step.run.value, "renewed", lang, undefined, dest);
+      }
     }
   }
+  return true;
+}
+
+/**
+ * The wa.me message for one customer. A reminder says where to pay: with no
+ * number saved yet it is asked for once, and the step waits for it. True when
+ * the link reached the owner's chat. Owner only; numbers are never logged.
+ */
+async function ispNoticeDesk(
+  db: ReturnType<typeof service>,
+  key: string,
+  username: string,
+  kind: IspNoticeKind,
+  lang: IspLang,
+  typedPayNumber: string | undefined,
+  to: { token?: string; phoneNumberId?: string; to: string },
+): Promise<boolean> {
+  if (!to.token || !to.phoneNumberId) return false;
+  const say = (body: string) => sendWhatsAppText({ phoneNumberId: to.phoneNumberId!, token: to.token!, to: to.to, body });
+  if (typedPayNumber) await ispSavePayNumber(db, typedPayNumber);
+  const payNumber = typedPayNumber ?? (await ispReminderStore(db).settings()).payNumber;
+  const outcome = await ispOwnerNotice({ username, kind, lang, payNumber }, () => ispDue());
+  if (outcome.type === "say") {
+    await say(outcome.text);
+    return false;
+  }
+  if (outcome.type === "pay_number") {
+    const { error } = await db.from("whatsapp_isp_pending").upsert({
+      key,
+      action: "remind",
+      kind: "username",
+      stage: "await_value",
+      value: username,
+      nonce: crypto.randomUUID().replace(/-/g, "").slice(0, 12),
+      lang,
+      extra: null,
+      expires_at: new Date(Date.now() + ISP_PENDING_MINUTES * 60_000).toISOString(),
+    });
+    const ask = lang === "ar" ? "أول مرة بس: أرسل رقم Whish اللي بدك ينكتب برسائل التذكير." : "Just once: send the Whish number to write in the reminders.";
+    await say(error ? (lang === "ar" ? "ما قدرت أحفظ الخطوة. جرّب بعد شوي." : "I could not keep the step. Try again shortly.") : ask);
+    return false;
+  }
+  await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, outcome.message);
+  if (kind === "reminder") await ispNoticeRemember(db, username, outcome.expires);
   return true;
 }
 
