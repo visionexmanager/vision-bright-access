@@ -431,9 +431,13 @@ describe("the webhook wiring", () => {
   const source = readFileSync("supabase/functions/whatsapp-webhook/index.ts", "utf8").replace(/\r\n/g, "\n");
 
   it("reaches the desk only behind the owner check", () => {
-    // The owner's two calls. The staff call is checked in whatsapp-isp-staff.test.ts.
-    const calls = [...source.matchAll(/handleIspOwner\(db,[^\n]*/g)].filter((m) => !m[0].includes("staff: true")).map((m) => m.index!);
-    expect(calls).toHaveLength(2);
+    // The owner's two calls and their typed shortcut. The staff calls are checked in whatsapp-isp-staff.test.ts.
+    // The one call that passes "who" through is inside the shortcut, which never assumes who is asking.
+    const calls = [...source.matchAll(/(?:handleIspOwner|ispShortcut)\(db,[^\n]*/g)]
+      .filter((m) => !m[0].includes("staff: true") && !m[0].includes("move.input, to, who"))
+      .map((m) => m.index!);
+    expect(calls).toHaveLength(3);
+    expect(source).toMatch(/async function ispShortcut\([^)]*who: \{ key: string; staff: boolean \},\n\)/);
     for (const at of calls) {
       const before = source.slice(Math.max(0, at - 700), at);
       expect(before).toMatch(/isOwner\(incoming\.from, configuredOwner\)/);
@@ -504,7 +508,7 @@ describe("edit a customer's details", () => {
     const waiting: IspPending = { action: "edit", kind: "username", stage: "await_confirm", value: "ankiun120", nonce: "abcdef123456", lang: "ar", extra: { field: "phone" } };
     const message = ispConfirmMessage(waiting, "الاسم: Test\nالتلفون: -\nبيصير: 70123456");
     const body = (message.interactive as { body: { text: string } }).body.text;
-    expect(body).toContain("تعديل بيانات الزبون");
+    expect(body).toContain("Edit · تعديل البيانات");
     expect(body).toContain("بيصير: 70123456");
     expect(body).toContain("بينحفظ بـ PI");
     expect((message.interactive as { action: { buttons: { reply: { title: string } }[] } }).action.buttons.map((b) => b.reply.title)).toEqual(["تأكيد", "إلغاء"]);

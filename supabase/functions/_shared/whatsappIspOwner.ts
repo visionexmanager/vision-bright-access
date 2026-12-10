@@ -170,34 +170,34 @@ export const ISP_PENDING_MINUTES = 10;
 // ── Words ───────────────────────────────────────────────────────────────────
 
 const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
-  summary: { ar: "ملخص المشتركين", en: "Subscriber summary" },
-  category: { ar: "عرض فئة", en: "Show a group" },
-  expiring: { ar: "رح يخلصوا قريبًا", en: "Expiring soon" },
-  remind: { ar: "تذكير بالواتساب", en: "Send a reminder" },
-  ping: { ar: "فحص الاتصال (Ping)", en: "Ping" },
-  resetmac: { ar: "تصفير الـ MAC", en: "Reset MAC" },
-  plans: { ar: "الباقات والأسعار", en: "Plans and prices" },
-  sessions: { ar: "آخر الجلسات", en: "Last sessions" },
-  renewcheck: { ar: "فحص التجديد", en: "Renewal check" },
-  renew: { ar: "تجديد الاشتراك", en: "Renew" },
-  changeservice: { ar: "تغيير السرعة", en: "Change speed" },
-  refill: { ar: "تعبئة كوتا (Refill)", en: "Refill quota" },
-  addon: { ar: "إضافة (Add-on)", en: "Add-on" },
-  reminders: { ar: "تذكير الزباين", en: "Customer reminders" },
-  remindon: { ar: "تشغيل التذكير", en: "Turn reminders on" },
-  remindoff: { ar: "إيقاف التذكير", en: "Turn reminders off" },
-  disconnect: { ar: "فصل الجلسة", en: "Disconnect" },
-  inactive: { ar: "إيقاف الحساب", en: "Suspend account" },
-  activate: { ar: "تفعيل الحساب", en: "Activate account" },
-  adddays: { ar: "إضافة أيام", en: "Add days" },
-  newuser: { ar: "مستخدم جديد", en: "New user" },
-  edit: { ar: "تعديل بيانات الزبون", en: "Edit details" },
-  resetfup: { ar: "تصفير الاستهلاك", en: "Reset FUP" },
-  status: { ar: "حالة الزبون", en: "Customer status" },
-  lapsed: { ar: "المنتهين من قبل", en: "Lapsed" },
-  recent: { ar: "آخر الزباين", en: "Recent customers" },
-  find: { ar: "بحث بالاسم", en: "Find by name" },
-  showpass: { ar: "عرض كلمة السر", en: "Show password" },
+  summary: { ar: "Summary · الملخص", en: "Subscriber summary" },
+  category: { ar: "Group · فئة", en: "Show a group" },
+  expiring: { ar: "Expiring · بيخلصوا", en: "Expiring soon" },
+  remind: { ar: "Reminder · تذكير", en: "Send a reminder" },
+  ping: { ar: "Ping · فحص الاتصال", en: "Ping" },
+  resetmac: { ar: "Reset MAC · تصفير الماك", en: "Reset MAC" },
+  plans: { ar: "Plans · الباقات", en: "Plans and prices" },
+  sessions: { ar: "Sessions · الجلسات", en: "Last sessions" },
+  renewcheck: { ar: "Check · فحص التجديد", en: "Renewal check" },
+  renew: { ar: "Renew · تجديد", en: "Renew" },
+  changeservice: { ar: "Speed · تغيير السرعة", en: "Change speed" },
+  refill: { ar: "Refill · تعبئة", en: "Refill quota" },
+  addon: { ar: "Add-on · إضافة", en: "Add-on" },
+  reminders: { ar: "Reminders · التذكيرات", en: "Customer reminders" },
+  remindon: { ar: "Turn on · تشغيل", en: "Turn reminders on" },
+  remindoff: { ar: "Turn off · إيقاف", en: "Turn reminders off" },
+  disconnect: { ar: "Disconnect · فصل", en: "Disconnect" },
+  inactive: { ar: "Suspend · إيقاف", en: "Suspend account" },
+  activate: { ar: "Activate · تفعيل", en: "Activate account" },
+  adddays: { ar: "Add days · إضافة أيام", en: "Add days" },
+  newuser: { ar: "New user · مستخدم جديد", en: "New user" },
+  edit: { ar: "Edit · تعديل البيانات", en: "Edit details" },
+  resetfup: { ar: "Reset FUP · تصفير FUP", en: "Reset FUP" },
+  status: { ar: "Status · حالة الزبون", en: "Customer status" },
+  lapsed: { ar: "Lapsed · المنتهين", en: "Lapsed" },
+  recent: { ar: "Recent · آخر الزباين", en: "Recent customers" },
+  find: { ar: "Find · بحث", en: "Find by name" },
+  showpass: { ar: "Password · كلمة السر", en: "Show password" },
 };
 
 const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
@@ -227,7 +227,7 @@ const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
   status: { ar: "قراءة فقط", en: "Read only" },
   lapsed: { ar: "خلصوا آخر 90 يوم وما جدّدوا", en: "Expired in the last 90 days" },
   recent: { ar: "اللي اشتغلت عليهم مؤخراً", en: "Those you worked on lately" },
-  find: { ar: "جزء من الاسم، وبتختار", en: "Part of a name, then pick" },
+  find: { ar: "جزء من الاسم أو اليوزر", en: "Part of a name, then pick" },
   showpass: { ar: "بتنبعت هون بالشات", en: "Sent here, in this chat" },
 };
 
@@ -249,7 +249,7 @@ const GROUP_HINT: Record<IspGroup, Record<IspLang, string>> = {
 
 const T = {
   menuHeader: { ar: "مكتب الإنترنت", en: "ISP desk" },
-  menuBody: { ar: "اختر العملية:", en: "Choose an action:" },
+  menuBody: { ar: "اختر العملية، أو اكتب مباشرة: /isp ping ankoun228\n/isp help لكل الأوامر.", en: "Choose an action, or type it: /isp ping ankoun228\n/isp help lists them all." },
   menuButton: { ar: "العمليات", en: "Actions" },
   backToMenu: { ar: "القائمة الرئيسية", en: "Main menu" },
   backToCustomer: { ar: "رجوع للزبون", en: "Back to the customer" },
@@ -261,8 +261,8 @@ const T = {
   customersButton: { ar: "الزباين", en: "Customers" },
   showsPass: { ar: "كلمة السر رح تنبعت هون بالشات.", en: "The password will be sent here, in this chat." },
   whatNext: { ar: "شو بعد؟", en: "What next?" },
-  followStatus: { ar: "حالة الزبون", en: "Status" },
-  followRenew: { ar: "تجديد", en: "Renew" },
+  followStatus: { ar: "Status · الحالة", en: "Status" },
+  followRenew: { ar: "Renew · تجديد", en: "Renew" },
   followMore: { ar: "عمليات", en: "Actions" },
   followMenu: { ar: "القائمة", en: "Menu" },
   kindBody: { ar: "كيف أحدّد الزبون؟", en: "How do I find the customer?" },
@@ -302,7 +302,6 @@ const T = {
     en: "No subscriber of yours has that username, so nothing was run.",
   },
   failed: { ar: "فشل التنفيذ. لم أتأكد أن شيئًا تغيّر.", en: "It failed. I cannot confirm anything changed." },
-  done: { ar: "تم التنفيذ", en: "Done" },
   charges: { ar: "إذا أكّدت، بينسحب من رصيدك.", en: "Confirming charges your balance." },
   priceAbove: { ar: "السعر بالرسالة اللي قبل.", en: "The price is in the message above." },
   refused: { ar: "PI رفض الطلب، فما نفّذت شي.", en: "PI refused, so nothing was done." },
@@ -412,7 +411,8 @@ export type IspTap =
   | { type: "category"; category: IspCategory; page: number; lang: IspLang }
   | { type: "group"; group: IspGroup; lang: IspLang }
   | { type: "customer"; username: string; lang: IspLang; others: boolean }
-  | { type: "do"; action: IspAction; username: string; lang: IspLang }
+  | { type: "do"; action: IspAction; username: string; lang: IspLang; days?: number }
+  | { type: "newuser"; username: string; lang: IspLang }
   | { type: "kind"; kind: IspIdKind }
   | { type: "confirm"; nonce: string }
   | { type: "reject"; nonce: string }
@@ -615,13 +615,13 @@ const EXPIRY_DAY: Record<IspLang, string[]> = {
 };
 
 const CATEGORY_LABEL: Record<IspCategory, Record<IspLang, string>> = {
-  online: { ar: "متصلين هلق", en: "Online now" },
-  offline: { ar: "مش متصلين", en: "Offline" },
-  active: { ar: "شغّالين", en: "Active" },
-  expired: { ar: "منتهيين", en: "Expired" },
-  suspended: { ar: "موقوفين", en: "Suspended" },
-  cancelled: { ar: "ملغيين", en: "Cancelled" },
-  expiring: { ar: "بيخلصوا قريبًا", en: "Expiring soon" },
+  online: { ar: "Online · متصلين", en: "Online now" },
+  offline: { ar: "Offline · مش متصلين", en: "Offline" },
+  active: { ar: "Active · شغّالين", en: "Active" },
+  expired: { ar: "Expired · منتهيين", en: "Expired" },
+  suspended: { ar: "Suspended · موقوفين", en: "Suspended" },
+  cancelled: { ar: "Cancelled · ملغيين", en: "Cancelled" },
+  expiring: { ar: "Expiring · بيخلصوا", en: "Expiring soon" },
 };
 
 /** The summary's groups to open. A group counted as empty is left out. */
@@ -892,12 +892,16 @@ export function ispReminderMessage(detail: string, enabled: boolean, lang: IspLa
   };
 }
 
+/** An action's name as the desk shows it. */
+export const ispActionLabel = (action: IspAction, lang: IspLang): string => t(ACTION_LABEL[action], lang);
+
 /** The sentence that closes a confirmed step. */
 export function ispResultText(request: IspRequest, result: IspResult, lang: IspLang): string {
   // Narrowed with `in`, not on `ok`: the repo's compiler is not in strict mode,
   // where a boolean-literal discriminant does not narrow.
   if (!("reason" in result)) {
-    const head = `${t(T.done, lang)}: ${t(ACTION_LABEL[request.action], lang)}`;
+    // The name of what was asked as a title, then the answer: no "done" before it.
+    const head = `*${t(ACTION_LABEL[request.action], lang)}*`;
     // WhatsApp takes 4096; a list of who expires needs most of it.
     return result.detail ? `${head}\n${clip(result.detail, 3500)}` : head;
   }
@@ -1065,7 +1069,14 @@ export function ispStep(
     // A tap on a customer's action is that action started with the customer already named.
     if (tap.type === "do") {
       const named: IspPending = { action: tap.action, kind: "username", stage: "await_value", value: null, extra: null, nonce: newNonce(), lang: tap.lang };
-      return ispStep(named, { type: "text", text: tap.username }, newNonce);
+      const started = ispStep(named, { type: "text", text: tap.username }, newNonce);
+      const moved = tap.action === "adddays" && tap.days && started.pending ? priceDays(started.pending, tap.days, newNonce) : started;
+      // A read has no waiting step to say its language, so the move does.
+      return { ...moved, lang: tap.lang };
+    }
+    if (tap.type === "newuser") {
+      const fresh: IspPending = { action: "newuser", kind: "username", stage: "await_value", value: null, extra: null, nonce: newNonce(), lang: tap.lang };
+      return ispStep(fresh, { type: "text", text: tap.username }, newNonce);
     }
 
     if (tap.type === "action") {

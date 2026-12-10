@@ -16,7 +16,7 @@ describe("the ISP desk's connected executor", () => {
   it("sends only the question, with both tokens, and words the answer", async () => {
     const fetchImpl = answer({ ok: true, found: 1, subscriber: { username: "cust1", status: "ACTIVE", expires: "2027-01-01" } });
     const result = await ispExecutor("ar", { read, fetchImpl: fetchImpl as unknown as typeof fetch })(status);
-    expect(result).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nالحالة: شغّال\nبتنتهي: 2027-01-01" });
+    expect(result).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nالحالة: Active · شغّال\nبتنتهي: 2027-01-01" });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://visionex.app/internal/media/isp/status");
     expect(init.headers).toMatchObject({ authorization: "Bearer processor-token", "x-isp-token": "bridge-token" });
@@ -60,7 +60,7 @@ describe("the ISP desk's connected executor", () => {
     const fetchImpl = answer({ ok: true, found: 1, username: "cust1" });
     const run = ispExecutor("en", { read, fetchImpl: fetchImpl as unknown as typeof fetch });
     const result = await run({ ...status, action: "resetmac" });
-    expect(result).toEqual({ ok: true, detail: "Username: cust1\nPI accepted the request. Have the customer restart the router." });
+    expect(result).toEqual({ ok: true, detail: "Username: cust1\nThe MAC is reset. Have the customer restart the router." });
     expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/resetmac");
   });
 
@@ -261,7 +261,7 @@ describe("the ISP desk's executor: editing a detail", () => {
     const quoted = await run({ ...quoteRequest, field: "password", text: "NewPass999" });
     const saved = await run({ ...sendRequest, field: "password" });
     expect(quoted).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nكلمة السر رح تتغيّر (ما بتنعرض)." });
-    expect(saved).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nتم تغيير كلمة السر." });
+    expect(saved).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nتغيّرت كلمة السر." });
   });
 
   it("words the refusals, and treats a lost answer to a save as unsure", async () => {

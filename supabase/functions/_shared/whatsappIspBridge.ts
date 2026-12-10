@@ -90,10 +90,10 @@ export interface IspBridgeAnswer {
 const amount = (n: number): string => String(Math.round(n * 100) / 100);
 
 const STATUS: Record<IspSubscriber["status"], Record<IspLang, string>> = {
-  ACTIVE: { ar: "شغّال", en: "Active" },
-  SUSPENDED: { ar: "موقوف", en: "Suspended" },
-  EXPIRED: { ar: "منتهي", en: "Expired" },
-  TERMINATED: { ar: "ملغى", en: "Terminated" },
+  ACTIVE: { ar: "Active · شغّال", en: "Active" },
+  SUSPENDED: { ar: "Suspended · موقوف", en: "Suspended" },
+  EXPIRED: { ar: "Expired · منتهي", en: "Expired" },
+  TERMINATED: { ar: "Cancelled · ملغى", en: "Terminated" },
   UNKNOWN: { ar: "غير معروفة", en: "Unknown" },
 };
 
@@ -126,7 +126,7 @@ export function ispStatusDetail(answer: IspBridgeAnswer, lang: IspLang): string 
   const lines = [
     ...whoLines(s, lang),
     `${ar ? "الحالة" : "Status"}: ${(STATUS[s.status] ?? STATUS.UNKNOWN)[lang]}`,
-    s.online === undefined ? "" : `${ar ? "متصل هلق" : "Online now"}: ${s.online ? (ar ? "أي" : "Yes") : (ar ? "لأ" : "No")}`,
+    s.online === undefined ? "" : `${ar ? "الاتصال" : "Online now"}: ${s.online ? (ar ? "Online · متصل" : "Yes") : (ar ? "Offline · مش متصل" : "No")}`,
     s.package ? `${ar ? "الباقة" : "Plan"}: ${s.package}` : "",
     s.expires ? `${ar ? "بتنتهي" : "Expires"}: ${s.expires}` : "",
     s.daysLeft === undefined ? "" : `${ar ? "الأيام الباقية" : "Days left"}: ${s.daysLeft}`,
@@ -145,13 +145,13 @@ const partialNote = (answer: IspBridgeAnswer, lang: IspLang): string =>
 export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang, showMoney = true): string {
   const ar = lang === "ar";
   return [
-    `${ar ? "كل المشتركين" : "All subscribers"}: ${answer.total}`,
-    answer.online === undefined ? "" : `${ar ? "متصلين هلق" : "Online now"}: ${answer.online}`,
-    answer.offline === undefined ? "" : `${ar ? "مش متصلين" : "Offline"}: ${answer.offline}`,
-    `${ar ? "شغّالين" : "Active"}: ${answer.active}`,
-    `${ar ? "منتهيين" : "Expired"}: ${answer.expired}`,
-    `${ar ? "موقوفين" : "Suspended"}: ${answer.suspended}`,
-    `${ar ? "ملغيين" : "Cancelled"}: ${answer.cancelled}`,
+    `${ar ? "Total · كل المشتركين" : "All subscribers"}: ${answer.total}`,
+    answer.online === undefined ? "" : `${ar ? "Online · متصلين" : "Online now"}: ${answer.online}`,
+    answer.offline === undefined ? "" : `${ar ? "Offline · مش متصلين" : "Offline"}: ${answer.offline}`,
+    `${ar ? "Active · شغّالين" : "Active"}: ${answer.active}`,
+    `${ar ? "Expired · منتهيين" : "Expired"}: ${answer.expired}`,
+    `${ar ? "Suspended · موقوفين" : "Suspended"}: ${answer.suspended}`,
+    `${ar ? "Cancelled · ملغيين" : "Cancelled"}: ${answer.cancelled}`,
     `${ar ? "بيخلصوا خلال 3 أيام" : "Expiring within 3 days"}: ${answer.expiringTotal}`,
     !showMoney || answer.money === undefined ? "" : `${ar ? "رصيدك" : "Your balance"}: ${amount(answer.money)}${answer.currency ? ` ${answer.currency}` : ""}`,
     partialNote(answer, lang),
@@ -271,11 +271,11 @@ export function ispEditDetail(answer: IspBridgeAnswer, lang: IspLang, quote: boo
   const empty = ar ? "فاضي" : "empty";
   const lines = [...whoLines(answer, lang)];
   if (answer.field === "password") {
-    lines.push(quote ? (ar ? "كلمة السر رح تتغيّر (ما بتنعرض)." : "The password will change (it is not shown).") : ar ? "تم تغيير كلمة السر." : "The password was changed.");
+    lines.push(quote ? (ar ? "كلمة السر رح تتغيّر (ما بتنعرض)." : "The password will change (it is not shown).") : ar ? "تغيّرت كلمة السر." : "The password was changed.");
   } else if (quote) {
     lines.push(`${label}: ${answer.before || empty}`, `${ar ? "بيصير" : "Becomes"}: ${answer.after || empty}`);
   } else {
-    lines.push(`${ar ? "تم الحفظ" : "Saved"}. ${label}: ${answer.after || empty}`);
+    lines.push(`${ar ? "انحفظ" : "Saved"}. ${label}: ${answer.after || empty}`);
   }
   return lines.join("\n");
 }
@@ -326,13 +326,12 @@ function pricedFailure(answer: IspBridgeAnswer, charging: boolean, lang: IspLang
 
 /** The changes this desk can make, and what to tell the owner after PI takes each. */
 const AFTER_CHANGE: Record<string, Record<IspLang, string>> = {
-  resetmac: { ar: "خلّي الزبون يطفي الراوتر ويشغّله.", en: "Have the customer restart the router." },
-  disconnect: { ar: "الراوتر بيرجع يتصل لحاله.", en: "The router reconnects on its own." },
+  resetmac: { ar: "تصفّر الماك. خلّي الزبون يطفي الراوتر ويشغّله.", en: "The MAC is reset. Have the customer restart the router." },
+  disconnect: { ar: "انفصلت الجلسة، والراوتر بيرجع يتصل لحاله.", en: "The session is dropped; the router reconnects on its own." },
 };
 
 function changeDetail(action: string, answer: IspBridgeAnswer, lang: IspLang): string {
-  const said = lang === "ar" ? "PI قبل الطلب." : "PI accepted the request.";
-  return [...whoLines(answer, lang), `${said} ${AFTER_CHANGE[action][lang]}`].join("\n");
+  return [...whoLines(answer, lang), AFTER_CHANGE[action][lang]].join("\n");
 }
 
 /** Who is due a reminder today and every account's end date, or null when PI could not be read. */
