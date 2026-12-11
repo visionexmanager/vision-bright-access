@@ -51,7 +51,7 @@ export const drain = (r) => (r.dischargeAmps ?? 0) * (r.batteryVolts ?? 0);
 const shortage = (r) => r.loadWatts >= HEAVY_LOAD_WATTS && drain(r) > DRAIN_WATTS;
 
 /** Why a load of `heavy` watts can come back now, or "" if it cannot. */
-export function room(r, sky, heavy) {
+function room(r, sky, heavy) {
   if (drain(r) > CALM_WATTS || r.loadWatts === undefined) return "";
   if (r.ratedWatts && r.loadWatts + heavy > r.ratedWatts * INVERTER_MARGIN) return "";
   if (r.gridOn) return "إجت كهربا الدولة";

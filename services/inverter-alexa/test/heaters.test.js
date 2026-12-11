@@ -1,4 +1,5 @@
 // The water heaters, with invented readings and switches that only write down what they were told.
+// One rule runs through all of it: the two heaters are never on together.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAlerter } from "../src/alerts.js";
@@ -8,145 +9,231 @@ import { LoadSwitch } from "../src/load-switch.js";
 const DAY = "2026-12-11";
 const at = (minute) => (1000 + minute) * 60_000;
 
-function rig({ fail = [], auto = true, hours } = {}) {
-  const sent = [];
-  const logged = [];
-  const make = (watts) => async (action) => {
-    sent.push(`${watts}:${action}`);
-    return !fail.includes(`${watts}:${action}`);
+/** A house with two heaters whose switches are real enough to remember their state. */
+function world({ fail = [], auto = true, hours } = {}) {
+  const w = {
+    on: { 1200: false, 2000: false },
+    sent: [],
+    logged: [],
+    house: 500, // what the house uses without the heaters
+    pv: 3000,
+    battery: 95,
+    grid: false,
+    drainAmps: 0,
+    bothOn: false,
   };
-  const heaters = new Heaters({
+  const make = (watts) => async (action) => {
+    w.sent.push(`${watts}:${action}`);
+    if (fail.includes(`${watts}:${action}`)) return false;
+    w.on[watts] = action === "on";
+    return true;
+  };
+  w.heaters = new Heaters({
     heaters: [{ id: 1, watts: 1200, command: make(1200) }, { id: 2, watts: 2000, command: make(2000) }],
     hours,
-    log: (e) => logged.push(e),
+    log: (e) => w.logged.push(e),
   });
-  heaters.setAuto(auto);
-  return { heaters, sent, logged };
+  if (auto) w.heaters.setAuto(true);
+  w.readings = () => ({
+    loadWatts: w.house + (w.on[1200] ? 1200 : 0) + (w.on[2000] ? 2000 : 0),
+    pvWatts: w.pv,
+    batteryPercent: w.battery,
+    batteryVolts: 50,
+    dischargeAmps: w.drainAmps,
+    gridOn: w.grid,
+  });
+  return w;
 }
 
-// A house paying for its load out of the battery, with the heaters on or off.
-const short = (loadWatts) => ({ loadWatts, dischargeAmps: 10, batteryVolts: 50, pvWatts: 800, gridOn: false, batteryPercent: 70 });
-const calm = (loadWatts, extra = {}) => ({ loadWatts, dischargeAmps: 0, batteryVolts: 50, pvWatts: 5000, gridOn: false, batteryPercent: 95, ...extra });
-const view = (readings) => ({ readings, ageMinutes: 0 });
-
-/** One look a minute from `from` to `to`; `readings(minute)` says what the inverter shows. */
-async function minutes(heaters, from, to, readings, { hour = 12, ...clock } = {}) {
+/** One look a minute from `from` to `to`; `change(minute)` may alter the world first. */
+async function run(w, from, to, change = () => {}, { hour = 12, ...clock } = {}) {
   const said = [];
-  for (let m = from; m < to; m++) said.push(...(await heaters.step(view(readings(m)), { day: DAY, hour, at: at(m), ...clock })));
+  for (let m = from; m < to; m++) {
+    change(m);
+    said.push(...(await w.heaters.step({ readings: w.readings(), ageMinutes: 0 }, { day: DAY, hour, at: at(m), ...clock })));
+    assert.ok(!(w.on[1200] && w.on[2000]), `both heaters were on at minute ${m}`);
+  }
   return said;
 }
 
-test("the biggest heater goes first, the next one only after the first is checked", async () => {
-  const { heaters, sent } = rig();
-  const said = await minutes(heaters, 0, 3, () => short(3500));
-  assert.deepEqual(sent, [], "three minutes of shortage are needed first");
-  assert.equal(heaters.yielding, true);
-  await minutes(heaters, 3, 4, () => short(3500));
-  assert.deepEqual(sent, ["2000:off"]);
-  // The load drops by what the heater drew, but the battery still pays.
-  const later = await minutes(heaters, 4, 20, () => short(1500));
-  assert.deepEqual(sent, ["2000:off", "1200:off"]);
-  assert.ok(said.length === 0 && later.some((a) => /تأكدت/.test(a.text)), "the drop was checked");
-  assert.equal(heaters.yielding, false, "none left to shed");
-  assert.deepEqual(Object.keys(heaters.data.cut).sort(), ["1", "2"]);
+const running = (w) => Object.keys(w.on).filter((watts) => w.on[watts]).join("+") || "none";
+
+test("turning it on switches both heaters off first, and says so", async () => {
+  const w = world({ auto: false });
+  await run(w, 0, 10);
+  assert.deepEqual(w.sent, [], "nothing happens while it is off");
+  w.heaters.setAuto(true);
+  const said = await run(w, 10, 11);
+  assert.deepEqual(w.sent.sort(), ["1200:off", "2000:off"]);
+  assert.ok(said.some((a) => /طفّيت السخانين/.test(a.text)));
 });
 
-test("nothing is sent while the battery is not paying, or when the grid is on", async () => {
-  const { heaters, sent } = rig();
-  await minutes(heaters, 0, 15, () => calm(3500));
-  await minutes(heaters, 15, 30, () => ({ ...short(3500), gridOn: true }));
-  assert.deepEqual(sent, []);
-  assert.equal(heaters.yielding, false);
+test("with room for the big one it runs the big one alone", async () => {
+  const w = world(); // 3000 W of sun, 500 W for the house: 2500 W to spare
+  await run(w, 0, 30);
+  assert.equal(running(w), "2000");
+  assert.ok(w.sent.includes("1200:off"), "the small one is told off before the big one is switched on");
+  assert.ok(w.sent.indexOf("1200:off") < w.sent.indexOf("2000:on"));
 });
 
-test("a heater that cannot be drawing is not shed, and it is off until the owner turns it on", async () => {
-  const { heaters, sent } = rig();
-  await minutes(heaters, 0, 10, () => short(500)); // less than 60% of the smallest one
-  assert.deepEqual(sent, []);
-  assert.equal(heaters.yielding, false);
-  const off = rig({ auto: false });
-  await minutes(off.heaters, 0, 10, () => short(3500));
-  assert.deepEqual(off.sent, []);
+test("with room for the small one only it runs the small one alone", async () => {
+  const w = world();
+  w.pv = 2000; // 1500 W to spare: enough for 1200, not for 2000
+  await run(w, 0, 30);
+  assert.equal(running(w), "1200");
+  assert.ok(!w.sent.includes("2000:on"));
+});
+
+test("with room for neither, none runs", async () => {
+  const w = world();
+  w.pv = 1200;
+  await run(w, 0, 40);
+  assert.equal(running(w), "none");
+});
+
+test("when the sun grows the small one gives way to the big one, never overlapping", async () => {
+  const w = world();
+  w.pv = 2000;
+  await run(w, 0, 30);
+  assert.equal(running(w), "1200");
+  w.pv = 3500;
+  const said = await run(w, 30, 60);
+  assert.equal(running(w), "2000");
+  assert.ok(said.some((a) => /بدّلت لـسخان 2000 واط/.test(a.text)));
+  assert.ok(w.sent.lastIndexOf("1200:off") < w.sent.lastIndexOf("2000:on"));
+});
+
+test("when the sun shrinks the big one gives way to the small one, or to none", async () => {
+  const w = world();
+  await run(w, 0, 30);
+  assert.equal(running(w), "2000");
+  w.pv = 2000; // 2000 W of heater no longer fits, 1200 W still does
+  await run(w, 30, 50);
+  assert.equal(running(w), "1200");
+  w.pv = 900;
+  await run(w, 50, 70);
+  assert.equal(running(w), "none");
+});
+
+test("when the battery pays, the running heater goes first and the heavy load waits for it", async () => {
+  const w = world();
+  await run(w, 0, 30);
+  assert.equal(running(w), "2000");
+  w.pv = 800;
+  w.drainAmps = 40; // 2000 W out of the battery
+  await run(w, 30, 32);
+  assert.equal(w.heaters.yielding, true);
+  const said = await run(w, 32, 40);
+  assert.equal(running(w), "none");
+  assert.ok(said.some((a) => a.urgent && /فصلت سخان 2000 واط/.test(a.text)));
+  assert.equal(w.heaters.yielding, false, "nothing left to shed");
+});
+
+test("after a shortage nothing starts for a while", async () => {
+  const w = world();
+  await run(w, 0, 30);
+  w.drainAmps = 40;
+  await run(w, 30, 40); // shed
+  w.drainAmps = 0;
+  await run(w, 40, 55); // sun is back, but the wait (20 minutes) has not passed
+  assert.equal(running(w), "none");
+  await run(w, 55, 90);
+  assert.notEqual(running(w), "none");
+});
+
+test("it never starts on a low battery, outside the sun's hours, or while the heavy load is off", async () => {
+  const low = world();
+  low.battery = 50;
+  await run(low, 0, 40);
+  assert.equal(running(low), "none");
+  const night = world();
+  await run(night, 0, 40, () => {}, { hour: 20 });
+  assert.equal(running(night), "none");
+  const heavy = world();
+  await run(heavy, 0, 40, () => {}, { heavyOff: true });
+  assert.equal(running(heavy), "none");
+});
+
+test("a running heater is switched off when the sun's hours end, unless the grid is on", async () => {
+  const w = world();
+  await run(w, 0, 30);
+  assert.equal(running(w), "2000");
+  await run(w, 30, 45, () => {}, { hour: 20 });
+  assert.equal(running(w), "none");
+  const grid = world();
+  await run(grid, 0, 30);
+  grid.grid = true;
+  await run(grid, 30, 45, () => {}, { hour: 20 });
+  assert.equal(running(grid), "2000", "on the grid, nothing is taken from the battery");
+});
+
+test("a heater is not switched on unless the other one has answered 'off'", async () => {
+  const w = world({ fail: ["1200:off"], auto: false });
+  w.heaters.data.auto = true; // already synced, so the start itself is what is tested
+  const said = await run(w, 0, 40);
+  assert.equal(running(w), "none");
+  assert.ok(!w.sent.includes("2000:on"));
+  assert.equal(said.filter((a) => /ما قدرت اتأكد/.test(a.text)).length, 1, "said once");
+});
+
+test("a switch that does not answer is told once and tried again later", async () => {
+  const w = world({ fail: ["2000:on"] });
+  const said = await run(w, 0, 60);
+  assert.equal(said.filter((a) => /ما قدرت شغّل سخان 2000/.test(a.text)).length, 1);
+  assert.ok(w.sent.filter((s) => s === "2000:on").length >= 2, "it tried again");
+});
+
+test("a failed shed is told, and lets the heavy-load switch act", async () => {
+  const w = world({ fail: ["2000:off"] });
+  w.heaters.data.running = 2;
+  w.heaters.data.sync = false;
+  w.on[2000] = true;
+  w.drainAmps = 40;
+  w.pv = 800;
+  const said = await run(w, 0, 6);
+  assert.ok(said.some((a) => /ما قدرت افصل سخان 2000/.test(a.text)));
+  assert.equal(w.heaters.yielding, false);
 });
 
 test("old readings are never acted on", async () => {
-  const { heaters, sent } = rig();
-  for (let m = 0; m < 10; m++) await heaters.step({ readings: short(3500), ageMinutes: 12 }, { day: DAY, hour: 12, at: at(m) });
-  assert.deepEqual(sent, []);
-});
-
-test("a switch that does not answer is told once, tried again later, and does not hold the heavy load back", async () => {
-  const { heaters, sent } = rig({ fail: ["2000:off"] });
-  const said = await minutes(heaters, 0, 8, () => short(3500));
-  assert.equal(said.filter((a) => /ما قدرت افصل/.test(a.text)).length, 1);
-  assert.equal(sent[0], "2000:off");
-  assert.equal(sent.includes("1200:off"), true, "the next heater takes its turn");
-  assert.equal(heaters.data.cut[2], undefined, "nothing is owed for what did not go off");
-});
-
-test("they come back the other way round, only in the sun's hours, and only what it cut", async () => {
-  const { heaters, sent } = rig();
-  await minutes(heaters, 0, 20, (m) => short(m < 4 ? 3500 : 1500));
-  assert.deepEqual(sent, ["2000:off", "1200:off"]);
-  sent.length = 0;
-  // Grid back at 8 pm: the heaters wait for the morning.
-  const night = await minutes(heaters, 20, 120, () => calm(300, { gridOn: true }), { hour: 20 });
-  assert.deepEqual(sent, []);
-  assert.equal(night.filter((a) => /بعدو مطفي/.test(a.text)).length, 1);
-  await minutes(heaters, 120, 260, () => calm(300, { gridOn: true }), { hour: 11 });
-  assert.deepEqual(sent, ["1200:on", "2000:on"]);
-  assert.equal(heaters.owing, false);
-});
-
-test("the sun alone brings one back only with room for it and a charged battery", async () => {
-  const { heaters, sent } = rig();
-  await minutes(heaters, 0, 20, (m) => short(m < 4 ? 3500 : 1500));
-  sent.length = 0;
-  // Room for the small heater (5000 - 300) but the battery is low.
-  await minutes(heaters, 20, 120, () => calm(300, { batteryPercent: 50 }));
-  assert.deepEqual(sent, []);
-  await minutes(heaters, 120, 135, () => calm(300));
-  assert.deepEqual(sent, ["1200:on"]);
-  // Not enough sun left over for the big one on top of the small one.
-  await minutes(heaters, 135, 200, () => calm(1500, { pvWatts: 2200 }));
-  assert.deepEqual(sent, ["1200:on"]);
-});
-
-test("nothing comes back while the heavy-load switch is off", async () => {
-  const { heaters, sent } = rig();
-  await minutes(heaters, 0, 20, (m) => short(m < 4 ? 3500 : 1500));
-  sent.length = 0;
-  await minutes(heaters, 20, 200, () => calm(300, { gridOn: true }), { heavyOff: true });
-  assert.deepEqual(sent, []);
+  const w = world();
+  for (let m = 0; m < 30; m++) await w.heaters.step({ readings: w.readings(), ageMinutes: 12 }, { day: DAY, hour: 12, at: at(m) });
+  assert.deepEqual(w.sent, []);
 });
 
 test("the heavy-load switch waits while a heater can still be shed, then acts", async () => {
   const cuts = [];
   const loadSwitch = new LoadSwitch({ command: async (action) => (cuts.push(action), true) });
   loadSwitch.setAuto(true);
-  const heavy = (m, heatersFirst) => loadSwitch.step(view(short(3500)), { day: DAY, hour: 12, at: at(m), heatersFirst });
+  const readings = { loadWatts: 3500, dischargeAmps: 10, batteryVolts: 50, pvWatts: 800, gridOn: false, batteryPercent: 70 };
+  const heavy = (m, heatersFirst) => loadSwitch.step({ readings, ageMinutes: 0 }, { day: DAY, hour: 12, at: at(m), heatersFirst });
   for (let m = 0; m < 12; m++) await heavy(m, true);
   assert.deepEqual(cuts, []);
   for (let m = 12; m < 20; m++) await heavy(m, false);
   assert.deepEqual(cuts, ["off"]);
 });
 
-test("the alerter lets the heaters go before the heavy-load switch and tells the owner", async () => {
-  const { heaters, sent } = rig();
+test("the alerter lets the heater go before the heavy-load switch and tells the owner", async () => {
+  const w = world();
+  w.heaters.data.sync = false;
+  w.heaters.data.running = 2;
+  w.on[2000] = true;
+  w.pv = 800;
+  w.drainAmps = 40;
   const cuts = [];
   const loadSwitch = new LoadSwitch({ command: async (action) => (cuts.push(action), true) });
   loadSwitch.setAuto(true);
   let minute = 0;
   const told = [];
   const tick = createAlerter({
-    monitor: { current: async () => view(minute < 4 ? short(3500) : short(1500)) },
+    monitor: { current: async () => ({ readings: w.readings(), ageMinutes: 0 }) },
     announce: async (text) => told.push(text),
-    heaters,
+    heaters: w.heaters,
     loadSwitch,
     now: () => Date.UTC(2026, 11, 11, 9, 0) + minute * 60_000, // noon in Beirut
   });
-  for (; minute < 8; minute++) await tick();
-  assert.deepEqual(sent, ["2000:off"]);
+  for (; minute < 5; minute++) await tick();
+  assert.equal(running(w), "none");
   assert.deepEqual(cuts, [], "the heavy load is still on");
   assert.ok(told.some((text) => /فصلت سخان 2000 واط/.test(text)));
 });
@@ -162,7 +249,8 @@ test("a heater's two links work only when both are secure addresses", async () =
 });
 
 test("the logs say what was switched, never a reading or a link", async () => {
-  const { heaters, logged } = rig();
-  await minutes(heaters, 0, 5, () => short(3500));
-  assert.deepEqual(logged, [{ event: "heater", action: "off", ok: true }]);
+  const w = world();
+  await run(w, 0, 30);
+  assert.ok(w.logged.length > 0);
+  assert.ok(w.logged.every((e) => Object.keys(e).sort().join() === "action,event,ok" && e.event === "heater"));
 });
