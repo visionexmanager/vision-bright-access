@@ -11,9 +11,10 @@ import { ispCustomerMessage, ispStep, parseIspTap } from "../../supabase/functio
 
 const NOW = new Date("2026-12-10T09:00:00Z");
 const PAY = "70000000";
+const CASH = "71000000";
 const account = { username: "cust1", name: "Test One", phone: "70 123 456", expires: "2026-12-12" };
 const list = async () => ({ due: [], accounts: [account] });
-const ask = (kind: "reminder" | "renewed", username = "cust1", payNumber = PAY) => ({ username, kind, lang: "ar" as const, payNumber });
+const ask = (kind: "reminder" | "renewed", username = "cust1", payNumber = PAY) => ({ username, kind, lang: "ar" as const, payNumber, cashNumber: CASH });
 
 let n = 0;
 const nonce = () => `nonce${String(++n).padStart(6, "0")}`;
@@ -21,21 +22,25 @@ const tap = (id: string) => ({ type: "tap" as const, tap: parseIspTap(id)! });
 
 describe("the message the owner sends from their own number", () => {
   it("says the account will end, or has ended, and where to pay", () => {
-    const soon = ispNoticeText(account, "reminder", PAY, NOW);
+    const soon = ispNoticeText(account, "reminder", PAY, CASH, NOW);
     expect(soon).toContain("Test One");
     expect(soon).not.toContain("cust1");
     expect(soon).toContain("سينتهي");
     expect(soon).toContain(PAY);
+    expect(soon).toContain(CASH);
+    const noCash = ispNoticeText(account, "reminder", PAY, "", NOW);
+    expect(noCash).not.toContain("نقد");
+    expect(noCash).not.toContain("{{");
     expect(soon).not.toContain("{{");
-    expect(ispNoticeText({ ...account, expires: "2026-12-10" }, "reminder", PAY, NOW)).toContain("سينتهي");
-    expect(ispNoticeText({ ...account, expires: "2026-12-09" }, "reminder", PAY, NOW)).toContain("انتهى");
+    expect(ispNoticeText({ ...account, expires: "2026-12-10" }, "reminder", PAY, CASH, NOW)).toContain("سينتهي");
+    expect(ispNoticeText({ ...account, expires: "2026-12-09" }, "reminder", PAY, CASH, NOW)).toContain("انتهى");
   });
 
   it("gives the new end date after a renewal, and no date rather than an old one", () => {
-    const renewed = ispNoticeText({ ...account, expires: "2027-01-12" }, "renewed", "", NOW);
+    const renewed = ispNoticeText({ ...account, expires: "2027-01-12" }, "renewed", "", CASH, NOW);
     expect(renewed).toContain("تم تجديد");
     expect(renewed).toContain("صالح حتى");
-    const stale = ispNoticeText({ ...account, expires: "2026-12-10" }, "renewed", "", NOW);
+    const stale = ispNoticeText({ ...account, expires: "2026-12-10" }, "renewed", "", CASH, NOW);
     expect(stale).toContain("بنجاح.");
     expect(stale).not.toContain("صالح حتى");
   });
@@ -46,7 +51,7 @@ describe("the message the owner sends from their own number", () => {
     if (outcome.type !== "send") throw new Error("no link");
     const { url, display_text } = outcome.message.interactive.action.parameters;
     expect([...display_text].length).toBeLessThanOrEqual(20);
-    expect(url).toBe(ispWaLink("96170123456", ispNoticeText(account, "reminder", PAY, NOW)));
+    expect(url).toBe(ispWaLink("96170123456", ispNoticeText(account, "reminder", PAY, CASH, NOW)));
     expect(new URL(url).searchParams.get("text")).toContain("Test One");
     expect([...outcome.message.interactive.body.text].length).toBeLessThanOrEqual(1024);
     // The words-only copy still carries the link.

@@ -19,7 +19,8 @@ export interface IspDue {
 }
 
 /**
- * The name and the date, in every template; the payment number in two. The
+ * The name and the date, in every template; the Whish number and the number to
+ * call for paying in cash in two. The
  * username is left out: the customer is addressed by name. A change of wording
  * needs a new template name, since Meta keeps the approved one as it was.
  */
@@ -34,19 +35,21 @@ const template = (name: string, example: string[], ...lines: string[]) => ({
 /** Arabic only, and nothing that sells: Meta keeps a plain notice as "utility". */
 export const ISP_REMINDER_TEMPLATES = {
   ending: template(
-    "isp_internet_ending_v2",
-    [...EXAMPLE, "70000000"],
+    "isp_internet_ending_v3",
+    [...EXAMPLE, "70000000", "71000000"],
     "مرحبًا {{1}}،",
     "نودّ تذكيركم بأن اشتراك الإنترنت الخاص بكم سينتهي بتاريخ {{2}}.",
     "لتجديد الاشتراك وتفادي انقطاع الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{3}}.",
+    "كما يمكنكم الدفع نقدًا بالتواصل مع الموظف على الرقم {{4}}.",
     "مع تحيات فريق Ankoun Net.",
   ),
   ended: template(
-    "isp_internet_ended_v2",
-    [...EXAMPLE, "70000000"],
+    "isp_internet_ended_v3",
+    [...EXAMPLE, "70000000", "71000000"],
     "مرحبًا {{1}}،",
     "نعلمكم بأن اشتراك الإنترنت الخاص بكم انتهى بتاريخ {{2}}.",
     "لإعادة تفعيل الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{3}}.",
+    "كما يمكنكم الدفع نقدًا بالتواصل مع الموظف على الرقم {{4}}.",
     "مع تحيات فريق Ankoun Net.",
   ),
   renewed: template(
@@ -63,11 +66,12 @@ export type IspNotice = IspStage | "renewed";
 const templateFor = (stage: IspNotice) => ISP_REMINDER_TEMPLATES[stage === "ended" || stage === "renewed" ? stage : "ending"];
 
 /** A message as it will read, with the places that differ per customer named. */
-export function ispReminderPreview(which: keyof typeof ISP_REMINDER_TEMPLATES, payNumber: string): string {
+export function ispReminderPreview(which: keyof typeof ISP_REMINDER_TEMPLATES, payNumber: string, cashNumber = "[رقم الموظف]"): string {
   return ISP_REMINDER_TEMPLATES[which].translations.ar.body
     .replace("{{1}}", "[الاسم]")
     .replace("{{2}}", "[التاريخ]")
-    .replace("{{3}}", payNumber);
+    .replace("{{3}}", payNumber)
+    .replace("{{4}}", cashNumber);
 }
 
 /** The owner's payment number as typed, or null when it is not one. */
@@ -115,9 +119,9 @@ export function ispReminderDay(date: string): string {
   return new Intl.DateTimeFormat("ar-LB", { timeZone: "Asia/Beirut", weekday: "long", day: "numeric", month: "long", numberingSystem: "latn" }).format(at);
 }
 
-export function ispReminderParams(row: IspAccount, stage: IspNotice, payNumber: string): string[] {
+export function ispReminderParams(row: IspAccount, stage: IspNotice, payNumber: string, cashNumber: string): string[] {
   const both = [row.name?.trim() || "عزيزي المشترك", ispReminderDay(row.expires)];
-  return stage === "renewed" ? both : [...both, payNumber];
+  return stage === "renewed" ? both : [...both, payNumber, cashNumber];
 }
 
 /** Nobody is messaged at night: nine in the morning to eight in the evening, Beirut. */
@@ -129,8 +133,8 @@ export function inSendingHours(now: Date): boolean {
 type Sent = { username: string; expires: string; stage: IspNotice };
 
 export interface IspReminderStore {
-  /** On only with a payment number to put in the messages. */
-  settings(): Promise<{ enabled: boolean; payNumber: string }>;
+  /** On only with both numbers to put in the messages. */
+  settings(): Promise<{ enabled: boolean; payNumber: string; cashNumber: string }>;
   setEnabled(on: boolean, payNumber?: string): Promise<boolean>;
   /** False when this was already sent, or it could not be recorded: then nothing goes out. */
   claim(row: Sent): Promise<boolean>;
@@ -153,9 +157,10 @@ export function ispReminderStore(db: any): IspReminderStore {
   const key = (row: Sent) => ({ username: row.username, expires: row.expires, stage: row.stage });
   return {
     async settings() {
-      const { data } = await db.from("isp_reminder_settings").select("enabled, pay_number").eq("id", true).maybeSingle();
+      const { data } = await db.from("isp_reminder_settings").select("enabled, pay_number, cash_number").eq("id", true).maybeSingle();
       const payNumber = typeof data?.pay_number === "string" ? data.pay_number : "";
-      return { enabled: data?.enabled === true && !!payNumber, payNumber };
+      const cashNumber = typeof data?.cash_number === "string" ? data.cash_number : "";
+      return { enabled: data?.enabled === true && !!payNumber && !!cashNumber, payNumber, cashNumber };
     },
     async setEnabled(on, payNumber) {
       // Renewals made while it was off are old news: start from today's dates.
@@ -211,7 +216,7 @@ export async function runIspReminders(deps: {
   now?: Date;
 }): Promise<IspReminderRun> {
   const out: IspReminderRun = { enabled: false, due: 0, sent: 0, already: 0, noPhone: 0, failed: 0 };
-  const { enabled, payNumber } = await deps.store.settings();
+  const { enabled, payNumber, cashNumber } = await deps.store.settings();
   if (!enabled) return { ...out, reason: "off" };
   out.enabled = true;
   if (!inSendingHours(deps.now ?? new Date())) return { ...out, reason: "night" };
@@ -228,7 +233,7 @@ export async function runIspReminders(deps: {
       return true;
     }
     // Claimed first, so a run that dies midway cannot send twice.
-    const sent = await deps.send(to, templateFor(stage).name, ispReminderParams(row, stage, payNumber)).catch(() => false);
+    const sent = await deps.send(to, templateFor(stage).name, ispReminderParams(row, stage, payNumber, cashNumber)).catch(() => false);
     if (sent) {
       out.sent++;
       refusedInARow = 0;

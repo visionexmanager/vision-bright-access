@@ -21,6 +21,7 @@ const NOON = new Date("2026-12-08T10:00:00Z");
 const row = (username: string, phone?: string, stage: IspDue["stage"] = "soon"): IspDue => ({ username, name: "علي", phone, expires: "2026-12-11", stage });
 
 const PAY = "70999999";
+const CASH = "71888888";
 const list = (due: IspDue[], accounts = due as IspList["accounts"]) => async (): Promise<IspList> => ({ due, accounts });
 
 function store(enabled = true) {
@@ -29,7 +30,7 @@ function store(enabled = true) {
   let on = enabled;
   const key = (r: { username: string; expires: string; stage: string }) => `${r.username}|${r.expires}|${r.stage}`;
   const it: IspReminderStore = {
-    settings: async () => ({ enabled: on, payNumber: PAY }),
+    settings: async () => ({ enabled: on, payNumber: PAY, cashNumber: CASH }),
     setEnabled: async (next) => ((on = next), true),
     claim: async (r) => (sent.has(key(r)) ? false : (sent.add(key(r)), true)),
     release: async (r) => void sent.delete(key(r)),
@@ -78,11 +79,11 @@ describe("a run of reminders", () => {
     expect(await once()).toMatchObject({ due: 3, sent: 2, noPhone: 1, failed: 0 });
     expect(await once()).toMatchObject({ sent: 0, already: 2 });
     expect(sends.map(([to, template]) => [to, template])).toEqual([
-      ["96170123456", "isp_internet_ending_v2"],
-      ["96171123456", "isp_internet_ended_v2"],
+      ["96170123456", "isp_internet_ending_v3"],
+      ["96171123456", "isp_internet_ended_v3"],
     ]);
-    expect(sends[0][2]).toEqual(ispReminderParams(due[0], "soon", PAY));
-    expect(sends[0][2][2]).toBe(PAY);
+    expect(sends[0][2]).toEqual(ispReminderParams(due[0], "soon", PAY, CASH));
+    expect(sends[0][2].slice(2)).toEqual([PAY, CASH]);
     expect(sends[0][2]).not.toContain("a1");
   });
 
@@ -99,14 +100,14 @@ describe("a run of reminders", () => {
   it("fills exactly the variables each approved template declares", () => {
     for (const [which, template] of Object.entries(ISP_REMINDER_TEMPLATES)) {
       const { body, example } = template.translations.ar;
-      const params = ispReminderParams(row("a1"), which === "ending" ? "soon" : (which as "ended" | "renewed"), PAY);
+      const params = ispReminderParams(row("a1"), which === "ending" ? "soon" : (which as "ended" | "renewed"), PAY, CASH);
       expect(body.match(/\{\{\d\}\}/g)).toEqual(params.map((_, i) => `{{${i + 1}}}`));
       expect(example).toHaveLength(params.length);
       expect(body.startsWith("{{")).toBe(false);
       expect(body.endsWith("}}")).toBe(false);
     }
-    expect(ispReminderParams({ ...row("a1"), name: " " }, "soon", PAY)[0]).toBe("عزيزي المشترك");
-    expect(ispReminderParams(row("a1"), "renewed", PAY)[1]).toContain("11");
+    expect(ispReminderParams({ ...row("a1"), name: " " }, "soon", PAY, CASH)[0]).toBe("عزيزي المشترك");
+    expect(ispReminderParams(row("a1"), "renewed", PAY, CASH)[1]).toContain("11");
   });
 
   it("says a renewal once, when the end date moves a week or more, and not for a first sight", async () => {
