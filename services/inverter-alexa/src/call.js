@@ -8,7 +8,7 @@ const VOICE = "ar-XA-Standard-B";
 const GAP_MS = 10 * 60_000; // one emergency is one call
 const TIMEOUT_MS = 60_000;
 const ATTEMPTS = 4;
-const RETRY_MS = 30_000;
+const RETRY_MS = 70_000; // longer than the service's 65 seconds between two calls to one person
 
 const RECIPIENT = /^(@\w{4,32}|\+\d{7,15})$/;
 
@@ -46,7 +46,10 @@ export function caller({
         } else if (/flood|too many users|call was skipped/i.test(page ?? "")) {
           ok = false;
           why = "busy";
-        } else if (/<b>Error:/i.test(page ?? "")) {
+        } else if (/within \d+ seconds/i.test(page ?? "")) {
+          ok = false;
+          why = "too_soon"; // the service allows one call to a person per 65 seconds
+        } else if (/\berror\b/i.test(page ?? "")) {
           ok = false;
           why = "refused";
         }
