@@ -70,3 +70,14 @@ test("the owner's button asks for a test call", async () => {
   await round();
   assert.ok(rang.length >= 1 && rang.every((t) => t === true));
 });
+
+test("a refusal hidden in a 200 answer is not counted as a call", async () => {
+  const logged = [];
+  const ring = caller({
+    user: "@someone",
+    fetchImpl: async () => ({ ok: true, text: async () => "Warning! User not authorized." }),
+    log: (e) => logged.push(e),
+  });
+  assert.equal(await ring(true), false);
+  assert.deepEqual(logged, [{ event: "call", ok: false, why: "not_authorized" }]);
+});
