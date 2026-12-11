@@ -18,8 +18,12 @@ export interface IspDue {
   stage: IspStage;
 }
 
-/** The name, the username and the date, in every template; the payment number in two. */
-const EXAMPLE = ["علي", "ali120", "الجمعة، 11 كانون الأول"];
+/**
+ * The name and the date, in every template; the payment number in two. The
+ * username is left out: the customer is addressed by name. A change of wording
+ * needs a new template name, since Meta keeps the approved one as it was.
+ */
+const EXAMPLE = ["علي", "الجمعة، 11 كانون الأول"];
 
 const template = (name: string, example: string[], ...lines: string[]) => ({
   name,
@@ -30,26 +34,26 @@ const template = (name: string, example: string[], ...lines: string[]) => ({
 /** Arabic only, and nothing that sells: Meta keeps a plain notice as "utility". */
 export const ISP_REMINDER_TEMPLATES = {
   ending: template(
-    "isp_internet_ending",
+    "isp_internet_ending_v2",
     [...EXAMPLE, "70000000"],
     "مرحبًا {{1}}،",
-    "نودّ تذكيركم بأن اشتراك الإنترنت لحسابكم {{2}} سينتهي بتاريخ {{3}}.",
-    "لتجديد الاشتراك وتفادي انقطاع الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{4}}.",
+    "نودّ تذكيركم بأن اشتراك الإنترنت الخاص بكم سينتهي بتاريخ {{2}}.",
+    "لتجديد الاشتراك وتفادي انقطاع الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{3}}.",
     "مع تحيات فريق Ankoun Net.",
   ),
   ended: template(
-    "isp_internet_ended",
+    "isp_internet_ended_v2",
     [...EXAMPLE, "70000000"],
     "مرحبًا {{1}}،",
-    "نعلمكم بأن اشتراك الإنترنت لحسابكم {{2}} انتهى بتاريخ {{3}}.",
-    "لإعادة تفعيل الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{4}}.",
+    "نعلمكم بأن اشتراك الإنترنت الخاص بكم انتهى بتاريخ {{2}}.",
+    "لإعادة تفعيل الخدمة، يمكنكم إرسال المبلغ عبر Whish إلى الرقم {{3}}.",
     "مع تحيات فريق Ankoun Net.",
   ),
   renewed: template(
-    "isp_internet_renewed",
+    "isp_internet_renewed_v2",
     EXAMPLE,
     "مرحبًا {{1}}،",
-    "تم تجديد اشتراك الإنترنت لحسابكم {{2}} بنجاح، وهو صالح حتى تاريخ {{3}}.",
+    "تم تجديد اشتراك الإنترنت الخاص بكم بنجاح، وهو صالح حتى تاريخ {{2}}.",
     "شكرًا لثقتكم.",
     "مع تحيات فريق Ankoun Net.",
   ),
@@ -62,9 +66,8 @@ const templateFor = (stage: IspNotice) => ISP_REMINDER_TEMPLATES[stage === "ende
 export function ispReminderPreview(which: keyof typeof ISP_REMINDER_TEMPLATES, payNumber: string): string {
   return ISP_REMINDER_TEMPLATES[which].translations.ar.body
     .replace("{{1}}", "[الاسم]")
-    .replace("{{2}}", "[اسم المستخدم]")
-    .replace("{{3}}", "[التاريخ]")
-    .replace("{{4}}", payNumber);
+    .replace("{{2}}", "[التاريخ]")
+    .replace("{{3}}", payNumber);
 }
 
 /** The owner's payment number as typed, or null when it is not one. */
@@ -113,8 +116,8 @@ export function ispReminderDay(date: string): string {
 }
 
 export function ispReminderParams(row: IspAccount, stage: IspNotice, payNumber: string): string[] {
-  const three = [row.name?.trim() || "عزيزي المشترك", row.username, ispReminderDay(row.expires)];
-  return stage === "renewed" ? three : [...three, payNumber];
+  const both = [row.name?.trim() || "عزيزي المشترك", ispReminderDay(row.expires)];
+  return stage === "renewed" ? both : [...both, payNumber];
 }
 
 /** Nobody is messaged at night: nine in the morning to eight in the evening, Beirut. */

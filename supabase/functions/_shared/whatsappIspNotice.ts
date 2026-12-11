@@ -21,7 +21,7 @@ export function ispNoticeText(row: IspAccount, kind: IspNoticeKind, payNumber: s
   const template = ISP_REMINDER_TEMPLATES[stage === "renewed" || stage === "ended" ? stage : "ending"];
   let body = template.translations.ar.body;
   // A renewal PI has not dated forward yet: no date is better than the old one.
-  if (stage === "renewed" && !(row.expires > today)) body = body.replace("، وهو صالح حتى تاريخ {{3}}", "");
+  if (stage === "renewed" && !(row.expires > today)) body = body.replace("، وهو صالح حتى تاريخ {{2}}", "");
   return ispReminderParams(row, stage, payNumber).reduce((text, value, i) => text.replace(`{{${i + 1}}}`, () => value), body);
 }
 
