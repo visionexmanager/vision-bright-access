@@ -19,6 +19,7 @@ import {
   ISP_STAFF_MAX,
   ispSenderDigits,
   ispStaffAnswer,
+  ispStaffPreview,
   ispStaffKey,
   ispStaffNumber,
   ispStaffStep,
@@ -192,6 +193,19 @@ describe("the owner's commands for staff", () => {
     expect(parseIspStaffCommand("/isp موظف اضافة 70123456")).toEqual({ op: "add", number: "70123456", lang: "ar" });
     expect(parseIspStaffCommand("/isp موظف حذف +961 70 123 456")).toEqual({ op: "remove", number: "+961 70 123 456", lang: "ar" });
     expect(parseIspStaffCommand("/isp staff remove 70123456")).toMatchObject({ op: "remove" });
+  });
+
+  it("shows the owner the staff menu and card, and nothing staff do not have", () => {
+    expect(parseIspStaffCommand("/isp staff view")).toEqual({ op: "view", lang: "en" });
+    expect(parseIspStaffCommand("/isp موظف معاينة")).toEqual({ op: "view", lang: "ar" });
+    for (const lang of ["ar", "en"] as const) {
+      const preview = ispStaffPreview(lang);
+      const shown = preview.interactive as unknown as { body: { text: string }; action: { sections: { rows: { id: string }[] }[] } };
+      expect(shown.action.sections[0].rows.map((r) => r.id)).toEqual(ISP_STAFF_ACTIONS.map((a) => `isp:a:${a}:${lang}`));
+      expect([...shown.body.text].length).toBeLessThanOrEqual(1024);
+      expect(preview.text).toContain(shown.body.text);
+      expect(preview.text).toContain("Reset MAC");
+    }
   });
 
   it("does not take the owner's own commands or ordinary words", () => {
