@@ -93,6 +93,7 @@ export function configFromEnv(env = process.env) {
     switchOffUrl: env.SWITCH_OFF_URL || "",
     switchOnUrl: env.SWITCH_ON_URL || "",
     switchHours: env.SWITCH_HOURS || "",
+    callUser: env.CALL_USER || "",
     stateDir: env.STATE_DIR || "/data",
     port: Number.parseInt(env.PORT || "8787", 10),
     host: env.HOST || "127.0.0.1",
