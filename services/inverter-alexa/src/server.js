@@ -90,6 +90,17 @@ export function configFromEnv(env = process.env) {
       deviceId: env.TUYA_DEVICE_ID || "",
       endpoint: env.TUYA_ENDPOINT || "",
     },
+    // Up to two water heaters, each with its own switch: HEATER_1_WATTS, HEATER_1_TUYA_DEVICE, HEATER_1_OFF_URL, HEATER_1_ON_URL.
+    heaters: [1, 2]
+      .map((id) => ({
+        id,
+        watts: Number(env[`HEATER_${id}_WATTS`]) || 0,
+        tuyaDevice: env[`HEATER_${id}_TUYA_DEVICE`] || "",
+        offUrl: env[`HEATER_${id}_OFF_URL`] || "",
+        onUrl: env[`HEATER_${id}_ON_URL`] || "",
+      }))
+      .filter((heater) => heater.watts > 0),
+    heaterMinBattery: Number(env.HEATER_MIN_BATTERY) || 80,
     switchOffUrl: env.SWITCH_OFF_URL || "",
     switchOnUrl: env.SWITCH_ON_URL || "",
     switchHours: env.SWITCH_HOURS || "",

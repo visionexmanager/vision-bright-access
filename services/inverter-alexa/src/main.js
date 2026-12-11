@@ -8,6 +8,7 @@ import { GRID_KEYBOARD, KEYBOARD, startBot } from "./bot.js";
 import { DessClient } from "./dess.js";
 import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
+import { Heaters, urlCommand } from "./heaters.js";
 import { LoadSwitch, parseHours } from "./load-switch.js";
 import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
@@ -68,20 +69,33 @@ if (alertsOn) {
   const weather = place ? new Weather({ ...place, panelWatts: config.panelWatts }) : undefined;
   log({ event: weather ? "weather_on" : "weather_off" });
   const cloud = tuyaSwitch({ ...config.tuya, log });
+  // Hours typed by the owner win; otherwise the sun decides, like the Alexa schedule.
+  const hours = config.switchHours || !place ? parseHours(config.switchHours) : sunWindow(place.latitude, place.longitude);
   const loadSwitch = new LoadSwitch({
     command: cloud?.send,
     offUrl: config.switchOffUrl,
     onUrl: config.switchOnUrl,
-    // Hours typed by the owner win; otherwise the sun decides, like the Alexa schedule.
-    hours: config.switchHours || !place ? parseHours(config.switchHours) : sunWindow(place.latitude, place.longitude),
+    hours,
     file: join(config.stateDir, "switch.json"),
     log,
   });
   log({ event: loadSwitch.configured ? "switch_ready" : "switch_not_set" });
   // A read, so the keys are proved at deploy time and nothing is switched.
   cloud?.check().then((ok) => ok && log({ event: "switch_cloud_ok" }));
+  const heaters = new Heaters({
+    heaters: config.heaters.map((h) => ({
+      id: h.id,
+      watts: h.watts,
+      command: tuyaSwitch({ ...config.tuya, deviceId: h.tuyaDevice, log })?.send ?? urlCommand(h),
+    })),
+    hours,
+    minBattery: config.heaterMinBattery,
+    file: join(config.stateDir, "heaters.json"),
+    log,
+  });
+  log({ event: heaters.configured ? "heaters_ready" : "heaters_not_set" });
   const ring = caller({ user: config.callUser, log }) ?? undefined;
   log({ event: ring ? "call_ready" : "call_not_set" });
-  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, history, mute, log });
-  startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, log });
+  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, heaters, history, mute, log });
+  startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, heaters, log });
 }
