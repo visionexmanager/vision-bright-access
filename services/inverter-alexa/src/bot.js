@@ -132,13 +132,14 @@ async function switchAnswer(topic, loadSwitch) {
   return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
 }
 
-async function answerFor(topic, { monitor, history, weather, loadSwitch, ring, settings, mute, timeZone, now }) {
+async function answerFor(topic, { monitor, history, weather, loadSwitch, ring, send, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
   if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
   if (topic === "calltest") {
     if (!ring) return "الاتصال مش مضبوط بعد.";
-    ring(true); // not waited for: the call itself takes half a minute
+    // Not waited for: the call itself takes half a minute. A refusal is told afterwards.
+    ring(true).then((ok) => ok || send("ما نجح الاتصال. الخدمة ما قبلت اسمك: لازم تفوّضها من صفحة الدخول بتلغرام، وبعدين جرّب مرة تانية."), () => {});
     return "عم اطلب مكالمة تجربة على تلغرام. لازم ترن خلال دقيقة.";
   }
   if (topic === "mute") {
@@ -213,8 +214,8 @@ export function createBot({
   gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
   log = () => {},
 }) {
-  const sources = { monitor, history, weather, loadSwitch, ring, settings, mute, timeZone, now };
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
+  const sources = { monitor, history, weather, loadSwitch, ring, send, settings, mute, timeZone, now };
   const sendGrid = (text, options) =>
     telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);
   let offset;

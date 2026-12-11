@@ -26,12 +26,20 @@ export function caller({ user, fetchImpl = fetch, now = () => Date.now(), log = 
     if (!test && now() - last < GAP_MS) return false;
     last = now();
     let ok = false;
+    let why;
     try {
-      ok = (await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })).ok;
+      const response = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      ok = response.ok;
+      // The service answers 200 even when it refuses: the reason is in the page.
+      const page = ok ? await response.text?.().catch(() => "") : "";
+      if (/not authori[sz]ed/i.test(page ?? "")) {
+        ok = false;
+        why = "not_authorized";
+      }
     } catch {
       // The address holds the owner's name: nothing about the failure is logged.
     }
-    log({ event: "call", ok });
+    log(why ? { event: "call", ok, why } : { event: "call", ok });
     return ok;
   };
 }
