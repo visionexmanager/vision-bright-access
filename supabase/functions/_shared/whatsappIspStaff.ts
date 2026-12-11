@@ -14,6 +14,7 @@
 // closed to staff until it is named here.
 
 import { ispCustomerMessage, ispMenuMessage, ispStep, type IspAction, type IspInput, type IspLang, type IspPending, type IspStep } from "./whatsappIspOwner.ts";
+import type { Tappable } from "./whatsappInteractive.ts";
 import { ispPhone } from "./whatsappIspReminder.ts";
 
 /** The only actions staff can run: five reads, and Reset MAC (it asks for a confirm and costs nothing). */
@@ -36,13 +37,15 @@ const mask = (phone: string): string => `…${phone.slice(-3)}`;
 
 export type IspStaffCommand =
   | { op: "list"; lang: IspLang }
+  | { op: "view"; lang: IspLang }
   | { op: "add" | "remove"; number: string; lang: IspLang };
 
-/** `/isp staff`, `/isp staff add 70123456`, `/isp staff remove 70123456`; the Arabic words work too. */
+/** `/isp staff`, `/isp staff view`, `/isp staff add 70123456`, `/isp staff remove 70123456`; the Arabic words work too. */
 export function parseIspStaffCommand(text: string | null | undefined): IspStaffCommand | null {
-  const match = /^\/isp\s+(?:staff|موظف|الموظفين)(?:\s+(add|remove|اضافة|إضافة|ازالة|إزالة|حذف)\s+(.{1,40}))?\s*$/i.exec((text ?? "").trim());
+  const match = /^\/isp\s+(?:staff|موظف|الموظفين)(?:\s+(add|remove|اضافة|إضافة|ازالة|إزالة|حذف)\s+(.{1,40})|\s+(view|عرض|معاينة))?\s*$/i.exec((text ?? "").trim());
   if (!match) return null;
   const lang: IspLang = /[؀-ۿ]/.test(text ?? "") ? "ar" : "en";
+  if (match[3]) return { op: "view", lang };
   if (!match[1]) return { op: "list", lang };
   const op = /^(add|اضافة|إضافة)$/i.test(match[1]) ? "add" : "remove";
   return { op, number: match[2].trim(), lang };
@@ -90,10 +93,35 @@ export function ispStaffAnswer(
       : (ar ? "الموظفين (قراءة فقط): " : "Staff (read only): ") + phones.map(mask).join("، "),
   );
   if (outcome === "listed" || phones.length === 0) {
+    lines.push(ar ? "لتشوف قائمة الموظف: /isp staff view" : "To see what staff see: /isp staff view");
     lines.push(ar ? "للإضافة: /isp staff add 70123456" : "To add: /isp staff add 70123456");
     lines.push(ar ? "للحذف: /isp staff remove 70123456" : "To remove: /isp staff remove 70123456");
   }
   return lines.join("\n");
+}
+
+/**
+ * The staff menu as the owner may look at it, with what a customer's card holds
+ * for staff. A look only: a row tapped from the owner's number runs on the
+ * owner's own desk, and the message says so.
+ */
+export function ispStaffPreview(lang: IspLang): Tappable {
+  const ar = lang === "ar";
+  type List = { body: { text: string }; action: { sections: { rows: { title: string }[] }[] } };
+  const rowsOf = (message: Tappable) => (message.interactive as unknown as List).action.sections[0].rows.map((row) => row.title);
+  // The card's last row only leads back to the menu.
+  const card = rowsOf(ispCustomerMessage("customer", lang, ISP_STAFF_ACTIONS)).slice(0, -1);
+  const note = [
+    ar ? "معاينة: هيدي قائمة الموظف متل ما بيشوفها." : "Preview: this is the menu as staff see it.",
+    ar ? `على بطاقة الزبون بيشوف: ${card.join("، ")}.` : `On a customer's card they see: ${card.join(", ")}.`,
+    ar ? "إذا كبست من رقمك، العملية بتتنفّذ بصلاحياتك إنت." : "A tap from your number runs with your own rights.",
+  ].join("\n");
+  const menu = ispMenuMessage(lang, ISP_STAFF_ACTIONS);
+  const interactive = menu.interactive as unknown as List;
+  return {
+    interactive: { ...menu.interactive, body: { text: note } } as Tappable["interactive"],
+    text: [note, ...interactive.action.sections[0].rows.map((row, i) => `${i + 1}. ${row.title}`)].join("\n"),
+  };
 }
 
 const refuse = (lang: IspLang): IspStep => ({ pending: null, reply: T.denied[lang], run: null });

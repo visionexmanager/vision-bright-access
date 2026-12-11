@@ -48,6 +48,7 @@ import {
   ISP_STAFF_MAX,
   ispSenderDigits,
   ispStaffAnswer,
+  ispStaffPreview,
   ispStaffKey,
   ispStaffNumber,
   ispStaffStep,
@@ -966,6 +967,11 @@ async function ispStaffAdmin(
   owner: string | null,
   to: { token?: string; phoneNumberId?: string; to: string },
 ): Promise<void> {
+  // Looking at the staff menu changes nothing and names nobody.
+  if (command.op === "view") {
+    if (to.token && to.phoneNumberId) await sendTappable({ phoneNumberId: to.phoneNumberId, token: to.token, to: to.to }, ispStaffPreview(command.lang));
+    return;
+  }
   const read = async (): Promise<string[] | null> => {
     const { data, error } = await db.from("isp_desk_staff").select("phone").order("added_at");
     return error ? null : (data ?? []).map((row) => String(row.phone));
