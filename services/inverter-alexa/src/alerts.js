@@ -209,13 +209,13 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
 /**
  * @param {{monitor:{current:Function}, announce:(text:string, options:{silent:boolean})=>Promise<void>,
  *          announceGrid?:(text:string, options:{silent:boolean})=>Promise<void>, weather?:{get:Function},
- *          loadSwitch?:{active:boolean, step:Function},
+ *          loadSwitch?:{active:boolean, step:Function}, heaters?:{active:boolean, step:Function, yielding:boolean},
  *          timeZone?:string, now?:()=>number, log?:(event:object)=>void,
  *          history?:object, mute?:{until:number}}} deps
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({
-  monitor, announce, announceGrid, weather, loadSwitch, history, ring, mute = { until: 0 },
+  monitor, announce, announceGrid, weather, loadSwitch, heaters, history, ring, mute = { until: 0 },
   timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
 }) {
   let state;
@@ -223,7 +223,10 @@ export function createAlerter({
   let downSince = null;
 
   return async function tick() {
-    const clock = { ...wallClock(now(), timeZone), at: now(), autoCut: Boolean(loadSwitch?.active) };
+    const clock = {
+      ...wallClock(now(), timeZone), at: now(), autoCut: Boolean(loadSwitch?.active),
+      heavyOff: Boolean(loadSwitch?.data?.cut), // the heavy-load switch is off: no heater comes back yet
+    };
     let result;
     let switched = [];
     // The forecast only decorates the reports; it never delays or stops an alert.
@@ -234,7 +237,10 @@ export function createAlerter({
       history?.record(view);
       result = evaluate(state, view, clock, history, sky);
       // Acted on before anything is sent: a Telegram outage must not stop it.
-      switched = (await loadSwitch?.step(view, clock, sky)) ?? [];
+      // The heaters go before the heavy-load switch, which waits while one can still be shed.
+      const heated = (await heaters?.step(view, clock, sky)) ?? [];
+      clock.heatersFirst = Boolean(heaters?.yielding);
+      switched = [...heated, ...((await loadSwitch?.step(view, clock, sky)) ?? [])];
     } catch {
       // The platform itself is unreachable: treated like a silent inverter.
       downSince ??= now();

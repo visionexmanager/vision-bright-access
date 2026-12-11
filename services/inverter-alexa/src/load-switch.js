@@ -35,11 +35,23 @@ export function parseHours(text) {
   return from < to && to <= 24 ? [from, to] : [8, 17];
 }
 
-const drain = (r) => (r.dischargeAmps ?? 0) * (r.batteryVolts ?? 0);
+/**
+ * Whether `at` is inside the hours loads may come back, and the hours as text.
+ * `hours` is [from, to] or a function of the time that follows the sun.
+ */
+export function hoursNow(hours, at, hour) {
+  const span = typeof hours === "function" ? hours(at) : null;
+  const [from, to] = span ? [span.fromText, span.toText] : Array.isArray(hours) ? hours : [8, 17];
+  const inHours = span ? at >= span.from && at < span.to : hour >= from && hour < to;
+  const late = span ? at >= span.to : hour >= to;
+  return { from, to, inHours, late };
+}
+
+export const drain = (r) => (r.dischargeAmps ?? 0) * (r.batteryVolts ?? 0);
 const shortage = (r) => r.loadWatts >= HEAVY_LOAD_WATTS && drain(r) > DRAIN_WATTS;
 
-/** Why the heavy load can come back now, or "" if it cannot. */
-function room(r, sky, heavy) {
+/** Why a load of `heavy` watts can come back now, or "" if it cannot. */
+export function room(r, sky, heavy) {
   if (drain(r) > CALM_WATTS || r.loadWatts === undefined) return "";
   if (r.ratedWatts && r.loadWatts + heavy > r.ratedWatts * INVERTER_MARGIN) return "";
   if (r.gridOn) return "إجت كهربا الدولة";
@@ -136,7 +148,7 @@ export class LoadSwitch {
    * One look at the readings.
    * @returns {Promise<{text:string, urgent:boolean}[]>} what the owner should be told
    */
-  async step({ readings: r, ageMinutes }, { day, hour, at }, sky) {
+  async step({ readings: r, ageMinutes }, { day, hour, at, heatersFirst = false }, sky) {
     const said = [];
     const say = (text, urgent = false, call = false) => said.push({ text, urgent, ...(call && { call }) });
     if (!this.active || ageMinutes >= MAX_AGE_MINUTES || r.loadWatts === undefined) {
@@ -145,7 +157,8 @@ export class LoadSwitch {
     }
     const data = this.data;
     if (data.day !== day) Object.assign(data, { day, cuts: 0 });
-    const short = shortage(r);
+    // While a water heater can still be switched off, it goes first: the house keeps its heavy loads.
+    const short = shortage(r) && !heatersFirst;
     if (!short) this.stuck = false;
 
     const cut = data.cut;
@@ -195,10 +208,7 @@ export class LoadSwitch {
 
     if (data.cut?.checked) {
       // Fixed hours, or a window that follows the sun (a function of the time).
-      const span = typeof this.hours === "function" ? this.hours(at) : null;
-      const [from, to] = span ? [span.fromText, span.toText] : Array.isArray(this.hours) ? this.hours : [8, 17];
-      const inHours = span ? at >= span.from && at < span.to : hour >= from && hour < to;
-      const late = span ? at >= span.to : hour >= to;
+      const { from, to, inHours, late } = hoursNow(this.hours, at, hour);
       const wait = Math.min(MIN_OFF_MINUTES * 2 ** Math.max(data.cuts - 1, 0), MAX_OFF_MINUTES);
       const reason = room(r, sky, data.cut.heavy);
       const ready = Boolean(reason) && inHours && data.cuts < MAX_CUTS_A_DAY && at - data.cut.at >= wait * MINUTE;

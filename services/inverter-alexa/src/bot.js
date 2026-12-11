@@ -23,6 +23,7 @@ const ROWS = [
   [["swoff", "طفّي المفتاح"], ["swon", "شغّل المفتاح"]],
   [["autoon", "شغّل الفصل التلقائي"], ["autooff", "وقّف الفصل التلقائي"]],
   [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
+  [["heaton", "شغّل فصل السخانات"], ["heatoff", "وقّف فصل السخانات"]],
   [["calltest", "جرّب الاتصال"]],
 ];
 const QUESTIONS = ROWS.flat();
@@ -132,10 +133,17 @@ async function switchAnswer(topic, loadSwitch) {
   return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
 }
 
-async function answerFor(topic, { monitor, history, weather, loadSwitch, ring, send, settings, mute, timeZone, now }) {
+async function answerFor(topic, { monitor, history, weather, loadSwitch, heaters, ring, send, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
   if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
+  if (topic === "heaton" || topic === "heatoff") {
+    if (!heaters?.configured) return "السخانات مش مضبوطة بعد.";
+    heaters.setAuto(topic === "heaton");
+    return topic === "heaton"
+      ? "فصل السخانات شغّال. لما البطارية تتعب بفصل الأكبر أول شي، وبعدين الأصغر، وبرجّعن لما الشمس تكفّي."
+      : "وقّفت فصل السخانات. ما رح طفّي ولا شغّل شي لحالي." + (heaters.owing ? " انتبه: في سخان بعدو مطفي من فصل سابق." : "");
+  }
   if (topic === "calltest") {
     if (!ring) return "الاتصال مش مضبوط بعد.";
     // Not waited for: the call itself takes half a minute. A refusal is told afterwards.
@@ -211,11 +219,11 @@ async function gridAnswer(topic, { monitor, history, timeZone, now }) {
  */
 export function createBot({
   token, chatId, monitor, battery = null, history = new History(), settings = {}, mute = { until: 0 },
-  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), heaters, ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
   log = () => {},
 }) {
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
-  const sources = { monitor, history, weather, loadSwitch, ring, send, settings, mute, timeZone, now };
+  const sources = { monitor, history, weather, loadSwitch, heaters, ring, send, settings, mute, timeZone, now };
   const sendGrid = (text, options) =>
     telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);
   let offset;
