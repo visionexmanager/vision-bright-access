@@ -23,6 +23,7 @@ const ROWS = [
   [["swoff", "طفّي المفتاح"], ["swon", "شغّل المفتاح"]],
   [["autoon", "شغّل الفصل التلقائي"], ["autooff", "وقّف الفصل التلقائي"]],
   [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
+  [["calltest", "جرّب الاتصال"]],
 ];
 const QUESTIONS = ROWS.flat();
 const MUTE_MS = 2 * 60 * 60 * 1000;
@@ -131,10 +132,15 @@ async function switchAnswer(topic, loadSwitch) {
   return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
 }
 
-async function answerFor(topic, { monitor, history, weather, loadSwitch, settings, mute, timeZone, now }) {
+async function answerFor(topic, { monitor, history, weather, loadSwitch, ring, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
   if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
+  if (topic === "calltest") {
+    if (!ring) return "الاتصال مش مضبوط بعد.";
+    ring(true); // not waited for: the call itself takes half a minute
+    return "عم اطلب مكالمة تجربة على تلغرام. لازم ترن خلال دقيقة.";
+  }
   if (topic === "mute") {
     mute.until = now() + MUTE_MS;
     return "تمام، التنبيهات العادية رح توصل بلا رنّة لساعتين، للمجموعة كلها. المهمة بتضل ترن.";
@@ -204,10 +210,10 @@ async function gridAnswer(topic, { monitor, history, timeZone, now }) {
  */
 export function createBot({
   token, chatId, monitor, battery = null, history = new History(), settings = {}, mute = { until: 0 },
-  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
   log = () => {},
 }) {
-  const sources = { monitor, history, weather, loadSwitch, settings, mute, timeZone, now };
+  const sources = { monitor, history, weather, loadSwitch, ring, settings, mute, timeZone, now };
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
   const sendGrid = (text, options) =>
     telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);

@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import { startAlerts } from "./alerts.js";
 import { BatteryEstimator } from "./battery.js";
+import { caller } from "./call.js";
 import { GRID_KEYBOARD, KEYBOARD, startBot } from "./bot.js";
 import { DessClient } from "./dess.js";
 import { GridChat } from "./grid-chat.js";
@@ -79,6 +80,8 @@ if (alertsOn) {
   log({ event: loadSwitch.configured ? "switch_ready" : "switch_not_set" });
   // A read, so the keys are proved at deploy time and nothing is switched.
   cloud?.check().then((ok) => ok && log({ event: "switch_cloud_ok" }));
-  startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, history, mute, log });
-  startBot({ ...chat, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, log });
+  const ring = caller({ user: config.callUser, log }) ?? undefined;
+  log({ event: ring ? "call_ready" : "call_not_set" });
+  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, history, mute, log });
+  startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, log });
 }

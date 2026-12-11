@@ -138,7 +138,7 @@ export class LoadSwitch {
    */
   async step({ readings: r, ageMinutes }, { day, hour, at }, sky) {
     const said = [];
-    const say = (text, urgent = false) => said.push({ text, urgent });
+    const say = (text, urgent = false, call = false) => said.push({ text, urgent, ...(call && { call }) });
     if (!this.active || ageMinutes >= MAX_AGE_MINUTES || r.loadWatts === undefined) {
       this.timers = {}; // never act on old or missing readings
       return said;
@@ -168,6 +168,7 @@ export class LoadSwitch {
           `بعتت أمر الفصل بس المصروف ما نزل (${arPower(r.loadWatts)}). تأكد من المفتاح، وطفّي الحمل التقيل. ` +
             (data.cut ? "الحمل العالي يمكن مش على المفتاح." : "ما رح رجّع شغّلو لحالي."),
           true,
+          true,
         );
       }
     }
@@ -188,7 +189,7 @@ export class LoadSwitch {
         );
       } else if (!this.failedOff) {
         this.failedOff = true;
-        say("ما قدرت افصل المفتاح. طفّي الحمل التقيل إنت.", true);
+        say("ما قدرت افصل المفتاح. طفّي الحمل التقيل إنت.", true, true);
       }
     }
 

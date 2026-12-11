@@ -88,7 +88,8 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
   const first = !previous;
   const state = { ...previous };
   const alerts = [];
-  const say = (text, urgent = false) => alerts.push({ text, urgent });
+  // `call`: an emergency, which also rings the owner's phone.
+  const say = (text, urgent = false, call = false) => alerts.push({ text, urgent, ...(call && { call }) });
 
   if (ageMinutes >= SILENT_MINUTES) {
     if (!state.silent) say(SILENT);
@@ -111,10 +112,10 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
     const reached = lowestStep(percent);
     if (state.step === undefined) {
       state.step = reached;
-      if (reached !== null && reached <= 20) say(batteryText(reached, percent), true);
+      if (reached !== null && reached <= 20) say(batteryText(reached, percent), true, true);
     } else if (reached !== null && (state.step === null || reached < state.step)) {
       state.step = reached;
-      say(batteryText(reached, percent), reached <= 20);
+      say(batteryText(reached, percent), reached <= 20, reached <= 20);
     } else if (state.step !== null && percent >= state.step + REARM_MARGIN) {
       state.step = lowestStep(percent, REARM_MARGIN);
     }
@@ -127,7 +128,7 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
 
   if (r.loadPercent !== undefined) {
     if (r.loadPercent >= 85 && !state.highLoad) {
-      say(`انتبه: الحمل عالي، ${Math.round(r.loadPercent)} بالمية من قدرة الإنفيرتر.`, true);
+      say(`انتبه: الحمل عالي، ${Math.round(r.loadPercent)} بالمية من قدرة الإنفيرتر.`, true, true);
       state.highLoad = true;
     } else if (r.loadPercent < 70) {
       state.highLoad = false;
@@ -136,7 +137,7 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
 
   if (r.mode !== undefined) {
     const fault = /fault/i.test(r.mode);
-    if (fault && !state.fault) say("تحذير: الإنفيرتر عم يعطي عطل.", true);
+    if (fault && !state.fault) say("تحذير: الإنفيرتر عم يعطي عطل.", true, true);
     state.fault = fault;
   }
 
@@ -214,7 +215,7 @@ export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at 
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({
-  monitor, announce, announceGrid, weather, loadSwitch, history, mute = { until: 0 },
+  monitor, announce, announceGrid, weather, loadSwitch, history, ring, mute = { until: 0 },
   timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
 }) {
   let state;
@@ -240,6 +241,9 @@ export function createAlerter({
       if (now() - downSince < SILENT_MINUTES * 60_000) return;
       result = evaluate(state, { readings: {}, ageMinutes: SILENT_MINUTES }, clock);
     }
+
+    // Not waited for: a call lasts half a minute, and a Telegram outage must not stop it.
+    if ([...switched, ...result.alerts].some((a) => a.call)) ring?.();
 
     // What the switch did is told on its own, once, whatever happens to the rest.
     if (switched.length) {
