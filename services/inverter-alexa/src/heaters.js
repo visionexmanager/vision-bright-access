@@ -70,6 +70,8 @@ export class Heaters {
     this.lastAt = -Infinity;
     /** True while the running heater can still be shed: the heavy-load switch waits for it. */
     this.yielding = false;
+    /** Why it stands as it does, from the last look: said by the status button. */
+    this.note = "";
     if (!file) return;
     try {
       const saved = JSON.parse(readFileSync(file, "utf8"));
@@ -91,6 +93,22 @@ export class Heaters {
   /** The heater this service has switched on, if any. */
   get running() {
     return this.list.find((h) => h.id === this.data.running) ?? null;
+  }
+
+  /** What the status button says: on or off, which heater runs, and why. */
+  describe() {
+    if (!this.configured) return "السخانات مش مضبوطة بعد.";
+    if (!this.active) {
+      return "إدارة السخانات موقّفة. ما رح طفّي ولا شغّل شي لحالي." +
+        (this.running ? ` انتبه: ${name(this.running)} بعدو شغّال من أمر مني.` : "");
+    }
+    const running = this.running;
+    const today = this.data.sheds ? ` فصلتهم ${this.data.sheds} مرات اليوم من أصل ${MAX_SHEDS_A_DAY}.` : "";
+    return [
+      "إدارة السخانات شغّالة.",
+      running ? `${name(running)} شغّال بأمر مني.` : "ما في سخان شغّال بأمر مني.",
+      this.note || "ما عندي قراءة حديثة، بستنى.",
+    ].join(" ") + today;
   }
 
   #save() {
@@ -150,6 +168,7 @@ export class Heaters {
     const said = [];
     const say = (text, urgent = false) => said.push({ text, urgent });
     this.yielding = false;
+    this.note = "";
     if (!this.active || ageMinutes >= MAX_AGE_MINUTES || r.loadWatts === undefined) {
       this.timers = {}; // never act on old or missing readings
       return said;
@@ -178,6 +197,7 @@ export class Heaters {
 
     // Both off first, so it is known where it stands.
     if (data.sync) {
+      this.note = "لسا ما تأكدت إنو السخانين مطفيين، فما رح شغّل شي قبل.";
       if (at < this.pausedUntil) return said;
       const results = [];
       for (const heater of this.list) results.push(await this.#send(heater, "off"));
@@ -185,6 +205,7 @@ export class Heaters {
         Object.assign(data, { sync: false, running: null });
         this.lastAt = at;
         this.failed.sync = false;
+        this.note = "طفّيت السخانين، وبستنى القراءة الجاية لقرر.";
         say("طفّيت السخانين حتى ابدأ من حالة معروفة. من هلق بشغّل سخان واحد بس حسب الشمس، الكبير أو الصغير، ومش الاتنين سوا.");
       } else {
         this.#failure("sync", "ما قدرت اطفّي السخانين. شوف المفاتيح، وما رح شغّل شي قبل.", say, at);
@@ -196,6 +217,7 @@ export class Heaters {
     const running = this.running;
     const draining = !r.gridOn && drain(r) > DRAIN_WATTS;
     this.yielding = draining && running !== null && at >= this.pausedUntil;
+    if (draining) this.note = `البطارية عم تدفع ${arPower(drain(r))}${running ? "، فالسخان رح يتفصل" : ""}.`;
 
     // The battery is paying: the running heater goes first.
     if (this.#held("shed", this.yielding, at, SHED_MINUTES)) {
@@ -266,6 +288,28 @@ export class Heaters {
     }
 
     const change = (want?.id ?? null) !== (running?.id ?? null);
+    if (change) {
+      this.note = `${want ? `رح شغّل ${name(want)}` : `رح طفّي ${name(running)}`}: ${why}، بعد ما يثبت الوضع كم دقيقة.`;
+    } else if (running) {
+      // No change wanted means it still fits (or the grid is on): a shrinking sun is a change, said above.
+      this.note = r.gridOn ? "كهربا الدولة موجودة." : "الشمس بتكفّيه.";
+    } else if (at < this.pausedUntil) {
+      this.note = "أمر ما نجح، فعم بستنى شوي وبعدين بجرّب.";
+    } else if (!inHours) {
+      this.note = `برّا ساعات الشمس${from ? ` (من ${from} لـ${to})` : ""}.`;
+    } else if (!charged) {
+      this.note = `البطارية ${r.batteryPercent}% وبدّها ${this.minBattery}% لتشغّل سخان.`;
+    } else if (heavyOff) {
+      this.note = "مفتاح الأحمال التقيلة مفصول، فما بشغّل سخان.";
+    } else if (drain(r) > CALM_WATTS) {
+      this.note = "البطارية لسا عم تدفع، فما بشغّل سخان.";
+    } else if (data.sheds >= MAX_SHEDS_A_DAY) {
+      this.note = "وصلت حد الفصل لليوم، فما رح شغّل شي لبكرا.";
+    } else if (!mayStart) {
+      this.note = "عم بستنى شوي حتى يستقر الوضع، بعد آخر فصل أو آخر أمر.";
+    } else {
+      this.note = "الشمس ما بتكفّي أي سخان هلق.";
+    }
     const key = `move:${want?.id ?? "off"}`;
     for (const other of Object.keys(this.timers)) if (other.startsWith("move:") && (!change || other !== key)) delete this.timers[other];
     if (!change || at < this.pausedUntil) return;

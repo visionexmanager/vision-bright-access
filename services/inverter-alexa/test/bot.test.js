@@ -19,7 +19,7 @@ test("only questions from the configured chat are heard", () => {
 
 test("every button asks something the bot understands", () => {
   const all = KEYBOARD.inline_keyboard.flat();
-  assert.equal(all.length, 22);
+  assert.equal(all.length, 23);
   for (const { callback_data } of all) assert.ok(readQuestion(press(callback_data), CHAT), callback_data);
 });
 
@@ -49,6 +49,25 @@ test("a button is answered with a notification and the buttons again; old presse
   assert.equal(sent()[0].disable_notification, false);
   assert.deepEqual(sent()[0].reply_markup, KEYBOARD);
   assert.ok(calls.some((c) => c.method === "answerCallbackQuery"));
+});
+
+test("the heaters status button answers from the heaters, or says they are not set", async () => {
+  const monitor = { current: async () => ({ readings: {}, ageMinutes: 0 }) };
+  const ask = async (heaters) => {
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      const method = url.split("/").at(-1);
+      calls.push({ method, body: JSON.parse(init.body) });
+      const result = method === "getUpdates" ? (calls.length === 1 ? [] : [press("heatstatus")]) : {};
+      return { ok: true, status: 200, json: async () => ({ ok: true, result }) };
+    };
+    const poll = createBot({ token: "T", chatId: CHAT, monitor, heaters, fetchImpl });
+    await poll();
+    await poll();
+    return calls.filter((c) => c.method === "sendMessage").map((c) => c.body.text);
+  };
+  assert.deepEqual(await ask({ describe: () => "إدارة السخانات شغّالة." }), ["إدارة السخانات شغّالة."]);
+  assert.deepEqual(await ask(undefined), ["السخانات مش مضبوطة بعد."]);
 });
 
 test("when the inverter cannot be reached the chat is told", async () => {
