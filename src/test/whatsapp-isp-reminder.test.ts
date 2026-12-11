@@ -78,11 +78,12 @@ describe("a run of reminders", () => {
     expect(await once()).toMatchObject({ due: 3, sent: 2, noPhone: 1, failed: 0 });
     expect(await once()).toMatchObject({ sent: 0, already: 2 });
     expect(sends.map(([to, template]) => [to, template])).toEqual([
-      ["96170123456", "isp_internet_ending"],
-      ["96171123456", "isp_internet_ended"],
+      ["96170123456", "isp_internet_ending_v2"],
+      ["96171123456", "isp_internet_ended_v2"],
     ]);
     expect(sends[0][2]).toEqual(ispReminderParams(due[0], "soon", PAY));
-    expect(sends[0][2][3]).toBe(PAY);
+    expect(sends[0][2][2]).toBe(PAY);
+    expect(sends[0][2]).not.toContain("a1");
   });
 
   it("forgets a send that failed so it is tried again, and stops after three refusals", async () => {
@@ -105,7 +106,7 @@ describe("a run of reminders", () => {
       expect(body.endsWith("}}")).toBe(false);
     }
     expect(ispReminderParams({ ...row("a1"), name: " " }, "soon", PAY)[0]).toBe("عزيزي المشترك");
-    expect(ispReminderParams(row("a1"), "renewed", PAY)[2]).toContain("11");
+    expect(ispReminderParams(row("a1"), "renewed", PAY)[1]).toContain("11");
   });
 
   it("says a renewal once, when the end date moves a week or more, and not for a first sight", async () => {
@@ -117,7 +118,7 @@ describe("a run of reminders", () => {
     expect(await run("2026-12-12")).toMatchObject({ sent: 0 });
     expect(await run("2027-01-12")).toMatchObject({ sent: 1 });
     expect(await run("2027-01-12")).toMatchObject({ sent: 0 });
-    expect(sends.map(([, template]) => template)).toEqual(["isp_internet_renewed"]);
+    expect(sends.map(([, template]) => template)).toEqual(["isp_internet_renewed_v2"]);
   });
 
   it("tries a renewal again when it could not be sent", async () => {

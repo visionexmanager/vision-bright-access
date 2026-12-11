@@ -23,7 +23,7 @@ describe("the message the owner sends from their own number", () => {
   it("says the account will end, or has ended, and where to pay", () => {
     const soon = ispNoticeText(account, "reminder", PAY, NOW);
     expect(soon).toContain("Test One");
-    expect(soon).toContain("cust1");
+    expect(soon).not.toContain("cust1");
     expect(soon).toContain("سينتهي");
     expect(soon).toContain(PAY);
     expect(soon).not.toContain("{{");
