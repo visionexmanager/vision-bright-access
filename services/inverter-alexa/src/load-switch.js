@@ -1,7 +1,7 @@
-// The one thing in this service that acts on the house: a switch behind Alexa
-// that feeds the heavy loads. Turning it off or on is a call to a secret URL
-// that runs an Alexa routine. Nothing says whether the switch obeyed, so the
-// load is read again afterwards.
+// The one thing in this service that acts on the house: the switch that feeds
+// the heavy loads. Turning it off or on is a command to Tuya's cloud (tuya.js),
+// or else a call to a secret URL that runs an Alexa routine. Neither proves the
+// load went away, so the load is read again afterwards.
 //
 // Off until the owner turns it on from their chat. It switches off only while
 // the battery is paying for a heavy load, and switches back on only what it has
@@ -50,11 +50,12 @@ function room(r, sky, heavy) {
 
 export class LoadSwitch {
   /**
-   * @param {{offUrl?:string, onUrl?:string, hours?:number[]|((at:number)=>object|null), file?:string,
+   * @param {{command?:(action:"on"|"off")=>Promise<boolean>, offUrl?:string, onUrl?:string, hours?:number[]|((at:number)=>object|null), file?:string,
    *          fetchImpl?:typeof fetch, log?:(event:object)=>void}} [options]
    *   hours: when it may be switched back on: [from, to] hours, or `sunWindow()`.
    */
-  constructor({ offUrl = "", onUrl = "", hours = [8, 17], file = "", fetchImpl = fetch, log = () => {} } = {}) {
+  constructor({ command, offUrl = "", onUrl = "", hours = [8, 17], file = "", fetchImpl = fetch, log = () => {} } = {}) {
+    this.command = command; // preferred over the two links when present
     this.urls = { off: httpsUrl(offUrl), on: httpsUrl(onUrl) };
     Object.assign(this, { hours, file, fetchImpl, log });
     // `cut` is what this service switched off and still owes switching on.
@@ -70,7 +71,7 @@ export class LoadSwitch {
   }
 
   get configured() {
-    return Boolean(this.urls.off && this.urls.on);
+    return Boolean(this.command) || Boolean(this.urls.off && this.urls.on);
   }
 
   get active() {
@@ -90,6 +91,11 @@ export class LoadSwitch {
   async #send(action) {
     let ok = false;
     try {
+      if (this.command) {
+        ok = await this.command(action);
+        this.log({ event: "switch", action, ok });
+        return ok;
+      }
       const response = await this.fetchImpl(this.urls[action], { signal: AbortSignal.timeout(TIMEOUT_MS) });
       ok = response.ok;
     } catch {
@@ -159,7 +165,7 @@ export class LoadSwitch {
         data.cut = cut.previous ?? null;
         this.stuck = true; // do not keep sending what does nothing
         say(
-          `بعتت أمر الفصل بس المصروف ما نزل (${arPower(r.loadWatts)}). تأكد من المفتاح بأليكسا، وطفّي الحمل التقيل. ` +
+          `بعتت أمر الفصل بس المصروف ما نزل (${arPower(r.loadWatts)}). تأكد من المفتاح، وطفّي الحمل التقيل. ` +
             (data.cut ? "الحمل العالي يمكن مش على المفتاح." : "ما رح رجّع شغّلو لحالي."),
           true,
         );

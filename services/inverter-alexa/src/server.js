@@ -84,6 +84,12 @@ export function configFromEnv(env = process.env) {
     heaterWatts: Number(env.HEATER_WATTS) || 0,
     location: env.LOCATION || "",
     panelWatts: Number(env.PANEL_WATTS) || 0,
+    tuya: {
+      accessId: env.TUYA_ACCESS_ID || "",
+      accessSecret: env.TUYA_ACCESS_SECRET || "",
+      deviceId: env.TUYA_DEVICE_ID || "",
+      endpoint: env.TUYA_ENDPOINT || "",
+    },
     switchOffUrl: env.SWITCH_OFF_URL || "",
     switchOnUrl: env.SWITCH_ON_URL || "",
     switchHours: env.SWITCH_HOURS || "",
