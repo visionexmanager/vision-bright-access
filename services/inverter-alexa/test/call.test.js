@@ -79,5 +79,24 @@ test("a refusal hidden in a 200 answer is not counted as a call", async () => {
     log: (e) => logged.push(e),
   });
   assert.equal(await ring(true), false);
-  assert.deepEqual(logged, [{ event: "call", ok: false, why: "not_authorized" }]);
+  assert.deepEqual(logged, [{ event: "call", ok: false, why: "not_authorized", attempt: 1 }]);
+});
+
+test("a flooded service is tried again, and gives up after four tries", async () => {
+  const flood = "<b>Error:<b> FLOOD - Too many users making calls at this time. This call was skipped.";
+  for (const [answers, expected, tries] of [[[flood, flood, "Starting Telegram Audio Call."], true, 3], [[flood, flood, flood, flood, flood], false, 4]]) {
+    let n = 0;
+    const logged = [];
+    const waits = [];
+    const ring = caller({
+      user: "@someone",
+      fetchImpl: async () => ({ ok: true, text: async () => answers[n++] }),
+      log: (e) => logged.push(e),
+      wait: async (ms) => waits.push(ms),
+    });
+    assert.equal(await ring(true), expected);
+    assert.equal(n, tries);
+    assert.equal(waits.length, tries - 1);
+    assert.ok(JSON.stringify(logged).includes('"why":"busy"'));
+  }
 });
