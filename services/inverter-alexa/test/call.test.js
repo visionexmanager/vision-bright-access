@@ -100,3 +100,18 @@ test("a flooded service is tried again, and gives up after four tries", async ()
     assert.ok(JSON.stringify(logged).includes('"why":"busy"'));
   }
 });
+
+test("an error page that is not a flood is also a failure, and the retry waits past the 65 seconds", async () => {
+  const tooSoon = "ERROR: Two calls to the same user within 65 seconds is not allowed.";
+  let n = 0;
+  const waits = [];
+  const ring = caller({
+    user: "@someone",
+    fetchImpl: async () => ({ ok: true, text: async () => (n++ === 0 ? tooSoon : "Starting Telegram Audio Call.") }),
+    wait: async (ms) => waits.push(ms),
+  });
+  assert.equal(await ring(true), true);
+  assert.deepEqual(waits.map((ms) => ms > 65_000), [true]);
+  const ring2 = caller({ user: "@someone", fetchImpl: async () => ({ ok: true, text: async () => "<br>ERROR: something new" }), wait: async () => {} });
+  assert.equal(await ring2(true), false);
+});
