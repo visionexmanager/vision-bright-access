@@ -15,14 +15,16 @@ export type IspNoticeKind = "reminder" | "renewed";
 const beirutDay = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now);
 
 /** The Arabic message, filled in for one customer. */
-export function ispNoticeText(row: IspAccount, kind: IspNoticeKind, payNumber: string, now = new Date()): string {
+export function ispNoticeText(row: IspAccount, kind: IspNoticeKind, payNumber: string, cashNumber: string, now = new Date()): string {
   const today = beirutDay(now);
   const stage: IspNotice = kind === "renewed" ? "renewed" : row.expires < today ? "ended" : "tomorrow";
   const template = ISP_REMINDER_TEMPLATES[stage === "renewed" || stage === "ended" ? stage : "ending"];
   let body = template.translations.ar.body;
   // A renewal PI has not dated forward yet: no date is better than the old one.
   if (stage === "renewed" && !(row.expires > today)) body = body.replace("، وهو صالح حتى تاريخ {{2}}", "");
-  return ispReminderParams(row, stage, payNumber).reduce((text, value, i) => text.replace(`{{${i + 1}}}`, () => value), body);
+  // With no number to call, the cash line goes rather than reading half empty.
+  if (!cashNumber) body = body.split("\n").filter((line) => !line.includes("{{4}}")).join("\n");
+  return ispReminderParams(row, stage, payNumber, cashNumber).reduce((text, value, i) => text.replace(`{{${i + 1}}}`, () => value), body);
 }
 
 export const ispWaLink = (phone: string, text: string): string => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
@@ -65,11 +67,11 @@ const SAY = {
 
 /** What the desk answers when the owner asks for a message to one customer. */
 export async function ispOwnerNotice(
-  ask: { username: string; kind: IspNoticeKind; lang: IspLang; payNumber: string },
+  ask: { username: string; kind: IspNoticeKind; lang: IspLang; payNumber: string; cashNumber: string },
   fetchList: () => Promise<IspList | null>,
   now = new Date(),
 ): Promise<IspNoticeOutcome> {
-  const { username, kind, lang, payNumber } = ask;
+  const { username, kind, lang, payNumber, cashNumber } = ask;
   if (kind === "reminder" && !payNumber) return { type: "pay_number" };
   const list = await fetchList();
   if (!list) return { type: "say", text: SAY.noList[lang] };
@@ -77,7 +79,7 @@ export async function ispOwnerNotice(
   if (!row) return { type: "say", text: SAY.notListed[lang] };
   const phone = ispPhone(row.phone);
   if (!phone) return { type: "say", text: SAY.noPhone[lang] };
-  return { type: "send", message: ispSendMessage(row.username, phone, ispNoticeText(row, kind, payNumber, now), lang), expires: row.expires };
+  return { type: "send", message: ispSendMessage(row.username, phone, ispNoticeText(row, kind, payNumber, cashNumber, now), lang), expires: row.expires };
 }
 
 // ── Who the owner has already prepared a reminder for ───────────────────────

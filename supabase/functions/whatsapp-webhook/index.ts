@@ -931,8 +931,9 @@ async function ispNoticeDesk(
   if (!to.token || !to.phoneNumberId) return false;
   const say = (body: string) => sendWhatsAppText({ phoneNumberId: to.phoneNumberId!, token: to.token!, to: to.to, body });
   if (typedPayNumber) await ispSavePayNumber(db, typedPayNumber);
-  const payNumber = typedPayNumber ?? (await ispReminderStore(db).settings()).payNumber;
-  const outcome = await ispOwnerNotice({ username, kind, lang, payNumber }, () => ispDue());
+  const saved = await ispReminderStore(db).settings();
+  const payNumber = typedPayNumber ?? saved.payNumber;
+  const outcome = await ispOwnerNotice({ username, kind, lang, payNumber, cashNumber: saved.cashNumber }, () => ispDue());
   if (outcome.type === "say") {
     await say(outcome.text);
     return false;
