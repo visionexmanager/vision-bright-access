@@ -139,7 +139,7 @@ async function answerFor(topic, { monitor, history, weather, loadSwitch, ring, s
   if (topic === "calltest") {
     if (!ring) return "الاتصال مش مضبوط بعد.";
     // Not waited for: the call itself takes half a minute. A refusal is told afterwards.
-    ring(true).then((ok) => ok || send("ما نجح الاتصال. الخدمة ما قبلت اسمك: لازم تفوّضها من صفحة الدخول بتلغرام، وبعدين جرّب مرة تانية."), () => {});
+    ring(true).then((ok) => ok || send("ما نجح الاتصال بعد كم محاولة. يا الخدمة المجانية مزدحمة، جرّب بعد شوي، يا لازم تفوّضها من صفحة الدخول بتلغرام."), () => {});
     return "عم اطلب مكالمة تجربة على تلغرام. لازم ترن خلال دقيقة.";
   }
   if (topic === "mute") {
