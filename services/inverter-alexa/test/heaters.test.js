@@ -167,6 +167,55 @@ test("a running heater is switched off when the sun's hours end, unless the grid
   assert.equal(running(grid), "2000", "on the grid, nothing is taken from the battery");
 });
 
+test("the status says whether it is on, which heater runs, and why", async () => {
+  const unset = new Heaters();
+  assert.match(unset.describe(), /مش مضبوطة/);
+
+  const w = world({ auto: false });
+  assert.match(w.heaters.describe(), /موقّفة/);
+  w.heaters.setAuto(true);
+  await run(w, 0, 1);
+  assert.match(w.heaters.describe(), /شغّالة/);
+  assert.match(w.heaters.describe(), /طفّيت السخانين، وبستنى/);
+  const stuck = world({ fail: ["1200:off"] });
+  await run(stuck, 0, 1);
+  assert.match(stuck.heaters.describe(), /لسا ما تأكدت/);
+
+  await run(w, 1, 30);
+  assert.match(w.heaters.describe(), /سخان 2000 واط شغّال/);
+  assert.match(w.heaters.describe(), /الشمس بتكفّيه/);
+
+  w.pv = 900;
+  await run(w, 30, 33);
+  assert.match(w.heaters.describe(), /رح طفّي سخان 2000 واط: الشمس ما عادت تكفّيه/);
+
+  const dark = world();
+  await run(dark, 0, 5, () => {}, { hour: 20 });
+  assert.match(dark.heaters.describe(), /ما في سخان شغّال.*برّا ساعات الشمس/);
+  const low = world();
+  low.battery = 50;
+  await run(low, 0, 5);
+  assert.match(low.heaters.describe(), /البطارية 50% وبدّها 80%/);
+  const heavy = world();
+  await run(heavy, 0, 5, () => {}, { heavyOff: true });
+  assert.match(heavy.heaters.describe(), /مفتاح الأحمال التقيلة مفصول/);
+  const cloudy = world();
+  cloudy.pv = 1200;
+  await run(cloudy, 0, 3);
+  assert.match(cloudy.heaters.describe(), /عم بستنى شوي حتى يستقر/, "just after the first look it settles");
+  await run(cloudy, 3, 9);
+  assert.match(cloudy.heaters.describe(), /ما بتكفّي أي سخان/);
+
+  const stopped = world();
+  await run(stopped, 0, 30);
+  stopped.heaters.setAuto(false);
+  assert.match(stopped.heaters.describe(), /موقّفة.*سخان 2000 واط بعدو شغّال/);
+
+  const stale = world();
+  await stale.heaters.step({ readings: stale.readings(), ageMinutes: 30 }, { day: DAY, hour: 12, at: at(0) });
+  assert.match(stale.heaters.describe(), /ما عندي قراءة حديثة/);
+});
+
 test("a heater is not switched on unless the other one has answered 'off'", async () => {
   const w = world({ fail: ["1200:off"], auto: false });
   w.heaters.data.auto = true; // already synced, so the start itself is what is tested

@@ -23,6 +23,7 @@ const ROWS = [
   [["swoff", "طفّي المفتاح"], ["swon", "شغّل المفتاح"]],
   [["autoon", "شغّل الفصل التلقائي"], ["autooff", "وقّف الفصل التلقائي"]],
   [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
+  [["heatstatus", "حالة السخانات"]],
   [["heaton", "شغّل إدارة السخانات"], ["heatoff", "وقّف إدارة السخانات"]],
   [["calltest", "جرّب الاتصال"]],
 ];
@@ -137,6 +138,7 @@ async function answerFor(topic, { monitor, history, weather, loadSwitch, heaters
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
   if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
+  if (topic === "heatstatus") return heaters ? heaters.describe() : "السخانات مش مضبوطة بعد.";
   if (topic === "heaton" || topic === "heatoff") {
     if (!heaters?.configured) return "السخانات مش مضبوطة بعد.";
     heaters.setAuto(topic === "heaton");
