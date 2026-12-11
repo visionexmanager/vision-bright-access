@@ -4,8 +4,8 @@ A private Alexa custom skill that answers spoken questions about the owner's
 SmartESS / DESS Monitor solar inverter (battery, house load, solar power, grid).
 It runs as its own container on the Visionex server, shares nothing with the
 website, and only ever **reads** from the SmartESS cloud (no control action
-exists in the code). The one thing it can act on is a switch behind Alexa, and
-only when two secret URLs are configured (see «فصل الأحمال التقيلة»).
+exists in the code). The one thing it can act on is the heavy-load switch, and
+only when its secrets are configured (see «فصل الأحمال التقيلة»).
 
 ```
 Echo ──(Amazon signs the request)──▶ https://visionex.app/internal/inverter-alexa/alexa
@@ -118,6 +118,28 @@ gh secret set INVERTER_SWITCH_ON_URL
 ```
 
 4. بتلغرام جرّب «طفّي المفتاح» و«شغّل المفتاح»، وبعدين اكبس «شغّل الفصل التلقائي». هو مطفي لحد ما تشغّلو.
+
+**الربط المباشر بدل أليكسا (إذا المفتاح على تطبيق Smart Life):** السيرفر بيحكي مع Tuya مباشرة، بلا روتينات ولا روابط.
+
+1. اعمل حساب على <https://platform.tuya.com> ومشروع Cloud بنفس مركز البيانات تبع حساب Smart Life (غالباً Central Europe)، وفعّل خدمة IoT Core.
+2. بالمشروع: Devices ثم Link App Account، وامسح رمز QR من تطبيق Smart Life.
+3. احفظ هالأسرار، كل واحد بأمر، وبعدين `deploy`:
+
+```powershell
+gh secret set TUYA_ACCESS_ID
+```
+
+```powershell
+gh secret set TUYA_ACCESS_SECRET
+```
+
+```powershell
+gh secret set TUYA_DEVICE_ID
+```
+
+إذا مركز البيانات مش أوروبا الوسطى، زيد `TUYA_ENDPOINT`. بسجل الخدمة `switch_cloud_ok` يعني المفاتيح والجهاز مزبوطين (قراءة بس، ما بيطفي شي). لما تكون هالأسرار موجودة، الرابطين ما بينستعملوا.
+
+الخطة المجانية من Tuya للاستعمال الشخصي، وإلها حدود وبدها تجديد من وقت لوقت.
 
 **كيف بيتصرف:**
 

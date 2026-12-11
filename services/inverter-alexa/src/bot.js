@@ -116,7 +116,7 @@ export function readNewGroup({ message, my_chat_member: change }, chatId) {
 
 // Buttons that act on the house. Only the owner's chat reaches them.
 async function switchAnswer(topic, loadSwitch) {
-  if (!loadSwitch.configured) return "المفتاح مش مضبوط بعد: ناقص رابطين.";
+  if (!loadSwitch.configured) return "المفتاح مش مضبوط بعد.";
   if (topic === "autoon") {
     loadSwitch.setAuto(true);
     return "الفصل التلقائي شغّال. بفصل المفتاح بس لما البطارية عم تدفع فرق حمل تقيل، وبخبّرك بكل خطوة.";
@@ -127,7 +127,7 @@ async function switchAnswer(topic, loadSwitch) {
       (loadSwitch.data.cut ? " انتبه: المفتاح بعدو مطفي من فصل سابق." : "");
   }
   const action = topic === "swon" ? "on" : "off";
-  if (!(await loadSwitch.manual(action))) return "ما قدرت ابعت الأمر. جرّب من أليكسا.";
+  if (!(await loadSwitch.manual(action))) return "ما قدرت ابعت الأمر. جرّب من تطبيق المفتاح.";
   return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
 }
 

@@ -12,6 +12,7 @@ import { Monitor } from "./monitor.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
 import { telegram } from "./telegram.js";
+import { tuyaSwitch } from "./tuya.js";
 import { sunWindow } from "./sun.js";
 import { parseLocation, Weather } from "./weather.js";
 
@@ -65,7 +66,9 @@ if (alertsOn) {
   const place = parseLocation(config.location);
   const weather = place ? new Weather({ ...place, panelWatts: config.panelWatts }) : undefined;
   log({ event: weather ? "weather_on" : "weather_off" });
+  const cloud = tuyaSwitch({ ...config.tuya, log });
   const loadSwitch = new LoadSwitch({
+    command: cloud?.send,
     offUrl: config.switchOffUrl,
     onUrl: config.switchOnUrl,
     // Hours typed by the owner win; otherwise the sun decides, like the Alexa schedule.
@@ -74,6 +77,8 @@ if (alertsOn) {
     log,
   });
   log({ event: loadSwitch.configured ? "switch_ready" : "switch_not_set" });
+  // A read, so the keys are proved at deploy time and nothing is switched.
+  cloud?.check().then((ok) => ok && log({ event: "switch_cloud_ok" }));
   startAlerts({ monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, history, mute, log });
   startBot({ ...chat, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, log });
 }
