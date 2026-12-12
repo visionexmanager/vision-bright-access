@@ -222,6 +222,7 @@ export class DessClient {
         const rows = normalizeLastData(body.dat);
         if (!rows.length) continue;
         this.readAction = action;
+        if (action === "querySPDeviceLastData") return this.#withSummary(rows, { pn, devcode, devaddr, sn });
         return rows;
       } catch (error) {
         if (error?.code == null) throw error; // transport or sign-in problem: do not mask it
@@ -231,6 +232,19 @@ export class DessClient {
     }
     if (failure) throw failure;
     return [];
+  }
+
+  // The "par" shape leaves out some readings (the house load in watts among
+  // them). The platform's summary list is asked for whatever is missing.
+  async #withSummary(rows, device) {
+    try {
+      const body = await this.#call("queryDeviceParsEs", { ...device, i18n: "en" });
+      const known = new Set(rows.map((r) => r.title.toLowerCase()));
+      const extra = normalizeLastData(body.dat?.parameter ?? []).filter((r) => !known.has(r.title.toLowerCase()));
+      return [...rows, ...extra];
+    } catch {
+      return rows; // extra information: its failure must not cost the reading
+    }
   }
 }
 
@@ -277,7 +291,7 @@ export async function survey(client) {
 
 /**
  * The platform answers either with a flat list ({title,val,unit}) or with
- * {gts, pars:{group:[{name,val,unit}]}}. Accept both, keep only what is usable.
+ * {gts, pars:{group:[{name or par,val,unit}]}}. Accept both, keep only what is usable.
  */
 export function normalizeLastData(dat) {
   const rows = [];
@@ -290,8 +304,11 @@ export function normalizeLastData(dat) {
     for (const point of dat) push(point?.title ?? point?.name, point?.val, point?.unit);
   } else if (dat && typeof dat === "object" && dat.pars && typeof dat.pars === "object") {
     for (const group of Object.values(dat.pars)) {
-      if (Array.isArray(group)) for (const point of group) push(point?.name ?? point?.title, point?.val, point?.unit);
+      if (Array.isArray(group)) for (const point of group) push(point?.name ?? point?.title ?? point?.par, point?.val, point?.unit);
     }
+    // This shape states the sample time once. Without it old values would be
+    // spoken as if they were current.
+    if (rows.length && /\d/.test(dat.gts ?? "") && !rows.some((r) => /^timestamp$/i.test(r.title))) push("Timestamp", dat.gts, "");
   }
   return rows;
 }

@@ -97,6 +97,11 @@ export function interpret(rows) {
     if (pv.length > 1) delete out.pvVolts; // each input has its own voltage
   }
 
+  // Some replies give the load only as a share of the inverter's capacity.
+  if (out.loadWatts === undefined && out.loadPercent !== undefined && out.ratedWatts !== undefined) {
+    out.loadWatts = Math.round((out.loadPercent * out.ratedWatts) / 100);
+  }
+
   if (out.gridVolts !== undefined) out.gridOn = out.gridVolts >= 80;
   const state = batteryState(out);
   if (state) out.batteryState = state;
