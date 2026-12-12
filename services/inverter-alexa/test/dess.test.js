@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { DessClient, DessError, normalizeLastData } from "../src/dess.js";
+import { Monitor } from "../src/monitor.js";
 
 const sha1 = (s) => createHash("sha1").update(s).digest("hex");
 const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
@@ -181,4 +182,33 @@ test("another read action is tried when the first is refused, and remembered", a
   assert.match(urls[1], /action=queryDeviceLastData/);
   assert.match(urls[2], /action=queryDeviceParsEs/);
   assert.match(urls[3], /action=queryDeviceParsEs/, "the working action is used first next time");
+});
+
+test("the par shape is completed from the summary list", async () => {
+  const { fetchImpl, urls } = scripted([
+    json({ err: 0, dat: { token: "TKN", secret: "SEC", expire: 3600 } }),
+    json({ err: 3, desc: "ERR_SYSTEM_EXCEPTION" }),
+    json({ err: 0, dat: { parameter: [] } }),
+    json({ err: 0, dat: { pars: { bt_: [{ par: "Battery Voltage", val: "52", unit: "V" }] } } }),
+    json({ err: 0, dat: { parameter: [{ name: "Battery Voltage", val: "1", unit: "V" }, { name: "Output Active Power", val: "400", unit: "W" }] } }),
+  ]);
+  const client = new DessClient({ username: "u", password: "p", fetchImpl, now: () => 1000 });
+  assert.deepEqual(await client.lastData({ pn: "P", sn: "S", devcode: 1, devaddr: 1 }), [
+    { title: "Battery Voltage", value: "52", unit: "V" },
+    { title: "Output Active Power", value: "400", unit: "W" },
+  ]);
+  assert.match(urls[4], /action=queryDeviceParsEs/);
+});
+
+test("load in watts is worked out from the percentage, and a millisecond time becomes a clock time", async () => {
+  const rows = [
+    { title: "AC Output Load", value: "10", unit: "%" },
+    { title: "Nonimal Output Active Power", value: "5000", unit: "W" },
+    { title: "Timestamp", value: String(Date.parse("2026-12-12T08:00:00Z")), unit: "" },
+  ];
+  const client = { listDevices: async () => [{ sn: "S", devcode: 1, devaddr: 1, pn: "P", status: 1 }], lastData: async () => rows };
+  const { readings, sampleAge } = await new Monitor({ client, now: () => Date.parse("2026-12-12T08:05:00Z") }).current();
+  assert.equal(readings.loadWatts, 500);
+  assert.equal(readings.sampledAt, "2026-12-12 10:00:00");
+  assert.equal(sampleAge, 5);
 });

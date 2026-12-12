@@ -110,6 +110,12 @@ export class Monitor {
     if (!answered.length && failures.length) throw failures[0];
     const readings = combine(answered.length ? answered.map(interpret) : [{}]);
     if (typeof energyToday === "number") readings.energyTodayKwh = energyToday;
+    // One reply shape states the sample time in milliseconds; everything
+    // downstream expects the time on a clock where the inverter is.
+    if (/^\d{13}$/.test(readings.sampledAt ?? "")) {
+      const c = wallClock(Number(readings.sampledAt), this.timeZone);
+      readings.sampledAt = `${c.day} ${String(c.hour).padStart(2, "0")}:${c.minute}:${c.second}`;
+    }
     this.battery?.apply(readings);
     this.cache = { at: this.now(), rows: answered[0] ?? [], readings, answered: answered.length };
     return this.cache;

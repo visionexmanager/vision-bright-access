@@ -222,6 +222,7 @@ export class DessClient {
         const rows = normalizeLastData(body.dat);
         if (!rows.length) continue;
         this.readAction = action;
+        if (action === "querySPDeviceLastData") return this.#withSummary(rows, { pn, devcode, devaddr, sn });
         return rows;
       } catch (error) {
         if (error?.code == null) throw error; // transport or sign-in problem: do not mask it
@@ -231,6 +232,19 @@ export class DessClient {
     }
     if (failure) throw failure;
     return [];
+  }
+
+  // The "par" shape leaves out some readings (the house load in watts among
+  // them). The platform's summary list is asked for whatever is missing.
+  async #withSummary(rows, device) {
+    try {
+      const body = await this.#call("queryDeviceParsEs", { ...device, i18n: "en" });
+      const known = new Set(rows.map((r) => r.title.toLowerCase()));
+      const extra = normalizeLastData(body.dat?.parameter ?? []).filter((r) => !known.has(r.title.toLowerCase()));
+      return [...rows, ...extra];
+    } catch {
+      return rows; // extra information: its failure must not cost the reading
+    }
   }
 }
 
