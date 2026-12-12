@@ -139,6 +139,15 @@ test("last data accepts both response shapes and drops unusable rows", () => {
   assert.deepEqual(normalizeLastData(undefined), []);
 });
 
+test("rows named by par are read, with the time of the sample", () => {
+  const dat = { gts: "2026-12-12 10:00:00", pars: { bt_: [{ id: "bt_x", par: "Battery Voltage", val: "52.1", unit: "V" }] } };
+  assert.deepEqual(normalizeLastData(dat), [
+    { title: "Battery Voltage", value: "52.1", unit: "V" },
+    { title: "Timestamp", value: "2026-12-12 10:00:00", unit: "" },
+  ]);
+  assert.deepEqual(normalizeLastData({ gts: "2026-12-12 10:00:00", pars: {} }), []);
+});
+
 test("missing credentials are refused up front", () => {
   assert.throws(() => new DessClient({ username: "", password: "x" }), DessError);
   assert.throws(() => new DessClient({ username: "u", password: "p", profile: "nope" }), DessError);

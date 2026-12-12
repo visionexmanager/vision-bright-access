@@ -277,7 +277,7 @@ export async function survey(client) {
 
 /**
  * The platform answers either with a flat list ({title,val,unit}) or with
- * {gts, pars:{group:[{name,val,unit}]}}. Accept both, keep only what is usable.
+ * {gts, pars:{group:[{name or par,val,unit}]}}. Accept both, keep only what is usable.
  */
 export function normalizeLastData(dat) {
   const rows = [];
@@ -290,8 +290,11 @@ export function normalizeLastData(dat) {
     for (const point of dat) push(point?.title ?? point?.name, point?.val, point?.unit);
   } else if (dat && typeof dat === "object" && dat.pars && typeof dat.pars === "object") {
     for (const group of Object.values(dat.pars)) {
-      if (Array.isArray(group)) for (const point of group) push(point?.name ?? point?.title, point?.val, point?.unit);
+      if (Array.isArray(group)) for (const point of group) push(point?.name ?? point?.title ?? point?.par, point?.val, point?.unit);
     }
+    // This shape states the sample time once. Without it old values would be
+    // spoken as if they were current.
+    if (rows.length && /\d/.test(dat.gts ?? "") && !rows.some((r) => /^timestamp$/i.test(r.title))) push("Timestamp", dat.gts, "");
   }
   return rows;
 }
