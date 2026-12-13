@@ -53,7 +53,8 @@ test("whether the heater can go on", () => {
 });
 
 test("grid hours are counted from the samples, with holes left out", () => {
-  const history = new History();
+  let now = Date.parse("2026-12-07T01:08:00Z"); // 03:08 where the inverter is
+  const history = new History({ now: () => now });
   for (const [time, gridOn] of [
     ["01:00", false], ["01:05", true], ["01:10", true], ["01:15", false],
     ["03:00", true], ["03:05", true], // nothing was seen in between
@@ -67,6 +68,8 @@ test("grid hours are counted from the samples, with holes left out", () => {
   assert.deepEqual(today.periods, [["01:05", "01:15"], ["03:00", "03:05"]]);
   assert.match(gridHours(today, history.gridNow()), /15 دقيقة: من 01:05 لـ01:15، من 03:00 ولهلق/);
   assert.match(gridHours(undefined, false), /لسا ما عندي/);
+  now += 30 * 60_000;
+  assert.equal(history.gridNow(), false, "half an hour without a sample: not said to be on still");
 });
 
 test("the history survives a restart, keeps eight days and ignores an early total", () => {
@@ -197,8 +200,8 @@ test("hushing from the chat stops the ringing, not the messages or the urgent on
   assert.equal(history.days().length, 1, "each look is recorded");
 });
 
-test("the history buttons answer without asking the inverter", async () => {
-  const history = new History();
+test("the history buttons answer from what was recorded", async () => {
+  const history = new History({ now: () => Date.parse("2026-12-07T08:15:00Z") });
   history.record(sample("10:00", { gridOn: true }));
   history.record(sample("10:10", { gridOn: true }));
   const sent = [];

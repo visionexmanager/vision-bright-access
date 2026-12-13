@@ -1,5 +1,6 @@
 // The Alexa skill: the question intents plus the standard ones.
 import Alexa from "ask-sdk-core";
+import { gapFrom, gapOf } from "./monitor.js";
 import { answer, messages } from "./speech.js";
 
 const TOPIC_BY_INTENT = {
@@ -43,9 +44,16 @@ export function createSkill({ monitor }) {
     async handle(input) {
       const topic = TOPIC_BY_INTENT[Alexa.getIntentName(input.requestEnvelope)];
       const t = messages(locale(input));
-      const { readings, ageMinutes } = await monitor.current();
-      let text = answer(topic, readings, locale(input));
-      if (ageMinutes >= 2) text += ` ${t.stale(ageMinutes)}`;
+      let view;
+      try {
+        view = await monitor.current();
+      } catch (error) {
+        return reply(input, t.noData(gapFrom(error)));
+      }
+      const gap = gapOf(view);
+      if (gap) return reply(input, t.noData(gap));
+      let text = answer(topic, view.readings, locale(input));
+      if (view.ageMinutes >= 2) text += ` ${t.stale(view.ageMinutes)}`;
       return reply(input, text);
     },
   };

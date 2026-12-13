@@ -6,7 +6,7 @@ import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
 import { LoadSwitch } from "./load-switch.js";
 import { gridHours, heater, runtime, week } from "./insights.js";
-import { wallClock } from "./monitor.js";
+import { gapFrom, gapOf, wallClock } from "./monitor.js";
 import { answer, messages } from "./speech.js";
 import { telegram, telegramCall } from "./telegram.js";
 import { forecast, headroom, NOT_SET } from "./weather.js";
@@ -76,12 +76,17 @@ async function batteryAnswer(sync, { battery, monitor }) {
   if (!battery?.enabled) return "سعة البطاريات مش مضبوطة بعد، فما فيني أحسب النسبة.";
   if (!sync.ask && sync.percent === null) return "ما فهمت الرقم. ابعت مثلاً: /bms 93 أو /bms 74 82 (رقم كل بطارية).";
   let inverter;
+  let gap;
   try {
-    const { readings } = await monitor.current();
-    inverter = readings.inverterBatteryPercent ?? readings.batteryPercent;
-  } catch {
-    // The answer does not depend on it.
+    const view = await monitor.current();
+    gap = gapOf(view);
+    if (!gap) inverter = view.readings.inverterBatteryPercent ?? view.readings.batteryPercent;
+  } catch (error) {
+    gap = gapFrom(error);
   }
+  // Without fresh samples the count stands still, so it is not told as the level now.
+  const blind = gap && messages("ar-SA").noData(gap);
+  if (sync.ask && blind) return blind;
   const said = inverter === undefined ? "" : ` الإنفيرتر بيقول ${Math.round(inverter)} بالمية.`;
   if (sync.ask) {
     return battery.calibrated
@@ -90,6 +95,7 @@ async function batteryAnswer(sync, { battery, monitor }) {
   }
   const { before, after } = battery.calibrate(sync.percent);
   const of = sync.parts ? ` (معدّل ${sync.parts[0]} و${sync.parts[1]})` : "";
+  if (blind) return `ضبطتها على ${Math.round(after)} بالمية${of}، بس ما رح تتحرك لحد ما ترجع القراءة. ${blind}`;
   if (before === null) {
     return `تمام، ضبطت البطارية على ${Math.round(after)} بالمية${of}.${said} من هلق بحسبها من الشحن والتفريغ. كل فترة ابعت /bms مع رقم الـ BMS لأضبطها.`;
   }
@@ -160,25 +166,29 @@ async function answerFor(topic, { monitor, history, weather, loadSwitch, heaters
     mute.until = 0;
     return "رجعت الرنّة.";
   }
-  if (topic === "gridhours" || topic === "week") {
-    const clock = wallClock(now(), timeZone);
-    return topic === "week" ? week(history.days(), clock) : gridHours(history.day(clock.day), history.gridNow());
+  if (topic === "week") return week(history.days(), wallClock(now(), timeZone));
+  if (topic === "gridhours") {
+    return gridToday(history, wallClock(now(), timeZone).day, await currentGap(monitor), t.noData);
   }
   const clock = wallClock(now(), timeZone);
   if (topic === "weather") return weather ? forecast(await weather.get(), clock) : NOT_SET;
+  let view;
   try {
-    const { readings, ageMinutes } = await monitor.current();
-    const estimate = { runtime, heater }[topic];
-    const text =
-      topic === "headroom"
-        ? headroom(readings, await weather?.get(), settings, clock)
-        : estimate
-          ? estimate(readings, settings)
-          : answer(topic, readings, "ar-SA");
-    return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
-  } catch {
-    return t.failed;
+    view = await monitor.current();
+  } catch (error) {
+    return t.noData(gapFrom(error));
   }
+  const gap = gapOf(view);
+  if (gap) return t.noData(gap);
+  const { readings, ageMinutes } = view;
+  const estimate = { runtime, heater }[topic];
+  const text =
+    topic === "headroom"
+      ? headroom(readings, await weather?.get().catch(() => null), settings, clock)
+      : estimate
+        ? estimate(readings, settings)
+        : answer(topic, readings, "ar-SA");
+  return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
 }
 
 /**
@@ -195,21 +205,39 @@ export function describeUpdate({ message, callback_query: query, my_chat_member:
   };
 }
 
+async function currentGap(monitor) {
+  try {
+    return gapOf(await monitor.current());
+  } catch (error) {
+    return gapFrom(error);
+  }
+}
+
+// What was watched today stays true when the readings stop; "until now" does not.
+function gridToday(history, day, gap, noData) {
+  const today = history.day(day);
+  if (!gap) return gridHours(today, history.gridNow());
+  const watched = today?.seenMinutes >= 5 ? `${gridHours(today, false)}\n` : "";
+  return watched + noData(gap);
+}
+
 // The grid group gets the state of the grid and not a word about the house.
+const GRID_BLIND = "ما عندي معلومات عن كهربا الدولة هلق، لأنو قراءة النظام مقطوعة.";
+
 async function gridAnswer(topic, { monitor, history, timeZone, now }) {
   if (topic === "menu") return "شو بدك تعرف عن كهربا الدولة؟";
   if (topic === "gridhours") {
-    return gridHours(history.day(wallClock(now(), timeZone).day), history.gridNow());
+    return gridToday(history, wallClock(now(), timeZone).day, await currentGap(monitor), () => GRID_BLIND);
   }
-  const t = messages("ar-SA");
+  let view;
   try {
-    const { readings, ageMinutes } = await monitor.current();
-    if (readings.gridOn === undefined) return t.failed;
-    const text = readings.gridOn ? "كهربا الدولة موجودة." : "كهربا الدولة قاطعة.";
-    return ageMinutes >= 2 ? `${text} ${t.stale(ageMinutes)}` : text;
+    view = await monitor.current();
   } catch {
-    return t.failed;
+    return GRID_BLIND;
   }
+  if (gapOf(view) || view.readings.gridOn === undefined) return GRID_BLIND;
+  const text = view.readings.gridOn ? "كهربا الدولة موجودة." : "كهربا الدولة قاطعة.";
+  return view.ageMinutes >= 2 ? `${text} ${messages("ar-SA").stale(view.ageMinutes)}` : text;
 }
 
 /**

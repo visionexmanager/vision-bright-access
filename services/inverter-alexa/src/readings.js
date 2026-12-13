@@ -126,7 +126,9 @@ export function combine(list) {
   if (values("loadPercent").length) out.loadPercent = sum(values("loadPercent")) / values("loadPercent").length;
   if (list.some((r) => r.pvWatts > 5 && r.pvAmps === undefined)) delete out.pvAmps;
   delete out.pvVolts; // each inverter has its own panel string
-  if (values("sampledAt").length) out.sampledAt = values("sampledAt").sort()[0]; // the oldest
+  // The oldest, and none at all if one of them is undated: a total is only as fresh as its parts.
+  if (values("sampledAt").length === list.length) out.sampledAt = values("sampledAt").sort()[0];
+  else delete out.sampledAt;
   const state = batteryState(out);
   if (state) out.batteryState = state;
   return out;

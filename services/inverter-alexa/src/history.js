@@ -92,7 +92,11 @@ export class History {
     return Object.keys(this.data.days).sort().map((name) => ({ day: name, ...this.data.days[name] }));
   }
 
+  /** Whether the grid was there at a sample recent enough to still say so. */
   gridNow() {
-    return Boolean(this.data.last?.gridOn);
+    const last = this.data.last;
+    if (!last?.gridOn) return false;
+    const p = wallClock(this.now(), this.timeZone);
+    return asMs(`${p.day} ${String(p.hour).padStart(2, "0")}:${p.minute}:${p.second}`) - last.at <= MAX_GAP_MS;
   }
 }

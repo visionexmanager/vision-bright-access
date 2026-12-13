@@ -7,6 +7,20 @@ const DEVICE_TTL_MS = 60 * 60 * 1000;
 const OFFLINE = 1;
 const READING_TTL_MS = 15 * 1000;
 const STALE_LIMIT_MS = 10 * 60 * 1000;
+/** A sample this old says nothing about now. */
+export const FRESH_MINUTES = 10;
+
+/**
+ * Why a view must not be told as the state of things now, or null if it can be.
+ * `sampleAge` is null when nothing says when the sample was taken.
+ */
+export function gapOf({ sampleAge, ageMinutes }) {
+  if (sampleAge === null) return { kind: "undated", minutes: null };
+  return ageMinutes >= FRESH_MINUTES ? { kind: "old", minutes: ageMinutes } : null;
+}
+
+/** The same for a read that failed: the platform said no, or could not be reached. */
+export const gapFrom = (error) => ({ kind: error?.code != null && error.name === "DessError" ? "refused" : "unreachable", minutes: null });
 
 /** The date and time on a wall clock in `timeZone`. */
 export function wallClock(now, timeZone) {
@@ -116,7 +130,8 @@ export class Monitor {
       const c = wallClock(Number(readings.sampledAt), this.timeZone);
       readings.sampledAt = `${c.day} ${String(c.hour).padStart(2, "0")}:${c.minute}:${c.second}`;
     }
-    this.battery?.apply(readings);
+    // Without a sample time the same old flow would be counted again and again.
+    if (readings.sampledAt) this.battery?.apply(readings);
     this.cache = { at: this.now(), rows: answered[0] ?? [], readings, answered: answered.length };
     return this.cache;
   }
