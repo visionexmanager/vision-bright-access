@@ -45,12 +45,19 @@ test("an old reading is flagged", async () => {
   assert.match(out.response.outputSpeech.ssml, /7 minutes old/);
 });
 
+test("a reading too old to mean anything is not spoken", async () => {
+  const monitor = fakeMonitor(async () => ({ readings: { batteryPercent: 10 }, sampleAge: 300, ageMinutes: 300 }));
+  const out = await createSkill({ monitor }).invoke(intent("BatteryIntent"));
+  assert.match(out.response.outputSpeech.ssml, /no current information.*5 hours/);
+  assert.doesNotMatch(out.response.outputSpeech.ssml, /percent/);
+});
+
 test("when the service fails the user hears a plain apology, not silence", async () => {
   const monitor = fakeMonitor(async () => {
     throw new Error("boom");
   });
   const out = await createSkill({ monitor }).invoke(intent("BatteryIntent"));
-  assert.match(out.response.outputSpeech.ssml, /could not reach the inverter service/);
+  assert.match(out.response.outputSpeech.ssml, /no current information.*cannot reach the inverter platform/);
   assert.equal(out.response.shouldEndSession, true);
 });
 

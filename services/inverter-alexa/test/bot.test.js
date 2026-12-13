@@ -51,6 +51,24 @@ test("a button is answered with a notification and the buttons again; old presse
   assert.ok(calls.some((c) => c.method === "answerCallbackQuery"));
 });
 
+test("old or undated readings are never told: only that there is nothing, and why", async () => {
+  const readings = { batteryPercent: 64, loadWatts: 900, pvWatts: 1200, gridOn: true };
+  for (const [view, why] of [
+    [{ readings, sampleAge: 2088, ageMinutes: 2088 }, /من 34 ساعة/],
+    [{ readings, sampleAge: null, ageMinutes: 0 }, /إمتى انأخدت/],
+  ]) {
+    const { poll, sent } = harness([[], [press("status"), press("battery"), press("grid")]], { current: async () => view });
+    await poll();
+    await poll();
+    assert.equal(sent().length, 3);
+    for (const { text } of sent()) {
+      assert.match(text, /ما عندي معلومات هلق/);
+      assert.match(text, why);
+      assert.doesNotMatch(text, /بالمية|واط|الدولة/);
+    }
+  }
+});
+
 test("the heaters status button answers from the heaters, or says they are not set", async () => {
   const monitor = { current: async () => ({ readings: {}, ageMinutes: 0 }) };
   const ask = async (heaters) => {
@@ -79,5 +97,5 @@ test("when the inverter cannot be reached the chat is told", async () => {
   const { poll, sent } = harness([[], [press("status")]], monitor);
   await poll();
   await poll();
-  assert.match(sent()[0].text, /ما قدرت أوصل/);
+  assert.match(sent()[0].text, /ما عندي معلومات هلق.*ما عم اقدر أوصل/);
 });

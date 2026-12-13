@@ -223,7 +223,7 @@ export class DessClient {
         if (!rows.length) continue;
         this.readAction = action;
         if (action === "querySPDeviceLastData") return this.#withSummary(rows, { pn, devcode, devaddr, sn });
-        return rows;
+        return this.#dated(rows, { pn, devcode, devaddr, sn });
       } catch (error) {
         if (error?.code == null) throw error; // transport or sign-in problem: do not mask it
         failure = error;
@@ -232,6 +232,21 @@ export class DessClient {
     }
     if (failure) throw failure;
     return [];
+  }
+
+  // The other reply shapes state the sample time as text in the platform's own
+  // time zone (seen eight hours ahead of UTC), so it cannot be compared with a
+  // clock. Only the millisecond stamp is trusted; without it the rows are undated.
+  async #dated(rows, device) {
+    const undated = rows.filter((r) => !/^timestamp$/i.test(r.title));
+    try {
+      const body = await this.#call("querySPDeviceLastData", { ...device, i18n: "en" });
+      const gts = String(body.dat?.gts ?? "");
+      return /^\d{13}$/.test(gts) ? [...undated, { title: "Timestamp", value: gts, unit: "" }] : undated;
+    } catch (error) {
+      if (error?.code == null) throw error;
+      return undated;
+    }
   }
 
   // The "par" shape leaves out some readings (the house load in watts among

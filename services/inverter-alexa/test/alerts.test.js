@@ -56,7 +56,7 @@ test("full battery, heavy load, fault and the evening summary", () => {
 test("old readings raise only the silent-inverter alert", () => {
   const start = evaluate(undefined, view({ gridOn: false }), noon).state;
   const silent = evaluate(start, view({ gridOn: true }, 45), noon);
-  assert.match(texts(silent), /بطّل يبعت/);
+  assert.match(texts(silent), /مقطوعة.*ما بعت شي للمنصة/);
   assert.doesNotMatch(texts(silent), /إجت/);
   assert.equal(texts(evaluate(silent.state, view({ gridOn: true }, 50), noon)), "");
 });
@@ -121,7 +121,7 @@ test("an unreachable platform is announced after half an hour", async () => {
   await tick();
   await tick();
   assert.equal(said.length, 1);
-  assert.match(said[0], /بطّل يبعت/);
+  assert.match(said[0], /مقطوعة.*ما عم اقدر أوصل/);
 });
 
 test("a message goes to the owner's chat, and no failure ever shows the token", async () => {

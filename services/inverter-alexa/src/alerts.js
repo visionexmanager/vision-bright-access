@@ -1,8 +1,8 @@
 // Alerts to the owner's phone. Watches the readings and says something once when something
 // changes. The sentences are the owner's: Lebanese Arabic only.
 import { arDuration, arPower, week } from "./insights.js";
-import { wallClock } from "./monitor.js";
-import { heldBack } from "./speech.js";
+import { gapFrom, gapOf, wallClock } from "./monitor.js";
+import { heldBack, messages } from "./speech.js";
 import { eveningSky, morningSky } from "./weather.js";
 
 const POLL_MS = 60_000;
@@ -25,7 +25,7 @@ const TIMERS = ["nightSince", "chargeSince", "weakSince", "shortSince", "clearSi
 
 const quiet = (hour) => hour >= 23 || hour < 7;
 const round = (n) => Math.round(n * 10) / 10;
-const SILENT = "الإنفيرتر بطّل يبعت معلومات من أكتر من نص ساعة. تأكد من الواي فاي تبعه.";
+const SILENT = "المعلومات مقطوعة من أكتر من نص ساعة.";
 
 function batteryText(step, percent) {
   const p = Math.round(percent);
@@ -84,20 +84,27 @@ export function overPanels(r, hour, autoCut = false) {
  * forecast, when there is one) only adds to those.
  * @returns {{state:object, alerts:{text:string, urgent:boolean, grid?:boolean}[]}}
  */
-export function evaluate(previous, { readings: r, ageMinutes }, { day, hour, at = 0, autoCut = false }, history, sky) {
+export function evaluate(previous, view, { day, hour, at = 0, autoCut = false }, history, sky) {
+  const r = view.readings;
   const first = !previous;
   const state = { ...previous };
   const alerts = [];
   // `call`: an emergency, which also rings the owner's phone.
   const say = (text, urgent = false, call = false) => alerts.push({ text, urgent, ...(call && { call }) });
 
-  if (ageMinutes >= SILENT_MINUTES) {
-    if (!state.silent) say(SILENT);
-    state.silent = true;
+  const gap = view.gap ?? gapOf(view);
+  if (gap) {
     for (const timer of TIMERS) delete state[timer];
+    state.blindSince ??= at;
+    const long = view.ageMinutes >= SILENT_MINUTES || at - state.blindSince >= SILENT_MINUTES * 60_000;
+    if (long && !state.silent) {
+      say(`${SILENT} ${messages("ar-SA").noData(gap)}`);
+      state.silent = true;
+    }
     return { state, alerts }; // old readings say nothing about now
   }
   state.silent = false;
+  delete state.blindSince;
 
   if (r.gridOn !== undefined) {
     if (state.gridOn !== undefined && state.gridOn !== r.gridOn) {
@@ -234,18 +241,21 @@ export function createAlerter({
     try {
       const view = await monitor.current();
       downSince = null;
-      history?.record(view);
+      // Old or undated readings are neither recorded nor acted on.
+      const blind = gapOf(view);
+      const usable = blind ? { readings: {}, ageMinutes: view.ageMinutes } : view;
+      if (!blind) history?.record(view);
       result = evaluate(state, view, clock, history, sky);
       // Acted on before anything is sent: a Telegram outage must not stop it.
       // The heaters go before the heavy-load switch, which waits while one can still be shed.
-      const heated = (await heaters?.step(view, clock, sky)) ?? [];
+      const heated = (await heaters?.step(usable, clock, sky)) ?? [];
       clock.heatersFirst = Boolean(heaters?.yielding);
-      switched = [...heated, ...((await loadSwitch?.step(view, clock, sky)) ?? [])];
-    } catch {
+      switched = [...heated, ...((await loadSwitch?.step(usable, clock, sky)) ?? [])];
+    } catch (error) {
       // The platform itself is unreachable: treated like a silent inverter.
       downSince ??= now();
       if (now() - downSince < SILENT_MINUTES * 60_000) return;
-      result = evaluate(state, { readings: {}, ageMinutes: SILENT_MINUTES }, clock);
+      result = evaluate(state, { readings: {}, ageMinutes: SILENT_MINUTES, gap: gapFrom(error) }, clock);
     }
 
     // Not waited for: a call lasts half a minute, and a Telegram outage must not stop it.

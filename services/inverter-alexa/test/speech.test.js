@@ -70,10 +70,9 @@ test("today's production and the working mode", () => {
   assert.match(answer("mode", { mode: "Line Mode" }, "en-US"), /in Line mode/);
 });
 
-test("the age of a reading is said naturally, and a silent inverter is a warning", () => {
+test("the age of a slightly old reading is said naturally", () => {
   const { stale } = messages("ar-SA");
   assert.match(stale(2), /دقيقتين/);
   assert.match(stale(5), /5 دقايق/);
   assert.match(stale(15), /15 دقيقة/);
-  assert.match(stale(180), /ما بعت شي من حوالي 3 ساعة/);
 });

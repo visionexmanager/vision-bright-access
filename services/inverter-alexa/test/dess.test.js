@@ -173,7 +173,9 @@ test("another read action is tried when the first is refused, and remembered", a
     json({ err: 0, dat: { token: "TKN", secret: "SEC", expire: 3600 } }),
     json({ err: 12, desc: "ERR_FORMAT_ERROR(pn: X)" }),
     json({ err: 0, dat: { pars: { bt_: [{ name: "Battery capacity", val: "80", unit: "%" }] } } }),
+    json({ err: 0, dat: {} }), // no sample time to be had
     json({ err: 0, dat: { pars: { bt_: [{ name: "Battery capacity", val: "79", unit: "%" }] } } }),
+    json({ err: 0, dat: {} }),
   ]);
   const client = new DessClient({ username: "u", password: "p", fetchImpl, now: () => 1000 });
   const device = { pn: "P", sn: "S", devcode: 0, devaddr: 1 };
@@ -181,7 +183,24 @@ test("another read action is tried when the first is refused, and remembered", a
   assert.equal((await client.lastData(device)).length, 1);
   assert.match(urls[1], /action=queryDeviceLastData/);
   assert.match(urls[2], /action=queryDeviceParsEs/);
-  assert.match(urls[3], /action=queryDeviceParsEs/, "the working action is used first next time");
+  assert.match(urls[4], /action=queryDeviceParsEs/, "the working action is used first next time");
+});
+
+test("only the platform's millisecond stamp dates a reading, never its text time", async () => {
+  const rows = [{ title: "Timestamp", val: "2026-12-12 08:28:00" }, { title: "Battery Capacity", val: "80", unit: "%" }];
+  const gts = String(Date.parse("2026-12-12T00:28:00Z"));
+  const device = { pn: "P", sn: "S", devcode: 1, devaddr: 1 };
+  const read = async (stamp) => {
+    const { fetchImpl } = scripted([
+      json({ err: 0, dat: { token: "TKN", secret: "SEC", expire: 3600 } }),
+      json({ err: 0, dat: rows }),
+      json(stamp),
+    ]);
+    const client = new DessClient({ username: "u", password: "p", fetchImpl, now: () => 1000 });
+    return (await client.lastData(device)).filter((r) => r.title === "Timestamp").map((r) => r.value);
+  };
+  assert.deepEqual(await read({ err: 0, dat: { gts } }), [gts]);
+  assert.deepEqual(await read({ err: 3, desc: "ERR_SYSTEM_EXCEPTION" }), []);
 });
 
 test("the par shape is completed from the summary list", async () => {
