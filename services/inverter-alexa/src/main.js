@@ -116,6 +116,6 @@ if (alertsOn) {
   });
   const ring = caller({ user: config.callUser, log }) ?? undefined;
   log({ event: ring ? "call_ready" : "call_not_set" });
-  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, heaters, plugs, orders, history, mute, log });
+  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, heaters, plugs, orders, history, mute, log, file: join(config.stateDir, "alerts.json") });
   startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, heaters, plugs, orders, log });
 }
