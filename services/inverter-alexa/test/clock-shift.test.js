@@ -1,0 +1,69 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { gapOf, Monitor } from "../src/monitor.js";
+
+const START = Date.parse("2026-12-16T14:00:00Z");
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+/** A platform whose newest sample time, and the clock, are set by the test. */
+function platform() {
+  const state = { now: START, stamp: 0 };
+  const client = {
+    listDevices: async () => [{ sn: "S", devcode: 1, devaddr: 1, pn: "P", status: 0 }],
+    lastData: async () => [{ title: "Timestamp", value: String(state.stamp), unit: "" }],
+  };
+  const monitor = new Monitor({ client, now: () => state.now });
+  /** At `minute`, the newest sample says it was taken `lag` before then. */
+  const at = (minute, lag) => {
+    state.now = START + minute * MIN;
+    if (lag !== undefined) state.stamp = state.now - lag;
+    return monitor.current();
+  };
+  return { at };
+}
+
+const SIX = 6 * HOUR + 2 * MIN;
+
+test("a whole-hour clock shift is believed after two samples watched arriving", async () => {
+  const { at } = platform();
+  assert.equal(gapOf(await at(0, SIX)).kind, "old", "already there: proves nothing");
+  assert.equal(gapOf(await at(5, SIX)).kind, "old", "one arrival is not enough");
+  const view = await at(10, SIX);
+  assert.equal(gapOf(view), null);
+  assert.equal(view.sampleAge, 2);
+  assert.equal(view.readings.sampledAt, "2026-12-16 16:08:00");
+});
+
+test("a corrected sample still grows old when nothing new arrives", async () => {
+  const { at } = platform();
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  for (const minute of [15, 19, 25]) await at(minute);
+  assert.deepEqual(gapOf(await at(30)), { kind: "old", minutes: 22 });
+});
+
+test("a sample found after a gap in watching keeps its own time", async () => {
+  const { at } = platform();
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  assert.equal(gapOf(await at(400, SIX)).kind, "old");
+});
+
+test("a lag that is not a whole number of hours is never corrected", async () => {
+  const { at } = platform();
+  for (const minute of [0, 5, 10]) await at(minute, SIX + 30 * MIN);
+  assert.equal(gapOf(await at(15, SIX + 30 * MIN)).kind, "old");
+});
+
+test("once the clock is set right, the sample's own time is used at once", async () => {
+  const { at } = platform();
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  const view = await at(15, 3 * MIN);
+  assert.equal(view.sampleAge, 3);
+  assert.equal(gapOf(view), null);
+});

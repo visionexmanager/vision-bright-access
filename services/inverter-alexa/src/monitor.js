@@ -9,6 +9,10 @@ const READING_TTL_MS = 15 * 1000;
 const STALE_LIMIT_MS = 10 * 60 * 1000;
 /** A sample this old says nothing about now. */
 export const FRESH_MINUTES = 10;
+const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
+// No time zone is further than this from UTC.
+const MAX_SHIFT_HOURS = 14;
 
 /**
  * Why a view must not be told as the state of things now, or null if it can be.
@@ -68,6 +72,32 @@ export class Monitor {
     this.devicesAt = 0;
     this.cache = null;
     this.inflight = null;
+    this.sample = null;
+  }
+
+  /**
+   * The stick can stamp its samples a whole number of hours off (a time zone set
+   * wrong), which makes every live reading look old. The shift is believed only
+   * after two new samples in a row were watched arriving with the same one. A
+   * sample that was already there, or that turned up after a gap in watching,
+   * proves nothing and keeps its own time.
+   */
+  #corrected(stamp) {
+    const at = this.now();
+    const last = this.sample;
+    if (last?.stamp === stamp) {
+      last.seenAt = at;
+      return stamp + last.shift * HOUR_MS;
+    }
+    const arrived = last !== null && stamp > last.stamp && at - last.seenAt < FRESH_MINUTES * MINUTE_MS;
+    const lag = at - stamp;
+    // Two minutes of grace for clocks that run a little ahead.
+    const hours = Math.floor((lag + 2 * MINUTE_MS) / HOUR_MS);
+    const fits = lag - hours * HOUR_MS < FRESH_MINUTES * MINUTE_MS && Math.abs(hours) <= MAX_SHIFT_HOURS;
+    const seen = arrived && fits ? hours : 0;
+    const shift = seen === last?.seen ? seen : 0;
+    this.sample = { stamp, seenAt: at, seen, shift };
+    return stamp + shift * HOUR_MS;
   }
 
   async #devices() {
@@ -127,7 +157,7 @@ export class Monitor {
     // One reply shape states the sample time in milliseconds; everything
     // downstream expects the time on a clock where the inverter is.
     if (/^\d{13}$/.test(readings.sampledAt ?? "")) {
-      const c = wallClock(Number(readings.sampledAt), this.timeZone);
+      const c = wallClock(this.#corrected(Number(readings.sampledAt)), this.timeZone);
       readings.sampledAt = `${c.day} ${String(c.hour).padStart(2, "0")}:${c.minute}:${c.second}`;
     }
     // Without a sample time the same old flow would be counted again and again.
