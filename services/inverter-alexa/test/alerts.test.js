@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createAlerter, evaluate } from "../src/alerts.js";
 import { pickChat, telegram } from "../src/telegram.js";
 
@@ -154,4 +157,25 @@ test("setup prefers the group the bot is in, and forgets one it was removed from
   assert.equal(pickChat([{ message: { chat: me } }]), me);
   assert.equal(pickChat([{ message: { chat: me } }, joined, { message: { chat: me } }]), home);
   assert.equal(pickChat([{ message: { chat: me } }, joined, left, { message: { chat: home, left_chat_member: {} } }]), me);
+});
+
+test("the grid coming while the service restarts is still told, to the owner and the grid group", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), "alerts-")), "alerts.json");
+  const owner = [];
+  const group = [];
+  let gridOn = false;
+  const start = () =>
+    createAlerter({
+      monitor: { current: async () => ({ readings: { gridOn }, sampleAge: 0, ageMinutes: 0 }) },
+      announce: async (text) => owner.push(text),
+      announceGrid: async (text) => group.push(text),
+      file,
+    });
+  await start()();
+  gridOn = true;
+  await start()();
+  assert.deepEqual(group, ["إجت كهربا الدولة."]);
+  assert.ok(owner.includes("إجت كهربا الدولة."));
+  await start()();
+  assert.equal(group.length, 1, "said once");
 });
