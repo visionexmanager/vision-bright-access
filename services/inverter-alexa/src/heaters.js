@@ -50,7 +50,7 @@ export function urlCommand({ offUrl = "", onUrl = "", fetchImpl = fetch } = {}) 
   };
 }
 
-const name = (heater) => `سخان ${heater.watts} واط`;
+const name = (heater) => heater.name ?? `سخان ${heater.watts} واط`;
 
 export class Heaters {
   /**
@@ -120,6 +120,23 @@ export class Heaters {
     } catch (error) {
       this.log({ event: "heaters_not_saved", code: error?.code ?? "unknown" });
     }
+  }
+
+  /** The owner's own order. Never both: the other is sent "off" before one is switched on. */
+  async manual(id, action) {
+    const heater = this.list.find((h) => h.id === id);
+    if (!heater) return false;
+    if (action === "on") {
+      for (const other of this.list.filter((h) => h !== heater)) if (!(await this.#send(other, "off"))) return false;
+    }
+    if (!(await this.#send(heater, action))) return false;
+    if (action === "on") Object.assign(this.data, { running: id, byOwner: true, sync: false });
+    else if (this.data.running === id) this.data.running = null;
+    this.pending = null;
+    this.timers = {};
+    this.lastAt = -Infinity;
+    this.#save();
+    return true;
   }
 
   /** Turning it on starts from a known state: the first look switches both heaters off. */
@@ -278,7 +295,8 @@ export class Heaters {
       } else if (!fits(running, KEEP_MARGIN)) {
         want = (mayStart && best(UP_MARGIN, running.watts)) || null;
         why = want ? "الشمس ما عادت تكفّي الأكبر" : "الشمس ما عادت تكفّيه";
-      } else if (mayStart) {
+      } else if (mayStart && !data.byOwner) {
+        // A heater the owner chose is not swapped for a bigger one.
         const bigger = best(UP_MARGIN);
         if (bigger && bigger.watts > running.watts) [want, why] = [bigger, r.gridOn ? "إجت كهربا الدولة" : "صار في مجال للأكبر"];
       }
@@ -339,7 +357,7 @@ export class Heaters {
     }
     this.failed.other = false;
     if (await this.#send(want, "on")) {
-      data.running = want.id;
+      Object.assign(data, { running: want.id, byOwner: false });
       this.lastAt = at;
       this.pending = { at, before: r.loadWatts, up: true, heater: want };
       this.failed.on = false;
