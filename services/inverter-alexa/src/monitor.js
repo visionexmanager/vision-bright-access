@@ -1,5 +1,6 @@
 // Keeps the latest readings in memory so a spoken question is answered from one
 // cheap request, well inside Alexa's eight-second limit.
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { combine, interpret } from "./readings.js";
 
 const DEVICE_TTL_MS = 60 * 60 * 1000;
@@ -62,7 +63,7 @@ export class Monitor {
    * @param {{client:{listDevices:Function,lastData:Function}, serial?:string, now?:()=>number}} options
    *   serial picks one inverter; default is every online one, added together.
    */
-  constructor({ client, serial = "", timeZone = "Asia/Beirut", now = () => Date.now(), battery = null }) {
+  constructor({ client, serial = "", timeZone = "Asia/Beirut", now = () => Date.now(), battery = null, file = "", log = () => {} }) {
     this.battery = battery;
     this.timeZone = timeZone;
     this.client = client;
@@ -73,6 +74,28 @@ export class Monitor {
     this.cache = null;
     this.inflight = null;
     this.sample = null;
+    this.file = file;
+    this.log = log;
+    if (!file) return;
+    try {
+      const saved = JSON.parse(readFileSync(file, "utf8"));
+      // A restart is short: what was watched just before it still counts.
+      if (["stamp", "seenAt", "seen", "shift"].every((key) => Number.isFinite(saved?.[key]))) this.sample = saved;
+    } catch {
+      // Nothing saved yet.
+    }
+  }
+
+  #remember(sample) {
+    if ((this.sample?.shift ?? 0) !== sample.shift) this.log({ event: "sample_shift", hours: sample.shift });
+    this.sample = sample;
+    if (!this.file) return;
+    try {
+      writeFileSync(`${this.file}.tmp`, JSON.stringify(sample));
+      renameSync(`${this.file}.tmp`, this.file);
+    } catch (error) {
+      this.log({ event: "sample_not_saved", code: error?.code ?? "unknown" });
+    }
   }
 
   /**
@@ -80,13 +103,14 @@ export class Monitor {
    * wrong), which makes every live reading look old. The shift is believed only
    * after two new samples in a row were watched arriving with the same one. A
    * sample that was already there, or that turned up after a gap in watching,
-   * proves nothing and keeps its own time.
+   * proves nothing and keeps its own time. Once believed, a shift also holds for
+   * a sample that arrives late, which is then told as minutes old, not hours.
    */
   #corrected(stamp) {
     const at = this.now();
     const last = this.sample;
     if (last?.stamp === stamp) {
-      last.seenAt = at;
+      this.#remember({ ...last, seenAt: at });
       return stamp + last.shift * HOUR_MS;
     }
     const arrived = last !== null && stamp > last.stamp && at - last.seenAt < FRESH_MINUTES * MINUTE_MS;
@@ -95,8 +119,9 @@ export class Monitor {
     const hours = Math.floor((lag + 2 * MINUTE_MS) / HOUR_MS);
     const fits = lag - hours * HOUR_MS < FRESH_MINUTES * MINUTE_MS && Math.abs(hours) <= MAX_SHIFT_HOURS;
     const seen = arrived && fits ? hours : 0;
-    const shift = seen === last?.seen ? seen : 0;
-    this.sample = { stamp, seenAt: at, seen, shift };
+    const believed = arrived && hours === last.shift;
+    const shift = believed || seen === last?.seen ? (believed ? hours : seen) : 0;
+    this.#remember({ stamp, seenAt: at, seen, shift });
     return stamp + shift * HOUR_MS;
   }
 

@@ -29,6 +29,8 @@ const monitor = new Monitor({
   client: new DessClient({ username: config.username, password: config.password, profile: config.profile }),
   serial: config.serial,
   battery,
+  file: join(config.stateDir, "sample.json"),
+  log: (event) => console.log(JSON.stringify(event)),
 });
 if (!config.skillId) {
   console.error(JSON.stringify({ event: "no_skill_id", note: "every Alexa request is refused until ALEXA_SKILL_ID is set" }));

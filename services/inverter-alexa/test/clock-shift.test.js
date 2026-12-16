@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gapOf, Monitor } from "../src/monitor.js";
 
 const START = Date.parse("2026-12-16T14:00:00Z");
@@ -7,20 +10,23 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /** A platform whose newest sample time, and the clock, are set by the test. */
-function platform() {
+function platform({ file } = {}) {
   const state = { now: START, stamp: 0 };
   const client = {
     listDevices: async () => [{ sn: "S", devcode: 1, devaddr: 1, pn: "P", status: 0 }],
     lastData: async () => [{ title: "Timestamp", value: String(state.stamp), unit: "" }],
   };
-  const monitor = new Monitor({ client, now: () => state.now });
+  let monitor = new Monitor({ client, now: () => state.now, file });
+  const restart = () => {
+    monitor = new Monitor({ client, now: () => state.now, file });
+  };
   /** At `minute`, the newest sample says it was taken `lag` before then. */
   const at = (minute, lag) => {
     state.now = START + minute * MIN;
     if (lag !== undefined) state.stamp = state.now - lag;
     return monitor.current();
   };
-  return { at };
+  return { at, restart };
 }
 
 const SIX = 6 * HOUR + 2 * MIN;
@@ -66,4 +72,36 @@ test("once the clock is set right, the sample's own time is used at once", async
   const view = await at(15, 3 * MIN);
   assert.equal(view.sampleAge, 3);
   assert.equal(gapOf(view), null);
+});
+
+const stateFile = () => join(mkdtempSync(join(tmpdir(), "shift-")), "sample.json");
+
+test("a believed shift survives a restart", async () => {
+  const { at, restart } = platform({ file: stateFile() });
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  restart();
+  assert.equal(gapOf(await at(11)), null, "the same sample");
+  restart();
+  assert.equal(gapOf(await at(15, SIX)), null, "a new one");
+});
+
+test("after a long stop the saved shift is not applied to new samples", async () => {
+  const { at, restart } = platform({ file: stateFile() });
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  restart();
+  assert.equal(gapOf(await at(400, SIX)).kind, "old");
+});
+
+test("a late sample is told as minutes old, not hours", async () => {
+  const { at } = platform();
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  for (const minute of [15, 19]) await at(minute);
+  assert.deepEqual(gapOf(await at(25, 6 * HOUR + 12 * MIN)), { kind: "old", minutes: 12 });
+  assert.equal(gapOf(await at(30, SIX)), null);
 });
