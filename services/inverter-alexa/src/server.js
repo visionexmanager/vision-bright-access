@@ -100,6 +100,13 @@ export function configFromEnv(env = process.env) {
         onUrl: env[`HEATER_${id}_ON_URL`] || "",
       }))
       .filter((heater) => heater.watts > 0),
+    // The washing machines and the dishwasher: PLUG_1_TUYA_DEVICE, PLUG_1_OFF_URL, PLUG_1_ON_URL, up to 3.
+    plugs: [1, 2, 3].map((id) => ({
+      id,
+      tuyaDevice: env[`PLUG_${id}_TUYA_DEVICE`] || "",
+      offUrl: env[`PLUG_${id}_OFF_URL`] || "",
+      onUrl: env[`PLUG_${id}_ON_URL`] || "",
+    })),
     heaterMinBattery: Number(env.HEATER_MIN_BATTERY) || 80,
     switchOffUrl: env.SWITCH_OFF_URL || "",
     switchOnUrl: env.SWITCH_ON_URL || "",

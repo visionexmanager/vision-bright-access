@@ -222,7 +222,7 @@ export function evaluate(previous, view, { day, hour, at = 0, autoCut = false },
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({
-  monitor, announce, announceGrid, weather, loadSwitch, heaters, history, ring, mute = { until: 0 },
+  monitor, announce, announceGrid, weather, loadSwitch, heaters, plugs, history, ring, mute = { until: 0 },
   timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
 }) {
   let state;
@@ -247,10 +247,13 @@ export function createAlerter({
       if (!blind) history?.record(view);
       result = evaluate(state, view, clock, history, sky);
       // Acted on before anything is sent: a Telegram outage must not stop it.
-      // The heaters go before the heavy-load switch, which waits while one can still be shed.
-      const heated = (await heaters?.step(usable, clock, sky)) ?? [];
+      // The heaters go first, then the washing machines' plugs, then the heavy-load
+      // switch: each waits while the one before it may still be enough.
+      const heated = (await heaters?.step(usable, { ...clock, plugsOff: Boolean(plugs?.active && plugs.data.cut) }, sky)) ?? [];
       clock.heatersFirst = Boolean(heaters?.yielding);
-      switched = [...heated, ...((await loadSwitch?.step(usable, clock, sky)) ?? [])];
+      const unplugged = (await plugs?.step(usable, clock, sky)) ?? [];
+      clock.heatersFirst ||= Boolean(plugs?.yielding);
+      switched = [...heated, ...unplugged, ...((await loadSwitch?.step(usable, clock, sky)) ?? [])];
     } catch (error) {
       // The platform itself is unreachable: treated like a silent inverter.
       downSince ??= now();
