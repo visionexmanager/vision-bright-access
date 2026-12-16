@@ -164,7 +164,7 @@ export class Heaters {
    * `heavyOff` in the clock: the heavy-load switch is itself off, so no heater starts yet.
    * @returns {Promise<{text:string, urgent:boolean}[]>} what the owner should be told
    */
-  async step({ readings: r, ageMinutes }, { day, hour, at, heavyOff = false }, sky) {
+  async step({ readings: r, ageMinutes }, { day, hour, at, heavyOff = false, plugsOff = false }, sky) {
     const said = [];
     const say = (text, urgent = false) => said.push({ text, urgent });
     this.yielding = false;
@@ -236,7 +236,7 @@ export class Heaters {
       return said;
     }
 
-    if (!draining) await this.#choose({ r, sky, at, hour, heavyOff, running, say, sampleAfter });
+    if (!draining) await this.#choose({ r, sky, at, hour, heavyOff, plugsOff, running, say, sampleAfter });
     if (draining) {
       for (const key of Object.keys(this.timers)) if (key.startsWith("move:")) delete this.timers[key];
     }
@@ -249,7 +249,7 @@ export class Heaters {
   }
 
   /** Which heater should be running now, and the move to it once that has held long enough. */
-  async #choose({ r, sky, at, hour, heavyOff, running, say }) {
+  async #choose({ r, sky, at, hour, heavyOff, plugsOff, running, say }) {
     const data = this.data;
     const { from, to, inHours } = hoursNow(this.hours, at, hour);
 
@@ -266,7 +266,7 @@ export class Heaters {
     const charged = r.gridOn || r.batteryPercent === undefined || r.batteryPercent >= this.minBattery;
     const wait = data.sheds ? Math.min(MIN_OFF_MINUTES * 2 ** (data.sheds - 1), MAX_OFF_MINUTES) : 0;
     const mayStart =
-      inHours && charged && !heavyOff && drain(r) <= CALM_WATTS && data.sheds < MAX_SHEDS_A_DAY &&
+      inHours && charged && !heavyOff && !plugsOff && drain(r) <= CALM_WATTS && data.sheds < MAX_SHEDS_A_DAY &&
       at - data.lastShedAt >= wait * MINUTE && at - this.lastAt >= SETTLE_MINUTES * MINUTE;
 
     let want = running; // no change
@@ -301,6 +301,8 @@ export class Heaters {
       this.note = `البطارية ${r.batteryPercent}% وبدّها ${this.minBattery}% لتشغّل سخان.`;
     } else if (heavyOff) {
       this.note = "مفتاح الأحمال التقيلة مفصول، فما بشغّل سخان.";
+    } else if (plugsOff) {
+      this.note = "الغسالات مفصولين، فبرجّعهم قبل ما شغّل سخان.";
     } else if (drain(r) > CALM_WATTS) {
       this.note = "البطارية لسا عم تدفع، فما بشغّل سخان.";
     } else if (data.sheds >= MAX_SHEDS_A_DAY) {

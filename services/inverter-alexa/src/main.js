@@ -11,6 +11,7 @@ import { History } from "./history.js";
 import { Heaters, urlCommand } from "./heaters.js";
 import { LoadSwitch, parseHours } from "./load-switch.js";
 import { Monitor } from "./monitor.js";
+import { Plugs } from "./plugs.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
 import { telegram } from "./telegram.js";
@@ -94,8 +95,18 @@ if (alertsOn) {
     log,
   });
   log({ event: heaters.configured ? "heaters_ready" : "heaters_not_set" });
+  const plugs = new Plugs({
+    plugs: config.plugs.map((p) => ({
+      id: p.id,
+      command: tuyaSwitch({ ...config.tuya, deviceId: p.tuyaDevice, log })?.send ?? urlCommand(p),
+    })),
+    hours,
+    file: join(config.stateDir, "plugs.json"),
+    log,
+  });
+  log({ event: plugs.configured ? "plugs_ready" : "plugs_not_set" });
   const ring = caller({ user: config.callUser, log }) ?? undefined;
   log({ event: ring ? "call_ready" : "call_not_set" });
-  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, heaters, history, mute, log });
-  startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, heaters, log });
+  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, heaters, plugs, history, mute, log });
+  startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, heaters, plugs, log });
 }

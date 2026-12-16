@@ -23,6 +23,11 @@ const ROWS = [
   [["swoff", "طفّي المفتاح"], ["swon", "شغّل المفتاح"]],
   [["autoon", "شغّل الفصل التلقائي"], ["autooff", "وقّف الفصل التلقائي"]],
   [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
+  [["plug1off", "طفّي غسالة فيستل"], ["plug1on", "شغّل غسالة فيستل"]],
+  [["plug2off", "طفّي غسالة ناشيونال"], ["plug2on", "شغّل غسالة ناشيونال"]],
+  [["plug3off", "طفّي الجلاية"], ["plug3on", "شغّل الجلاية"]],
+  [["plugauto", "شغّل فصل الغسالات"], ["plugmanual", "وقّف فصل الغسالات"]],
+  [["plugstatus", "حالة الغسالات"]],
   [["heatstatus", "حالة السخانات"]],
   [["heaton", "شغّل إدارة السخانات"], ["heatoff", "وقّف إدارة السخانات"]],
   [["calltest", "جرّب الاتصال"]],
@@ -140,10 +145,29 @@ async function switchAnswer(topic, loadSwitch) {
   return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
 }
 
-async function answerFor(topic, { monitor, history, weather, loadSwitch, heaters, ring, send, settings, mute, timeZone, now }) {
+async function plugAnswer(topic, plugs) {
+  if (!plugs?.configured) return "الغسالات مش مضبوطة بعد.";
+  if (topic === "plugstatus") return plugs.describe();
+  if (topic === "plugauto") {
+    plugs.setAuto(true);
+    return "فصل الغسالات التلقائي شغّال. بفصلهم لما البطارية عم تدفع فرق حمل تقيل، وبخبّرك بكل خطوة.";
+  }
+  if (topic === "plugmanual") {
+    plugs.setAuto(false);
+    return "وقّفت فصل الغسالات التلقائي. " + plugs.describe();
+  }
+  const [, id, action] = /^plug(\d)(on|off)$/.exec(topic);
+  const plug = plugs.plug(Number(id));
+  if (!plug) return "هالمفتاح مش مضبوط بعد.";
+  if (!(await plugs.manual(plug.id, action))) return "ما قدرت ابعت الأمر. جرّب من تطبيق Smart Life.";
+  return `بعتت أمر ${action === "on" ? "التشغيل" : "الطفي"} لـ${plug.name}.`;
+}
+
+async function answerFor(topic, { monitor, history, weather, loadSwitch, heaters, plugs, ring, send, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
   if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
+  if (topic.startsWith("plug")) return plugAnswer(topic, plugs);
   if (topic === "heatstatus") return heaters ? heaters.describe() : "السخانات مش مضبوطة بعد.";
   if (topic === "heaton" || topic === "heatoff") {
     if (!heaters?.configured) return "السخانات مش مضبوطة بعد.";
@@ -249,11 +273,11 @@ async function gridAnswer(topic, { monitor, history, timeZone, now }) {
  */
 export function createBot({
   token, chatId, monitor, battery = null, history = new History(), settings = {}, mute = { until: 0 },
-  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), heaters, ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), heaters, plugs, ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
   log = () => {},
 }) {
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
-  const sources = { monitor, history, weather, loadSwitch, heaters, ring, send, settings, mute, timeZone, now };
+  const sources = { monitor, history, weather, loadSwitch, heaters, plugs, ring, send, settings, mute, timeZone, now };
   const sendGrid = (text, options) =>
     telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);
   let offset;
