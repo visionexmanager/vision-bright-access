@@ -222,7 +222,7 @@ export function evaluate(previous, view, { day, hour, at = 0, autoCut = false },
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({
-  monitor, announce, announceGrid, weather, loadSwitch, heaters, plugs, history, ring, mute = { until: 0 },
+  monitor, announce, announceGrid, weather, loadSwitch, heaters, plugs, orders, history, ring, mute = { until: 0 },
   timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
 }) {
   let state;
@@ -236,6 +236,19 @@ export function createAlerter({
     };
     let result;
     let switched = [];
+    // The owner's orders are followed and told first, whatever else happens.
+    if (orders?.order) {
+      const seen = await monitor.current().catch(() => null);
+      const gridOn = seen && !gapOf(seen) ? seen.readings.gridOn : undefined;
+      const ordered = await orders.tick({ gridOn }, clock);
+      if (ordered.length) {
+        try {
+          await announce(ordered.map((a) => a.text).join("\n"), { silent: false });
+        } catch (error) {
+          log({ event: "alert_failed", message: String(error?.message ?? "").slice(0, 80) });
+        }
+      }
+    }
     // The forecast only decorates the reports; it never delays or stops an alert.
     const sky = await weather?.get().catch(() => null);
     try {
