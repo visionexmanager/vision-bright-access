@@ -80,7 +80,7 @@ export class Monitor {
     try {
       const saved = JSON.parse(readFileSync(file, "utf8"));
       // A restart is short: what was watched just before it still counts.
-      if (["stamp", "seenAt", "seen", "shift"].every((key) => Number.isFinite(saved?.[key]))) this.sample = saved;
+      if (["stamp", "seenAt", "shift"].every((key) => Number.isFinite(saved?.[key])) && (saved.seen === null || Number.isFinite(saved.seen))) this.sample = saved;
     } catch {
       // Nothing saved yet.
     }
@@ -100,11 +100,15 @@ export class Monitor {
 
   /**
    * The stick can stamp its samples a whole number of hours off (a time zone set
-   * wrong), which makes every live reading look old. The shift is believed only
-   * after two new samples in a row were watched arriving with the same one. A
-   * sample that was already there, or that turned up after a gap in watching,
-   * proves nothing and keeps its own time. Once believed, a shift also holds for
-   * a sample that arrives late, which is then told as minutes old, not hours.
+   * wrong), which makes every live reading look old. A shift is believed only
+   * after two new samples in a row were watched arriving with the same one, and
+   * once believed it is KEPT: a gap in watching (the platform or the network
+   * down for a while, a restart, a stale sample coming back) says nothing about
+   * the stick's clock, and dropping the shift then made every live reading look
+   * six hours old. A genuinely old sample still ends up old, since the shift is
+   * added to its own stamp. The shift is given up only when the clock is plainly
+   * fixed: the corrected stamp would lie in the future, or two fresh samples in
+   * a row agree on another shift.
    */
   #corrected(stamp) {
     const at = this.now();
@@ -113,14 +117,22 @@ export class Monitor {
       this.#remember({ ...last, seenAt: at });
       return stamp + last.shift * HOUR_MS;
     }
-    const arrived = last !== null && stamp > last.stamp && at - last.seenAt < FRESH_MINUTES * MINUTE_MS;
+    const held = last?.shift ?? 0;
+    const arrived = last != null && stamp > last.stamp && at - last.seenAt < FRESH_MINUTES * MINUTE_MS;
     const lag = at - stamp;
     // Two minutes of grace for clocks that run a little ahead.
     const hours = Math.floor((lag + 2 * MINUTE_MS) / HOUR_MS);
     const fits = lag - hours * HOUR_MS < FRESH_MINUTES * MINUTE_MS && Math.abs(hours) <= MAX_SHIFT_HOURS;
-    const seen = arrived && fits ? hours : 0;
-    const believed = arrived && hours === last.shift;
-    const shift = believed || seen === last?.seen ? (believed ? hours : seen) : 0;
+    const seen = arrived && fits ? hours : null;
+    // Why a new sample was not taken as live proof is the thing to know when a shift is not learned.
+    if (!fits) this.log({ event: "sample_unfit", hours, minutes: Math.round((lag - hours * HOUR_MS) / MINUTE_MS), arrived });
+    let shift = held;
+    if (stamp + held * HOUR_MS > at + 2 * MINUTE_MS) {
+      // Impossible with the shift held: the clock was set right.
+      shift = fits ? hours : 0;
+    } else if (seen !== null && seen !== held && seen === last.seen) {
+      shift = seen;
+    }
     this.#remember({ stamp, seenAt: at, seen, shift });
     return stamp + shift * HOUR_MS;
   }

@@ -50,12 +50,41 @@ test("a corrected sample still grows old when nothing new arrives", async () => 
   assert.deepEqual(gapOf(await at(30)), { kind: "old", minutes: 22 });
 });
 
-test("a sample found after a gap in watching keeps its own time", async () => {
+test("a believed shift survives a long gap in watching", async () => {
   const { at } = platform();
   await at(0, SIX);
   await at(5, SIX);
   await at(10, SIX);
+  const view = await at(400, SIX);
+  assert.equal(gapOf(view), null, "a platform outage must not turn live readings into six-hour-old ones");
+  assert.equal(view.sampleAge, 2);
+});
+
+test("a sample that really is old stays old after a gap, with the shift kept", async () => {
+  const { at } = platform();
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  assert.deepEqual(gapOf(await at(400, SIX + 3 * HOUR)), { kind: "old", minutes: 3 * 60 + 2 });
+});
+
+test("a flapping platform reply does not drop the shift", async () => {
+  const { at } = platform();
+  await at(0, SIX);
+  await at(5, SIX);
+  await at(10, SIX);
+  const state = await at(15, SIX);
+  assert.equal(gapOf(state), null);
+  await at(16, SIX + 40 * MIN); // an older sample comes back for a moment
+  assert.equal(gapOf(await at(17, SIX)), null);
+});
+
+test("the shift is learned again after a gap when none was believed", async () => {
+  const { at } = platform();
+  await at(0, SIX);
   assert.equal(gapOf(await at(400, SIX)).kind, "old");
+  assert.equal(gapOf(await at(405, SIX)).kind, "old");
+  assert.equal(gapOf(await at(410, SIX)), null);
 });
 
 test("a lag that is not a whole number of hours is never corrected", async () => {
@@ -87,13 +116,13 @@ test("a believed shift survives a restart", async () => {
   assert.equal(gapOf(await at(15, SIX)), null, "a new one");
 });
 
-test("after a long stop the saved shift is not applied to new samples", async () => {
+test("after a long stop the saved shift still applies to new samples", async () => {
   const { at, restart } = platform({ file: stateFile() });
   await at(0, SIX);
   await at(5, SIX);
   await at(10, SIX);
   restart();
-  assert.equal(gapOf(await at(400, SIX)).kind, "old");
+  assert.equal(gapOf(await at(400, SIX)), null);
 });
 
 test("a late sample is told as minutes old, not hours", async () => {
