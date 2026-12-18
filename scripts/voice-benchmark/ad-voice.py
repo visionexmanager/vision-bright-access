@@ -20,7 +20,7 @@ MAX_LINES = 12
 
 
 def token():
-    for line in (pathlib.Path.home() / ".visionex-natural-tts.env").read_text().splitlines():
+    for line in (pathlib.Path.home() / ".vx-ad-voice.env").read_text().splitlines():
         if line.startswith("TTS_TOKEN="):
             return line.split("=", 1)[1].strip()
     sys.exit("No voice token on this server.")
