@@ -1,5 +1,6 @@
 // Alerts to the owner's phone. Watches the readings and says something once when something
 // changes. The sentences are the owner's: Lebanese Arabic only.
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { arDuration, arPower, week } from "./insights.js";
 import { gapFrom, gapOf, wallClock } from "./monitor.js";
 import { heldBack, messages } from "./speech.js";
@@ -11,6 +12,7 @@ const BATTERY_STEPS = [50, 20, 5];
 const REARM_MARGIN = 5;
 const SUMMARY_HOUR = 19;
 const MAX_SEND_ATTEMPTS = 3;
+const STATE_LIFE_MS = 24 * 60 * 60 * 1000;
 const NIGHT_LOAD_WATTS = 800;
 const GRID_CHARGE_WATTS = 300; // more than the panels could be giving
 const WEAK_SOLAR_WATTS = 300;
@@ -57,6 +59,32 @@ function morning(percent, low, today) {
     );
   }
   return lines.join(" ");
+}
+
+/**
+ * What was already seen and said, kept across restarts: without it the first
+ * look after one only records, and a grid that came meanwhile is never told.
+ * Running timers are not kept: they mean "without a break".
+ */
+function restoreState(file, at) {
+  if (!file) return undefined;
+  try {
+    const saved = JSON.parse(readFileSync(file, "utf8"));
+    return saved?.state && at - saved.at < STATE_LIFE_MS ? saved.state : undefined;
+  } catch {
+    return undefined; // nothing saved yet
+  }
+}
+
+function keepState(file, state, at, log) {
+  if (!file) return;
+  const lasting = Object.fromEntries(Object.entries(state).filter(([key]) => !TIMERS.includes(key) && key !== "blindSince"));
+  try {
+    writeFileSync(`${file}.tmp`, JSON.stringify({ at, state: lasting }));
+    renameSync(`${file}.tmp`, file);
+  } catch (error) {
+    log({ event: "alerts_not_saved", code: error?.code ?? "unknown" });
+  }
 }
 
 /** Where the load stands against the panels, or null when there is nothing to say. */
@@ -222,10 +250,10 @@ export function evaluate(previous, view, { day, hour, at = 0, autoCut = false },
  * @returns {()=>Promise<void>} one look at the inverter
  */
 export function createAlerter({
-  monitor, announce, announceGrid, weather, loadSwitch, heaters, history, ring, mute = { until: 0 },
-  timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {},
+  monitor, announce, announceGrid, weather, loadSwitch, heaters, plugs, orders, history, ring, mute = { until: 0 },
+  timeZone = "Asia/Beirut", now = () => Date.now(), log = () => {}, file = "",
 }) {
-  let state;
+  let state = restoreState(file, now());
   let attempts = 0;
   let downSince = null;
 
@@ -236,6 +264,19 @@ export function createAlerter({
     };
     let result;
     let switched = [];
+    // The owner's orders are followed and told first, whatever else happens.
+    if (orders?.order) {
+      const seen = await monitor.current().catch(() => null);
+      const gridOn = seen && !gapOf(seen) ? seen.readings.gridOn : undefined;
+      const ordered = await orders.tick({ gridOn }, clock);
+      if (ordered.length) {
+        try {
+          await announce(ordered.map((a) => a.text).join("\n"), { silent: false });
+        } catch (error) {
+          log({ event: "alert_failed", message: String(error?.message ?? "").slice(0, 80) });
+        }
+      }
+    }
     // The forecast only decorates the reports; it never delays or stops an alert.
     const sky = await weather?.get().catch(() => null);
     try {
@@ -247,10 +288,13 @@ export function createAlerter({
       if (!blind) history?.record(view);
       result = evaluate(state, view, clock, history, sky);
       // Acted on before anything is sent: a Telegram outage must not stop it.
-      // The heaters go before the heavy-load switch, which waits while one can still be shed.
-      const heated = (await heaters?.step(usable, clock, sky)) ?? [];
+      // The heaters go first, then the washing machines' plugs, then the heavy-load
+      // switch: each waits while the one before it may still be enough.
+      const heated = (await heaters?.step(usable, { ...clock, plugsOff: Boolean(plugs?.active && plugs.data.cut) }, sky)) ?? [];
       clock.heatersFirst = Boolean(heaters?.yielding);
-      switched = [...heated, ...((await loadSwitch?.step(usable, clock, sky)) ?? [])];
+      const unplugged = (await plugs?.step(usable, clock, sky)) ?? [];
+      clock.heatersFirst ||= Boolean(plugs?.yielding);
+      switched = [...heated, ...unplugged, ...((await loadSwitch?.step(usable, clock, sky)) ?? [])];
     } catch (error) {
       // The platform itself is unreachable: treated like a silent inverter.
       downSince ??= now();
@@ -289,6 +333,7 @@ export function createAlerter({
     }
     attempts = 0;
     state = result.state;
+    keepState(file, state, clock.at, log);
 
     // Sent after the owner's own, once: its failure must not repeat theirs.
     const grid = due.filter((a) => a.grid);

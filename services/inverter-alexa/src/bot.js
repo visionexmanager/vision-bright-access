@@ -5,6 +5,7 @@
 import { GridChat } from "./grid-chat.js";
 import { History } from "./history.js";
 import { LoadSwitch } from "./load-switch.js";
+import { readOrder } from "./order-words.js";
 import { gridHours, heater, runtime, week } from "./insights.js";
 import { gapFrom, gapOf, wallClock } from "./monitor.js";
 import { answer, messages } from "./speech.js";
@@ -23,8 +24,14 @@ const ROWS = [
   [["swoff", "طفّي المفتاح"], ["swon", "شغّل المفتاح"]],
   [["autoon", "شغّل الفصل التلقائي"], ["autooff", "وقّف الفصل التلقائي"]],
   [["mute", "اسكت ساعتين"], ["unmute", "رجّع الرنّة"]],
+  [["plug1off", "طفّي غسالة فيستل"], ["plug1on", "شغّل غسالة فيستل"]],
+  [["plug2off", "طفّي غسالة ناشيونال"], ["plug2on", "شغّل غسالة ناشيونال"]],
+  [["plug3off", "طفّي الجلاية"], ["plug3on", "شغّل الجلاية"]],
+  [["plugauto", "شغّل فصل الغسالات"], ["plugmanual", "وقّف فصل الغسالات"]],
+  [["plugstatus", "حالة الغسالات"]],
   [["heatstatus", "حالة السخانات"]],
   [["heaton", "شغّل إدارة السخانات"], ["heatoff", "وقّف إدارة السخانات"]],
+  [["orders", "أوامري"], ["cancelorders", "ألغي الأوامر"]],
   [["calltest", "جرّب الاتصال"]],
 ];
 const QUESTIONS = ROWS.flat();
@@ -140,10 +147,44 @@ async function switchAnswer(topic, loadSwitch) {
   return action === "on" ? "بعتت أمر التشغيل للمفتاح." : "بعتت أمر الطفي للمفتاح.";
 }
 
-async function answerFor(topic, { monitor, history, weather, loadSwitch, heaters, ring, send, settings, mute, timeZone, now }) {
+async function plugAnswer(topic, plugs) {
+  if (!plugs?.configured) return "الغسالات مش مضبوطة بعد.";
+  if (topic === "plugstatus") return plugs.describe();
+  if (topic === "plugauto") {
+    plugs.setAuto(true);
+    return "فصل الغسالات التلقائي شغّال. بفصلهم لما البطارية عم تدفع فرق حمل تقيل، وبخبّرك بكل خطوة.";
+  }
+  if (topic === "plugmanual") {
+    plugs.setAuto(false);
+    return "وقّفت فصل الغسالات التلقائي. " + plugs.describe();
+  }
+  const [, id, action] = /^plug(\d)(on|off)$/.exec(topic);
+  const plug = plugs.plug(Number(id));
+  if (!plug) return "هالمفتاح مش مضبوط بعد.";
+  if (!(await plugs.manual(plug.id, action))) return "ما قدرت ابعت الأمر. جرّب من تطبيق Smart Life.";
+  return `بعتت أمر ${action === "on" ? "التشغيل" : "الطفي"} لـ${plug.name}.`;
+}
+
+const ORDER_EXAMPLE = "اكتبلي متلاً: «بس تجي الدولة شغّل غسالة ناشيونال، وبعد ساعة شغّل السخان الموف»، أو «طفّي الجلاية»، أو «ألغي الأمر».";
+
+async function orderAnswer(asked, { orders, monitor, timeZone, now }) {
+  if (asked.kind === "cancel") return orders.cancel();
+  if (asked.kind === "list") return `${orders.describe()}\n${ORDER_EXAMPLE}`;
+  if (asked.kind === "problem") return `ما نفّذت شي. ${asked.problem}\n${ORDER_EXAMPLE}`;
+  const view = await monitor.current().catch(() => null);
+  const gridOn = view && !gapOf(view) ? view.readings.gridOn : undefined;
+  return orders.give(asked, { gridOn }, { ...wallClock(now(), timeZone), at: now() });
+}
+
+async function answerFor(topic, { monitor, history, weather, loadSwitch, heaters, plugs, orders, ring, send, settings, mute, timeZone, now }) {
   const t = messages("ar-SA");
   if (topic === "menu") return "شو بدك تعرف؟";
   if (["swoff", "swon", "autoon", "autooff"].includes(topic)) return switchAnswer(topic, loadSwitch);
+  if (topic === "orders" || topic === "cancelorders") {
+    if (!orders) return "الأوامر مش مضبوطة بعد.";
+    return orderAnswer({ kind: topic === "orders" ? "list" : "cancel" }, { orders });
+  }
+  if (topic.startsWith("plug")) return plugAnswer(topic, plugs);
   if (topic === "heatstatus") return heaters ? heaters.describe() : "السخانات مش مضبوطة بعد.";
   if (topic === "heaton" || topic === "heatoff") {
     if (!heaters?.configured) return "السخانات مش مضبوطة بعد.";
@@ -249,11 +290,11 @@ async function gridAnswer(topic, { monitor, history, timeZone, now }) {
  */
 export function createBot({
   token, chatId, monitor, battery = null, history = new History(), settings = {}, mute = { until: 0 },
-  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), heaters, ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
+  gridChat = new GridChat(), weather, loadSwitch = new LoadSwitch(), heaters, plugs, orders, ring, timeZone = "Asia/Beirut", now = () => Date.now(), fetchImpl = fetch,
   log = () => {},
 }) {
   const send = telegram({ token, chatId, keyboard: KEYBOARD, fetchImpl });
-  const sources = { monitor, history, weather, loadSwitch, heaters, ring, send, settings, mute, timeZone, now };
+  const sources = { monitor, history, weather, loadSwitch, heaters, plugs, orders, ring, send, settings, mute, timeZone, now };
   const sendGrid = (text, options) =>
     telegram({ token, chatId: gridChat.id, keyboard: GRID_KEYBOARD, fetchImpl })(text, options);
   let offset;
@@ -338,7 +379,14 @@ export function createBot({
       let question = readQuestion(update, chatId);
       const fromGrid = !question && Boolean(gridChat.id);
       if (fromGrid) question = readQuestion(update, gridChat.id, GRID_TOPICS);
-      if (!question) continue;
+      if (!question) {
+        // A typed order, from the owner's chat alone. The words are never logged.
+        const { message } = update;
+        if (!orders || String(message?.chat?.id) !== String(chatId) || !message.text || message.text.startsWith("/")) continue;
+        const asked = readOrder(message.text);
+        if (asked) await send(await orderAnswer(asked, sources));
+        continue;
+      }
       // Stops the button's spinner; an expired press is still worth answering.
       if (question.queryId) {
         await telegramCall(token, "answerCallbackQuery", { callback_query_id: question.queryId }, fetchImpl).catch(() => {});

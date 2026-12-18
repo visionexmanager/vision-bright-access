@@ -126,13 +126,13 @@ describe("the ISP desk's connected executor", () => {
     expect(text).toContain("Usage: 12.35 GB");
     expect(text).toContain("Customer balance in PI: -5");
     expect(ispStatusDetail({ ok: true, found: 1, subscriber: { ...subscriber, totalGb: 100 } }, "ar")).toContain("12.35 من 100 GB");
-    expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en")).toContain("Your balance: 41.5 USD");
+    expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en")).toContain("Your balance: 41.5$");
     expect(ispSummaryDetail({ ok: true, total: 1, money: 41.5, currency: "USD" }, "en", false)).not.toMatch(/balance|41.5/i);
   });
 
   const offer = { ok: true, found: 1, username: "cust1", name: "Test One", total: 17, plan: "10M", currency: "USD", balance: 100 };
   const renew = { action: "renew", kind: "username", value: "cust1" } as const;
-  const priced = "Username: cust1\nName: Test One\nPlan: 10M\nPrice: 17 USD\nYour balance now: 100 USD";
+  const priced = "Username: cust1\nName: Test One\nPlan: 10M\nPrice: 17$\nYour balance now: 100$";
 
   it("asks the price on one route and charges on another", async () => {
     const fetchImpl = answer(offer);
@@ -142,6 +142,12 @@ describe("the ISP desk's connected executor", () => {
     await run(renew);
     expect((fetchImpl.mock.calls[1] as unknown as [string])[0]).toBe("https://visionex.app/internal/media/isp/renew");
     expect(await run({ action: "resetfup", kind: "name", value: "x" })).toEqual({ ok: false, reason: "unsupported" });
+  });
+
+  it("says what is left of the balance after a renewal", async () => {
+    const run = ispExecutor("ar", { read, fetchImpl: answer({ ...offer, balance: 30 }) });
+    expect(await run(renew)).toEqual({ ok: true, detail: "اسم المستخدم: cust1\nالاسم: Test One\nالباقة: 10M\nالسعر: 17$\nالرصيد الباقي: 30$" });
+    expect(((await run({ ...renew, quote: true })) as { detail: string }).detail).toContain("رصيدك هلق: 30$");
   });
 
   it("lists speeds on their own route, and prices the chosen one", async () => {
@@ -154,7 +160,7 @@ describe("the ISP desk's connected executor", () => {
     const quoting = answer({ ...offer, total: -2.5 });
     const result = await ispExecutor("en", { read, fetchImpl: quoting })({ ...renew, action: "changeservice", quote: true, service: 9 });
     expect(result).toMatchObject({ ok: true });
-    expect((result as { detail: string }).detail).toContain("Back to your balance: 2.5 USD");
+    expect((result as { detail: string }).detail).toContain("Back to your balance: 2.5$");
     const [url, init] = quoting.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://visionex.app/internal/media/isp/changeservicequote");
     expect(JSON.parse(String(init.body))).toEqual({ kind: "username", value: "cust1", service: 9 });
@@ -168,7 +174,7 @@ describe("the ISP desk's connected executor", () => {
   it("prices days on their own route and says when the account then ends", async () => {
     const quoting = answer({ ...offer, plan: undefined, days: 7, expires: "2027-01-02" });
     const result = await ispExecutor("en", { read, fetchImpl: quoting })({ ...renew, action: "adddays", quote: true, days: 7 });
-    expect((result as { detail: string }).detail).toContain("Days added: 7\nEnds: 2027-01-02\nPrice: 17 USD");
+    expect((result as { detail: string }).detail).toContain("Days added: 7\nEnds: 2027-01-02\nPrice: 17$");
     const [url, init] = quoting.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://visionex.app/internal/media/isp/adddaysquote");
     expect(JSON.parse(String(init.body))).toEqual({ kind: "username", value: "cust1", days: 7 });

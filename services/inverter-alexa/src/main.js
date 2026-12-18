@@ -11,6 +11,8 @@ import { History } from "./history.js";
 import { Heaters, urlCommand } from "./heaters.js";
 import { LoadSwitch, parseHours } from "./load-switch.js";
 import { Monitor } from "./monitor.js";
+import { houseDevices, Orders } from "./orders.js";
+import { Plugs } from "./plugs.js";
 import { createSkill } from "./skill.js";
 import { configFromEnv, createHandler } from "./server.js";
 import { telegram } from "./telegram.js";
@@ -28,6 +30,8 @@ const monitor = new Monitor({
   client: new DessClient({ username: config.username, password: config.password, profile: config.profile }),
   serial: config.serial,
   battery,
+  file: join(config.stateDir, "sample.json"),
+  log: (event) => console.log(JSON.stringify(event)),
 });
 if (!config.skillId) {
   console.error(JSON.stringify({ event: "no_skill_id", note: "every Alexa request is refused until ALEXA_SKILL_ID is set" }));
@@ -85,6 +89,7 @@ if (alertsOn) {
   const heaters = new Heaters({
     heaters: config.heaters.map((h) => ({
       id: h.id,
+      name: h.id === 1 ? "السخان الأخضر" : "السخان الموف",
       watts: h.watts,
       command: tuyaSwitch({ ...config.tuya, deviceId: h.tuyaDevice, log })?.send ?? urlCommand(h),
     })),
@@ -94,8 +99,23 @@ if (alertsOn) {
     log,
   });
   log({ event: heaters.configured ? "heaters_ready" : "heaters_not_set" });
+  const plugs = new Plugs({
+    plugs: config.plugs.map((p) => ({
+      id: p.id,
+      command: tuyaSwitch({ ...config.tuya, deviceId: p.tuyaDevice, log })?.send ?? urlCommand(p),
+    })),
+    hours,
+    file: join(config.stateDir, "plugs.json"),
+    log,
+  });
+  log({ event: plugs.configured ? "plugs_ready" : "plugs_not_set" });
+  const orders = new Orders({
+    devices: houseDevices({ plugs, heaters, loadSwitch }),
+    file: join(config.stateDir, "orders.json"),
+    log,
+  });
   const ring = caller({ user: config.callUser, log }) ?? undefined;
   log({ event: ring ? "call_ready" : "call_not_set" });
-  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, heaters, history, mute, log });
-  startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, heaters, log });
+  startAlerts({ ring, monitor, announce: telegram({ ...chat, keyboard: KEYBOARD }), announceGrid, weather, loadSwitch, heaters, plugs, orders, history, mute, log, file: join(config.stateDir, "alerts.json") });
+  startBot({ ...chat, ring, monitor, battery, history, mute, settings, gridChat, weather, loadSwitch, heaters, plugs, orders, log });
 }

@@ -307,7 +307,10 @@ const found = (...items: ExternalContentItem[]): AggregateResult => ({ items, pr
 function deps(over: { items?: ExternalContentItem[]; deliver?: AttachDeps["deliver"]; convert?: AttachDeps["convert"]; fetch?: AttachDeps["fetch"] } = {}) {
   const deliverFn = vi.fn<(asset: DeliverableAsset) => Promise<DeliveryResult>>(over.deliver ?? (async () => delivered()));
   const sendText = vi.fn(async () => undefined);
-  const fetchFn = vi.fn(over.fetch ?? (async (url: string) => { throw new Error(`unexpected fetch ${url}`); }));
+  const real = over.fetch ?? (async (url: string) => { throw new Error(`unexpected fetch ${url}`); });
+  // A wrapper, not the caller's own mock: vi.fn(aMock) hands the same mock back, and a test that
+  // overrides it while calling the original would then call itself.
+  const fetchFn = vi.fn((...args: unknown[]) => (real as (...a: unknown[]) => Promise<Response>)(...args));
   const d: AttachDeps = { fetch: fetchFn as never, env: () => undefined, deliver: deliverFn, sendText, convert: over.convert, search: async () => found(...(over.items ?? [])) };
   return { d, deliverFn, sendText, fetchFn };
 }

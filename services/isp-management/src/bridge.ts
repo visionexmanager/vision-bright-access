@@ -713,6 +713,18 @@ export async function quote(pi: PiClient, quotes: Quotes, op: PricedOp, value: s
   return { ok: true, found: 1, ...who, ...extra, total: asked.total, plan: asked.plan, currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
 }
 
+/** A charge that went through is never held up, or called unsure, for its balance. */
+const BALANCE_WAIT_MS = 3_000;
+
+/** What is left of the reseller's balance, read after a charge; nothing when PI is slow or will not say. */
+async function balanceLeft(pi: PiClient): Promise<{ currency?: string; balance?: number }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), BALANCE_WAIT_MS)));
+  const wallet = unwrapObject(await Promise.race([pi.get(MONEY_PATH).catch(() => null), late]));
+  clearTimeout(timer);
+  return { currency: text(wallet?.currency, 8), balance: num(wallet?.money) };
+}
+
 /**
  * The charged change itself, once per quote: PI is asked again first, and a price
  * or a plan that moved since the owner saw it stops it. Once the request has gone,
@@ -745,18 +757,18 @@ export async function charge(pi: PiClient, quotes: Quotes, op: PricedOp, value: 
     // The end date is the answer: it moved, or the owner is told to look.
     const after = await subscriberNamed(pi, username).catch(() => null);
     if (!after?.expires || after.expires === named.expires) return { ok: false, reason: "unsure" };
-    return { ok: true, found: 1, ...who, days: seen.choice, expires: after.expires, total: asked.total };
+    return { ok: true, found: 1, ...who, days: seen.choice, expires: after.expires, total: asked.total, ...(await balanceLeft(pi)) };
   }
   if (op === "addon") {
     // The add-on's own end date is the answer, as the end date is for added days.
     const after = await ownedAddon(pi, username, seen.choice!).catch(() => null);
     if (!after?.ends || after.ends === ("had" in asked ? asked.had : undefined)) return { ok: false, reason: "unsure" };
-    return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan };
+    return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan, ...(await balanceLeft(pi)) };
   }
   // A change about one account may answer without a row for it.
   const done = row ? row.success === true : (op === "changeservice" || op === "refill") && reply?.success === true;
   if (!done) return { ok: false, reason: "unsure" };
-  return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan };
+  return { ok: true, found: 1, ...who, total: asked.total, plan: asked.plan, ...(await balanceLeft(pi)) };
 }
 
 export interface Plan {
