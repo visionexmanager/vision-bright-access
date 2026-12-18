@@ -1254,10 +1254,13 @@ describe("the publishing surface is exactly one worker", () => {
     expect(workflows.filter((f) => /publish|social|reap/i.test(f)).sort())
       .toEqual(["social-accounts-check.yml", "social-comment-replies.yml", "social-publish-cron.yml", "social-publish-inspect.yml", "social-token-refresh.yml"]);
 
-    // The comment replies reach the worker, but only to answer comments: the one
-    // body it sends names that action and a platform no publish slot can have.
+    // The comment replies renew due tokens, then reach the worker only to answer
+    // comments: that body names the action and a platform no publish slot can have.
     const replies = readFileSync(".github/workflows/social-comment-replies.yml", "utf8");
-    expect(replies.match(/-d '[^']*'/g)).toEqual([`-d '{"action":"reply_comments","platform":"none"}'`]);
+    expect(replies.match(/-d '[^']*'/g)).toEqual([
+      `-d '{"action":"refresh_tokens"}'`,
+      `-d '{"action":"reply_comments","platform":"none"}'`,
+    ]);
     expect(replies).not.toMatch(/graph\.facebook|graph\.threads/);
     expect(readFileSync("supabase/functions/social-publish/index.ts", "utf8")).toMatch(/body\.action === "reply_comments"[\s\S]*?return json/);
 

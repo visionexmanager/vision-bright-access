@@ -34,6 +34,13 @@ jobs:
             echo "::error::Repository secrets SUPABASE_URL and CRON_SECRET must be configured."
             exit 1
           fi
+          # A YouTube access token lasts an hour and the scheduled refresh runs
+          # late, so renew what is due before reading. Its own workflow reports
+          # a failure to renew; here it only means YouTube waits for next time.
+          curl -s -o /dev/null -m 60 -X POST "$SUPABASE_URL/functions/v1/social-oauth" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"action":"refresh_tokens"}' || true
           # "platform": "none" matters only to a function deployed before this
           # action existed: it would treat the call as a publish run, and this
           # makes that run claim nothing.
