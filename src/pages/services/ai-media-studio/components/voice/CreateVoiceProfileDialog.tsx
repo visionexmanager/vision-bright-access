@@ -23,7 +23,7 @@ const schema = z.object({
   tags:        z.string().optional(), // comma-separated
 });
 
-type FormValues = z.infer<typeof schema>;
+type FormValues = z.output<typeof schema>;
 
 // Radix Select rejects an empty-string item value, so the optional "no answer"
 // choice needs a sentinel that maps back to "" on the form.
@@ -37,7 +37,7 @@ interface Props {
 }
 
 export function CreateVoiceProfileDialog({ open, onOpenChange, onSubmit, isLoading }: Props) {
-  const { register, handleSubmit, control, reset, formState: { errors } } = useForm<FormValues>({
+  const { register, handleSubmit, control, reset, formState: { errors } } = useForm<z.input<typeof schema>, unknown, FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { language: "en", gender: "" },
   });

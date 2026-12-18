@@ -1644,7 +1644,8 @@ const App = () => (
     <ThemeProvider>
       <TooltipProvider>
         <Sonner />
-        <BrowserRouter>
+        {/* Keeps lazy-route navigation showing its loading state, as before. */}
+        <BrowserRouter useTransitions={false}>
           <LanguageProvider>
             <Toaster />
             <AuthProvider>
