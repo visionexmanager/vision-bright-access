@@ -88,6 +88,9 @@ export interface IspBridgeAnswer {
 
 /** At most two decimals, with no trailing zeros for a screen reader to spell out. */
 const amount = (n: number): string => String(Math.round(n * 100) / 100);
+/** Dollars as the owner writes them, «30$»; another currency keeps its code. */
+const sum = (n: number, currency?: string): string =>
+  !currency ? amount(n) : /^(usd|\$)$/i.test(currency) ? `${amount(n)}$` : `${amount(n)} ${currency}`;
 
 const STATUS: Record<IspSubscriber["status"], Record<IspLang, string>> = {
   ACTIVE: { ar: "Active · شغّال", en: "Active" },
@@ -153,7 +156,7 @@ export function ispSummaryDetail(answer: IspBridgeAnswer, lang: IspLang, showMon
     `${ar ? "Suspended · موقوفين" : "Suspended"}: ${answer.suspended}`,
     `${ar ? "Cancelled · ملغيين" : "Cancelled"}: ${answer.cancelled}`,
     `${ar ? "بيخلصوا خلال 3 أيام" : "Expiring within 3 days"}: ${answer.expiringTotal}`,
-    !showMoney || answer.money === undefined ? "" : `${ar ? "رصيدك" : "Your balance"}: ${amount(answer.money)}${answer.currency ? ` ${answer.currency}` : ""}`,
+    !showMoney || answer.money === undefined ? "" : `${ar ? "رصيدك" : "Your balance"}: ${sum(answer.money, answer.currency)}`,
     partialNote(answer, lang),
   ].filter(Boolean).join("\n");
 }
@@ -280,10 +283,9 @@ export function ispEditDetail(answer: IspBridgeAnswer, lang: IspLang, quote: boo
   return lines.join("\n");
 }
 
-/** What a charged change costs, or cost: one fact per line. */
-export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang, action = ""): string {
+/** What a charged change costs, or cost: one fact per line. `charged`: the balance is what is left. */
+export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang, action = "", charged = false): string {
   const ar = lang === "ar";
-  const of = answer.currency ? ` ${answer.currency}` : "";
   const total = answer.total ?? 0;
   return [
     ...whoLines(answer, lang),
@@ -295,9 +297,11 @@ export function ispPriceDetail(answer: IspBridgeAnswer, lang: IspLang, action = 
     answer.days ? `${ar ? "الأيام المضافة" : "Days added"}: ${answer.days}` : "",
     answer.expires ? `${ar ? "بتنتهي" : "Ends"}: ${answer.expires}` : "",
     total < 0
-      ? `${ar ? "بيرجع لرصيدك" : "Back to your balance"}: ${amount(-total)}${of}`
-      : `${ar ? "السعر" : "Price"}: ${amount(total)}${of}`,
-    answer.balance === undefined ? "" : `${ar ? "رصيدك هلق" : "Your balance now"}: ${amount(answer.balance)}${of}`,
+      ? `${ar ? "بيرجع لرصيدك" : "Back to your balance"}: ${sum(-total, answer.currency)}`
+      : `${ar ? "السعر" : "Price"}: ${sum(total, answer.currency)}`,
+    answer.balance === undefined
+      ? ""
+      : `${charged ? (ar ? "الرصيد الباقي" : "Balance left") : ar ? "رصيدك هلق" : "Your balance now"}: ${sum(answer.balance, answer.currency)}`,
   ].filter(Boolean).join("\n");
 }
 
@@ -440,7 +444,7 @@ export function ispExecutor(
           const plan = answer.plan ? [`${lang === "ar" ? "الباقة" : "Plan"}: ${answer.plan}`] : [];
           return { ok: true, detail: [...whoLines(answer, lang), ...plan, made].join("\n") };
         }
-        const quoted = ispPriceDetail(answer, lang, action);
+        const quoted = ispPriceDetail(answer, lang, action, charging);
         if (action !== "renewcheck") return { ok: true, detail: quoted };
         return { ok: true, detail: `${lang === "ar" ? "ما تجدّد شي، هيدا فحص بس." : "Nothing was renewed; this is only a check."}\n${quoted}` };
       }

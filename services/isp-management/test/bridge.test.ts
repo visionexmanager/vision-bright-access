@@ -228,6 +228,24 @@ describe("ISP bridge: changes PI charges for", () => {
     expect(changes()).toEqual(['{"op":"renew","ids":[{"username":"cust1","service":7}]}']);
   });
 
+  it("says what is left of the balance after a renewal, and still calls it done when PI will not say", async () => {
+    reset();
+    await quote(client(), quotes, "renew", "cust1");
+    expect(await charge(client(), quotes, "renew", "cust1")).toEqual({
+      ok: true, found: 1, username: "cust1", name: "Test One", total: 17, plan: "10M", currency: "USD", balance: 100,
+    });
+    await quote(client(), quotes, "renew", "cust1");
+    const pi = client();
+    const read = pi.get.bind(pi);
+    pi.get = async (path, params) => {
+      if (path === "/api/getmoney") throw new Error("down");
+      return read(path, params);
+    };
+    const done = await charge(pi, quotes, "renew", "cust1");
+    expect(done).toMatchObject({ ok: true, total: 17 });
+    expect((done as { balance?: number }).balance).toBeUndefined();
+  });
+
   it("stops when the price moved or the quote is old", async () => {
     reset();
     await quote(client(), quotes, "renew", "cust1");
