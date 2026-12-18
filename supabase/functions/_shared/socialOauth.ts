@@ -95,7 +95,14 @@ export const PROVIDERS: Readonly<Record<Platform, ProviderConfig>> = {
     label: "Facebook Page",
     authorizeUrl: META_AUTHORIZE,
     tokenUrl: META_TOKEN,
-    scopes: ["pages_manage_posts", "pages_read_engagement", "business_management"],
+    scopes: [
+      "pages_manage_posts",
+      "pages_read_engagement",
+      "business_management",
+      // Comment replies. With a Login Configuration these are granted from there.
+      "pages_read_user_content",
+      "pages_manage_engagement",
+    ],
     scopeSeparator: ",",
     publishScope: "pages_manage_posts",
     clientIdEnv: "META_APP_ID",
@@ -117,6 +124,7 @@ export const PROVIDERS: Readonly<Record<Platform, ProviderConfig>> = {
     scopes: [
       "instagram_basic",
       "instagram_content_publish",
+      "instagram_manage_comments",
       "pages_show_list",
       "business_management",
     ],
@@ -141,7 +149,7 @@ export const PROVIDERS: Readonly<Record<Platform, ProviderConfig>> = {
     label: "Threads",
     authorizeUrl: "https://threads.net/oauth/authorize",
     tokenUrl: "https://graph.threads.net/oauth/access_token",
-    scopes: ["threads_basic", "threads_content_publish"],
+    scopes: ["threads_basic", "threads_content_publish", "threads_read_replies", "threads_manage_replies"],
     scopeSeparator: ",",
     publishScope: "threads_content_publish",
     clientIdEnv: "THREADS_APP_ID",
@@ -181,6 +189,8 @@ export const PROVIDERS: Readonly<Record<Platform, ProviderConfig>> = {
     scopes: [
       "https://www.googleapis.com/auth/youtube.upload",
       "https://www.googleapis.com/auth/youtube.readonly",
+      // Reading and answering comments needs the full-access scope.
+      "https://www.googleapis.com/auth/youtube.force-ssl",
     ],
     scopeSeparator: " ",
     publishScope: "https://www.googleapis.com/auth/youtube.upload",

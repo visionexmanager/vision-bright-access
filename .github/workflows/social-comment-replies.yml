@@ -1,0 +1,50 @@
+name: Social comment replies
+
+# Reads new top-level comments on the company's own Facebook, Instagram, Threads
+# and YouTube posts and answers the simple ones; the rest are sent to the owner
+# on WhatsApp. A platform whose grant does not include comments reports
+# permission_missing and is left alone, which is not a failure. The response is
+# counts and codes only: this repository is public.
+
+on:
+  schedule:
+    - cron: "7,27,47 * * * *"   # every twenty minutes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: social-comment-replies
+  cancel-in-progress: false
+
+jobs:
+  reply:
+    name: Answer new comments
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reply
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -uo pipefail
+          if [ -z "$SUPABASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Repository secrets SUPABASE_URL and CRON_SECRET must be configured."
+            exit 1
+          fi
+          # "platform": "none" matters only to a function deployed before this
+          # action existed: it would treat the call as a publish run, and this
+          # makes that run claim nothing.
+          status=$(curl -s -o response.json -w "%{http_code}" -m 150 -X POST \
+            "$SUPABASE_URL/functions/v1/social-publish" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"action":"reply_comments","platform":"none"}')
+          echo "HTTP $status"
+          jq -c '{ok, reports, owner_notified, error}' response.json || true
+          if [ "$status" != "200" ]; then
+            echo "::error::The reply endpoint answered HTTP $status."
+            exit 1
+          fi
