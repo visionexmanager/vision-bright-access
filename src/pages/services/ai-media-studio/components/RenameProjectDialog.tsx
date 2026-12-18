@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { useAMSProjects } from "@/hooks/useAMSProjects";
 import type { AMSProject } from "@/lib/types/ai-media-studio";
 
-const schema = z.object({ name: z.string().min(1).max(80) });
+const schema = z.object({ name: z.string().min(1, "Name is required").max(80) });
 type FormValues = z.infer<typeof schema>;
 
 interface Props {
