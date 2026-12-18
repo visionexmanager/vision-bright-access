@@ -78,7 +78,7 @@ describe("typed shortcuts", () => {
 
   it("titles an answer with what was asked, with no \"done\" before it", () => {
     const text = ispResultText({ action: "ping", kind: "username", value: "a" }, { ok: true, detail: "12 ms" }, "ar");
-    expect(text).toBe("*Ping · فحص الاتصال*\n12 ms");
+    expect(text).toBe("*فحص الاتصال Ping*\n12 ms");
     expect(text).not.toContain("تم التنفيذ");
   });
 });

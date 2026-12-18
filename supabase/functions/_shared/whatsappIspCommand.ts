@@ -233,7 +233,7 @@ export function ispHelpText(lang: IspLang): string {
   const ar = lang === "ar";
   const line = (command: string, what: string) => `${what}: ${command}`;
   return [
-    ar ? "*Shortcuts · الأوامر السريعة*" : "*Shortcuts*",
+    ar ? "*الأوامر السريعة Shortcuts*" : "*Shortcuts*",
     ar ? "اكتب /isp وبعدها الأمر، ثم اسم المستخدم أو الاسم (أو جزء منو)." : "Type /isp, the command, then the username or name (or part of it).",
     "",
     line("/isp ankoun228", ar ? "بطاقة الزبون" : "Customer card"),

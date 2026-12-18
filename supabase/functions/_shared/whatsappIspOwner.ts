@@ -170,65 +170,34 @@ export const ISP_PENDING_MINUTES = 10;
 // ── Words ───────────────────────────────────────────────────────────────────
 
 const ACTION_LABEL: Record<IspAction, Record<IspLang, string>> = {
-  summary: { ar: "Summary · الملخص", en: "Subscriber summary" },
-  category: { ar: "Group · فئة", en: "Show a group" },
-  expiring: { ar: "Expiring · بيخلصوا", en: "Expiring soon" },
-  remind: { ar: "Reminder · تذكير", en: "Send a reminder" },
-  ping: { ar: "Ping · فحص الاتصال", en: "Ping" },
-  resetmac: { ar: "Reset MAC · تصفير الماك", en: "Reset MAC" },
-  plans: { ar: "Plans · الباقات", en: "Plans and prices" },
-  sessions: { ar: "Sessions · الجلسات", en: "Last sessions" },
-  renewcheck: { ar: "Check · فحص التجديد", en: "Renewal check" },
-  renew: { ar: "Renew · تجديد", en: "Renew" },
-  changeservice: { ar: "Speed · تغيير السرعة", en: "Change speed" },
-  refill: { ar: "Refill · تعبئة", en: "Refill quota" },
-  addon: { ar: "Add-on · إضافة", en: "Add-on" },
-  reminders: { ar: "Reminders · التذكيرات", en: "Customer reminders" },
-  remindon: { ar: "Turn on · تشغيل", en: "Turn reminders on" },
-  remindoff: { ar: "Turn off · إيقاف", en: "Turn reminders off" },
-  disconnect: { ar: "Disconnect · فصل", en: "Disconnect" },
-  inactive: { ar: "Suspend · إيقاف", en: "Suspend account" },
-  activate: { ar: "Activate · تفعيل", en: "Activate account" },
-  adddays: { ar: "Add days · إضافة أيام", en: "Add days" },
-  newuser: { ar: "New user · مستخدم جديد", en: "New user" },
-  edit: { ar: "Edit · تعديل البيانات", en: "Edit details" },
-  resetfup: { ar: "Reset FUP · تصفير FUP", en: "Reset FUP" },
-  status: { ar: "Status · حالة الزبون", en: "Customer status" },
-  lapsed: { ar: "Lapsed · المنتهين", en: "Lapsed" },
-  recent: { ar: "Recent · آخر الزباين", en: "Recent customers" },
-  find: { ar: "Find · بحث", en: "Find by name" },
-  showpass: { ar: "Password · كلمة السر", en: "Show password" },
-};
-
-const ACTION_HINT: Record<IspAction, Record<IspLang, string>> = {
-  summary: { ar: "المتصلين والمنتهيين والموقوفين", en: "Online, expired and suspended counts" },
-  category: { ar: "زباين فئة وحدة", en: "One group's customers" },
-  expiring: { ar: "اليوم وخلال 3 أيام", en: "Today and the next 3 days" },
-  remind: { ar: "رسالة جاهزة بتبعتها من رقمك", en: "A ready message you send yourself" },
-  ping: { ar: "هل الزبون متصل ويرد", en: "Is the customer reachable" },
-  resetmac: { ar: "فك ربط الجهاز الحالي", en: "Unbind the current device" },
-  plans: { ar: "السرعات المتاحة للزبون", en: "What this customer can have" },
-  sessions: { ar: "آخر 5 مرات اتصل فيها", en: "The last 5 connections" },
-  renewcheck: { ar: "قبل ما تجدّد، بدون تجديد", en: "Before renewing; renews nothing" },
-  renew: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
-  changeservice: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
-  refill: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
-  addon: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
-  reminders: { ar: "رسائل قبل ما يخلص الاشتراك", en: "Messages before an account ends" },
-  remindon: { ar: "بدها تأكيد", en: "Asks to confirm" },
-  remindoff: { ar: "فورًا", en: "At once" },
-  disconnect: { ar: "قطع الجلسة الحالية", en: "Drop the live session" },
-  inactive: { ar: "يمنع الزبون من الاتصال", en: "Blocks the customer" },
-  activate: { ar: "يرجّع حساب موقوف", en: "Brings a suspended account back" },
-  adddays: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
-  newuser: { ar: "إنشاء حساب لزبون", en: "Create a customer's account" },
-  edit: { ar: "الاسم، العنوان، التلفون، وغيرها", en: "Name, address, phone and more" },
-  resetfup: { ar: "بيعرض السعر قبل التأكيد", en: "Shows the price before the confirm" },
-  status: { ar: "قراءة فقط", en: "Read only" },
-  lapsed: { ar: "خلصوا آخر 90 يوم وما جدّدوا", en: "Expired in the last 90 days" },
-  recent: { ar: "اللي اشتغلت عليهم مؤخراً", en: "Those you worked on lately" },
-  find: { ar: "جزء من الاسم أو اليوزر", en: "Part of a name, then pick" },
-  showpass: { ar: "بتنبعت هون بالشات", en: "Sent here, in this chat" },
+  summary: { ar: "الملخص Summary", en: "Subscriber summary" },
+  category: { ar: "فئة Group", en: "Show a group" },
+  expiring: { ar: "بيخلصوا Expiring", en: "Expiring soon" },
+  remind: { ar: "تذكير Reminder", en: "Send a reminder" },
+  ping: { ar: "فحص الاتصال Ping", en: "Ping" },
+  resetmac: { ar: "تصفير الماك Reset MAC", en: "Reset MAC" },
+  plans: { ar: "الباقات Plans", en: "Plans and prices" },
+  sessions: { ar: "الجلسات Sessions", en: "Last sessions" },
+  renewcheck: { ar: "فحص التجديد Check", en: "Renewal check" },
+  renew: { ar: "تجديد Renew", en: "Renew" },
+  changeservice: { ar: "تغيير السرعة Speed", en: "Change speed" },
+  refill: { ar: "تعبئة Refill", en: "Refill quota" },
+  addon: { ar: "إضافة Add-on", en: "Add-on" },
+  reminders: { ar: "التذكيرات Reminders", en: "Customer reminders" },
+  remindon: { ar: "تشغيل Turn on", en: "Turn reminders on" },
+  remindoff: { ar: "إيقاف Turn off", en: "Turn reminders off" },
+  disconnect: { ar: "فصل Disconnect", en: "Disconnect" },
+  inactive: { ar: "إيقاف Suspend", en: "Suspend account" },
+  activate: { ar: "تفعيل Activate", en: "Activate account" },
+  adddays: { ar: "إضافة أيام Add days", en: "Add days" },
+  newuser: { ar: "مستخدم جديد New user", en: "New user" },
+  edit: { ar: "تعديل البيانات Edit", en: "Edit details" },
+  resetfup: { ar: "تصفير Reset FUP", en: "Reset FUP" },
+  status: { ar: "حالة الزبون Status", en: "Customer status" },
+  lapsed: { ar: "المنتهين Lapsed", en: "Lapsed" },
+  recent: { ar: "آخر الزباين Recent", en: "Recent customers" },
+  find: { ar: "بحث Find", en: "Find by name" },
+  showpass: { ar: "كلمة السر Password", en: "Show password" },
 };
 
 const KIND_LABEL: Record<IspIdKind, Record<IspLang, string>> = {
@@ -237,14 +206,9 @@ const KIND_LABEL: Record<IspIdKind, Record<IspLang, string>> = {
 };
 
 const GROUP_LABEL: Record<IspGroup, Record<IspLang, string>> = {
-  customer: { ar: "عن زبون", en: "About a customer" },
-  subs: { ar: "الاشتراكات", en: "Subscriptions" },
-  account: { ar: "إجراءات الحساب", en: "Account actions" },
-};
-const GROUP_HINT: Record<IspGroup, Record<IspLang, string>> = {
-  customer: { ar: "حالة، تذكير، فحص، باقات، تعديل", en: "Status, reminder, ping, plans, edit" },
-  subs: { ar: "تجديد، أيام، تعبئة، إضافات", en: "Renew, days, refill, add-ons" },
-  account: { ar: "MAC، فصل، تصفير، إيقاف، تفعيل", en: "MAC, disconnect, reset, suspend, activate" },
+  customer: { ar: "عن زبون Customer", en: "About a customer" },
+  subs: { ar: "الاشتراكات Subscriptions", en: "Subscriptions" },
+  account: { ar: "إجراءات الحساب Account", en: "Account actions" },
 };
 
 const T = {
@@ -254,15 +218,13 @@ const T = {
   backToMenu: { ar: "القائمة الرئيسية", en: "Main menu" },
   backToCustomer: { ar: "رجوع للزبون", en: "Back to the customer" },
   otherActions: { ar: "عمليات تانية", en: "Other actions" },
-  otherActionsHint: { ar: "باقي ما بيعمل على هالزبون", en: "The rest for this customer" },
   groupBody: { ar: "اختر العملية:", en: "Choose an action:" },
   customerBody: { ar: "شو بدك تعمل للزبون؟", en: "What do you want to do for this customer?" },
   pickCustomer: { ar: "اختار زبون لتجدّد اشتراكه أو لأي عملية تانية.", en: "Pick a customer to renew or to do anything else." },
   customersButton: { ar: "الزباين", en: "Customers" },
-  showsPass: { ar: "كلمة السر رح تنبعت هون بالشات.", en: "The password will be sent here, in this chat." },
   whatNext: { ar: "شو بعد؟", en: "What next?" },
-  followStatus: { ar: "Status · الحالة", en: "Status" },
-  followRenew: { ar: "Renew · تجديد", en: "Renew" },
+  followStatus: { ar: "الحالة Status", en: "Status" },
+  followRenew: { ar: "تجديد Renew", en: "Renew" },
   followMore: { ar: "عمليات", en: "Actions" },
   followMenu: { ar: "القائمة", en: "Menu" },
   kindBody: { ar: "كيف أحدّد الزبون؟", en: "How do I find the customer?" },
@@ -286,7 +248,6 @@ const T = {
   expired: { ar: "انتهت صلاحية هذه الخطوة. اكتب /isp للبدء من جديد.", en: "That step has expired. Type /isp to start again." },
   askEditField: { ar: "شو بدك تعدّل؟", en: "What do you want to edit?" },
   editFieldsButton: { ar: "اختار", en: "Choose" },
-  editSaves: { ar: "إذا أكّدت، بينحفظ بـ PI.", en: "Confirming saves it in PI." },
   badEditValue: { ar: "اكتب القيمة الجديدة (حتى 254 حرف).", en: "Type the new value (up to 254 characters)." },
   nothingWaiting: { ar: "لا توجد عملية بانتظارك. اكتب /isp.", en: "Nothing is waiting. Type /isp." },
   notConnected: {
@@ -302,14 +263,9 @@ const T = {
     en: "No subscriber of yours has that username, so nothing was run.",
   },
   failed: { ar: "فشل التنفيذ. لم أتأكد أن شيئًا تغيّر.", en: "It failed. I cannot confirm anything changed." },
-  charges: { ar: "إذا أكّدت، بينسحب من رصيدك.", en: "Confirming charges your balance." },
   priceAbove: { ar: "السعر بالرسالة اللي قبل.", en: "The price is in the message above." },
   refused: { ar: "PI رفض الطلب، فما نفّذت شي.", en: "PI refused, so nothing was done." },
-  changeSpeed: { ar: "تغيير السرعة", en: "Change speed" },
-  changesNow: {
-    ar: "هيدا تغيير سرعة فورًا، مش تجديد. PI بيحسب فرق الأيام الباقية، وإذا نزّلت السرعة بيرجع الفرق إلك مش للزبون.",
-    en: "This changes the speed now; it is not a renewal. PI prices the remaining days, and a downgrade refunds you, not the customer.",
-  },
+  changeSpeed: { ar: "تغيير السرعة Speed", en: "Change speed" },
   speedsRenew: { ar: "اختر السرعة للتجديد:", en: "Choose the speed to renew on:" },
   speedsChange: {
     ar: "اشتراكه بعده شغّال، فاختيار السرعة بيغيّرها بدون تجديد. اختر:",
@@ -334,8 +290,6 @@ const T = {
   badPayNumber: { ar: "الرقم غير صالح (من 7 إلى 15 رقم). أرسله مرة ثانية.", en: "That number is not valid (7 to 15 digits). Send it again." },
   moreSpeeds: { ar: "سرعات أكتر", en: "More speeds" },
   speedPrice: { ar: "سعر الباقة", en: "Plan price" },
-  suspends: { ar: "إذا أكّدت، بينقطع الإنترنت عنه وبيضل موقوف لحتى تفعّله.", en: "Confirming cuts the customer off until you activate the account." },
-  activates: { ar: "إذا أكّدت، بيرجع فيه يتصل.", en: "Confirming lets the customer connect again." },
   alreadyOff: { ar: "الحساب موقوف من قبل، فما نفّذت شي.", en: "The account is already suspended, so nothing was done." },
   alreadyOn: { ar: "الحساب مش موقوف، فما نفّذت شي.", en: "The account is not suspended, so nothing was done." },
   howManyDays: { ar: "كم يوم بدك تضيف؟ اختار من اللائحة أو اكتب الرقم.", en: "How many days? Choose from the list or type the number." },
@@ -360,10 +314,6 @@ const T = {
   badPassword: {
     ar: "كلمة السر غير صالحة: من 4 إلى 32، بلا فراغ ولا حروف عربية. أرسلها مرة ثانية أو اكتب إلغاء.",
     en: "That password is not valid: 4 to 32, no spaces. Send it again, or type cancel.",
-  },
-  creates: {
-    ar: "إذا أكّدت، بينعمل الحساب، وبينسحب سعر الباقة من رصيدك إذا PI بيحسبه.",
-    en: "Confirming creates the account, and PI may charge the plan's price to your balance.",
   },
   speedsNew: { ar: "اختر سرعة الزبون الجديد:", en: "Choose the new customer's speed:" },
   taken: { ar: "اسم المستخدم هذا مستعمل، فما نفّذت شي. ابدأ من /isp.", en: "That username is taken, so nothing was done. Start from /isp." },
@@ -521,7 +471,6 @@ type Row = { id: string; title: string; description?: string };
 const actionRow = (action: IspAction, lang: IspLang): Row => ({
   id: ispActionId(action, lang),
   title: clip(t(ACTION_LABEL[action], lang), 24),
-  description: clip(t(ACTION_HINT[action], lang), 72),
 });
 const menuRow = (lang: IspLang): Row => ({ id: ispMenuId(lang), title: t(T.backToMenu, lang) });
 
@@ -531,7 +480,7 @@ export function ispMenuMessage(lang: IspLang, only?: readonly IspAction[]): Tapp
     ? only.map((action) => actionRow(action, lang))
     : [
         ...MENU_TOP.map((action) => actionRow(action, lang)),
-        ...MENU_GROUPS.map((group) => ({ id: ispGroupId(group, lang), title: t(GROUP_LABEL[group], lang), description: clip(t(GROUP_HINT[group], lang), 72) })),
+        ...MENU_GROUPS.map((group) => ({ id: ispGroupId(group, lang), title: t(GROUP_LABEL[group], lang) })),
         ...MENU_LAST.map((action) => actionRow(action, lang)),
       ];
   const text = [
@@ -586,7 +535,7 @@ export function ispCustomerMessage(username: string, lang: IspLang, only?: reado
   const pick = <A extends IspAction>(list: readonly A[]): A[] => list.filter((action) => !only || only.includes(action));
   const rows: Row[] = pick(others ? CARD_REST : CARD_FIRST).map((action) => ({ ...actionRow(action, lang), id: ispDoId(action, lang, username) }));
   if (!only) {
-    rows.push(others ? { id: ispCustomerId(username, lang), title: t(T.backToCustomer, lang) } : { id: ispOthersId(username, lang), title: t(T.otherActions, lang), description: t(T.otherActionsHint, lang) });
+    rows.push(others ? { id: ispCustomerId(username, lang), title: t(T.backToCustomer, lang) } : { id: ispOthersId(username, lang), title: t(T.otherActions, lang) });
   }
   if (!others || only) rows.push(menuRow(lang));
   const body = `${t(T.customerBody, lang)}\n${username}`;
@@ -615,13 +564,13 @@ const EXPIRY_DAY: Record<IspLang, string[]> = {
 };
 
 const CATEGORY_LABEL: Record<IspCategory, Record<IspLang, string>> = {
-  online: { ar: "Online · متصلين", en: "Online now" },
-  offline: { ar: "Offline · مش متصلين", en: "Offline" },
-  active: { ar: "Active · شغّالين", en: "Active" },
-  expired: { ar: "Expired · منتهيين", en: "Expired" },
-  suspended: { ar: "Suspended · موقوفين", en: "Suspended" },
-  cancelled: { ar: "Cancelled · ملغيين", en: "Cancelled" },
-  expiring: { ar: "Expiring · بيخلصوا", en: "Expiring soon" },
+  online: { ar: "متصلين Online", en: "Online now" },
+  offline: { ar: "مش متصلين Offline", en: "Offline" },
+  active: { ar: "شغّالين Active", en: "Active" },
+  expired: { ar: "منتهيين Expired", en: "Expired" },
+  suspended: { ar: "موقوفين Suspended", en: "Suspended" },
+  cancelled: { ar: "ملغيين Cancelled", en: "Cancelled" },
+  expiring: { ar: "بيخلصوا Expiring", en: "Expiring soon" },
 };
 
 /** The summary's groups to open. A group counted as empty is left out. */
@@ -783,20 +732,9 @@ export function ispConfirmMessage(pending: IspPending, quoted?: string): Tappabl
     const pay = pending.value ?? "";
     lines.push(t(T.reminds, lang), ispReminderPreview("ending", pay), "—", ispReminderPreview("ended", pay), "—", ispReminderPreview("renewed", pay));
   }
-  if (PRICED.has(pending.action)) {
-    lines.push(quoted ?? t(T.priceAbove, lang), t(pending.action === "changeservice" ? T.changesNow : T.charges, lang));
-  } else if (SWITCHES.has(pending.action)) {
-    if (quoted) lines.push(quoted);
-    lines.push(t(pending.action === "inactive" ? T.suspends : T.activates, lang));
-  } else if (pending.action === "newuser") {
-    if (quoted) lines.push(quoted);
-    lines.push(t(T.creates, lang));
-  } else if (pending.action === "edit") {
-    if (quoted) lines.push(quoted);
-    lines.push(t(T.editSaves, lang));
-  } else if (pending.action === "showpass") {
-    lines.push(t(T.showsPass, lang));
-  }
+  // The price, or what is about to change; no sentence of explanation after it.
+  if (PRICED.has(pending.action)) lines.push(quoted ?? t(T.priceAbove, lang));
+  else if (quoted && (SWITCHES.has(pending.action) || pending.action === "newuser" || pending.action === "edit")) lines.push(quoted);
   const body = clip(lines.join("\n"), 1024);
   const speeds = HAS_SPEEDS.has(pending.action);
   // The middle button: another speed, or another number of days.

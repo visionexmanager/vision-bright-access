@@ -107,6 +107,35 @@ describe("the commands and ids", () => {
   });
 });
 
+describe("a service is named, in both languages, with nothing after it", () => {
+  type Rows = { interactive: { action: { sections: { rows: { id: string; title: string; description?: string }[] }[] } } };
+  const rowsOf = (m: unknown) => (m as Rows).interactive.action.sections[0].rows;
+
+  it("has no explanation under any row of the menu, its groups or a customer's card", () => {
+    for (const lang of ["ar", "en"] as const) {
+      const lists = [
+        ispMenuMessage(lang),
+        ...["customer", "subs", "account"].map((group) => ispStep(null, tap(`isp:g:${group}:${lang}`), nonce).reply),
+        ispCustomerMessage("cust1", lang),
+        ispCustomerMessage("cust1", lang, undefined, true),
+      ];
+      for (const row of lists.flatMap(rowsOf)) {
+        expect(row.description).toBeUndefined();
+        expect([...row.title].length).toBeLessThanOrEqual(24);
+      }
+    }
+    expect(rowsOf(ispStep(null, tap("isp:g:subs:ar"), nonce).reply)[0].title).toBe("تجديد Renew");
+  });
+
+  it("does not add a sentence to a confirm", () => {
+    for (const action of ["renew", "resetfup", "inactive", "activate", "showpass", "newuser", "edit"] as const) {
+      const pending: IspPending = { action, kind: "username", stage: "await_confirm", value: "cust1", nonce: "abc123", lang: "ar" };
+      const body = (ispConfirmMessage(pending, "السعر: 17$").interactive as { body: { text: string } }).body.text;
+      expect(body).not.toMatch(/إذا أكّدت|رح تنبعت/);
+    }
+  });
+});
+
 describe("the identifier", () => {
   it("accepts a username and refuses anything that could be something else", () => {
     expect(cleanIdentifier("username", "ankiun120")).toBe("ankiun120");
@@ -203,8 +232,8 @@ describe("the flow", () => {
     });
   });
 
-  it("looks the account up before suspending or activating, and says what the confirm will do", () => {
-    for (const [action, says] of [["inactive", "cuts the customer off"], ["activate", "connect again"]] as const) {
+  it("looks the account up before suspending or activating, and names the action on the confirm", () => {
+    for (const [action, says] of [["inactive", "Suspend account"], ["activate", "Activate account"]] as const) {
       let step = ispStep(null, tap(`isp:a:${action}:en`), nonce);
       expect(step.pending).toMatchObject({ kind: "username", stage: "await_value" });
       step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
@@ -247,7 +276,7 @@ describe("the flow", () => {
     step = ispStep(step.pending, { type: "text", text: "ankiun120" }, nonce);
     const waiting = step.pending!;
     const buttons = (m: ReturnType<typeof ispConfirmMessage>) => (m.interactive as { action: { buttons: { reply: { id: string; title: string } }[] } }).action.buttons;
-    expect(buttons(ispConfirmMessage(waiting, "Price")).map((b) => b.reply.title)).toEqual(["تأكيد", "تغيير السرعة", "إلغاء"]);
+    expect(buttons(ispConfirmMessage(waiting, "Price")).map((b) => b.reply.title)).toEqual(["تأكيد", "تغيير السرعة Speed", "إلغاء"]);
 
     // Asking for the list changes nothing about what is waiting.
     step = ispStep(waiting, tap(buttons(ispConfirmMessage(waiting, "Price"))[1].reply.id), nonce);
@@ -262,7 +291,8 @@ describe("the flow", () => {
     step = ispStep(waiting, tap(rows[0].id), nonce);
     expect(step.run).toEqual({ action: "changeservice", kind: "username", value: "ankiun120", quote: true, service: 9 });
     expect(step.pending?.nonce).not.toBe(waiting.nonce);
-    expect(ispConfirmMessage(step.pending!, "Price").text).toContain("مش تجديد");
+    // Its confirm is headed as a speed change, not as the renewal it came from.
+    expect(ispConfirmMessage(step.pending!, "Price").text).toContain("*العملية:* تغيير السرعة Speed");
     // The renewal's confirm, still on screen, is now dead.
     expect(ispStep(step.pending, tap(ispConfirmId(waiting.nonce)), nonce).run).toBeNull();
     expect(ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce).run).toEqual({
@@ -373,7 +403,7 @@ describe("the flow", () => {
       expect(step.pending?.stage).toBe("await_confirm");
       const shown = ispConfirmMessage(step.pending!, "Price: 17 USD").text;
       expect(shown).toContain("Price: 17 USD");
-      expect(shown).toContain("charges your balance");
+      expect(shown).not.toContain("charges your balance");
       // The quote names the customer as PI spells it, so what was typed is not repeated.
       expect(shown).not.toContain("ankiun120");
       const confirmed = ispStep(step.pending, tap(ispConfirmId(step.pending!.nonce)), nonce);
@@ -504,13 +534,12 @@ describe("edit a customer's details", () => {
     expect(ispAwaitsPassword(typed.pending!)).toBe(false);
   });
 
-  it("shows what is quoted and says confirming saves it, with a cancel rather than a reject", () => {
+  it("shows what is quoted, with a cancel rather than a reject", () => {
     const waiting: IspPending = { action: "edit", kind: "username", stage: "await_confirm", value: "ankiun120", nonce: "abcdef123456", lang: "ar", extra: { field: "phone" } };
     const message = ispConfirmMessage(waiting, "الاسم: Test\nالتلفون: -\nبيصير: 70123456");
     const body = (message.interactive as { body: { text: string } }).body.text;
-    expect(body).toContain("Edit · تعديل البيانات");
+    expect(body).toContain("تعديل البيانات Edit");
     expect(body).toContain("بيصير: 70123456");
-    expect(body).toContain("بينحفظ بـ PI");
     expect((message.interactive as { action: { buttons: { reply: { title: string } }[] } }).action.buttons.map((b) => b.reply.title)).toEqual(["تأكيد", "إلغاء"]);
   });
 
@@ -623,11 +652,11 @@ describe("who lapsed, find by name, recent customers, and the password on reques
     expect(ispStep(asked.pending, { type: "text", text: "  Test   One " }, nonce)).toMatchObject({ run: { action: "find", kind: "name", value: "Test One" }, pending: null });
   });
 
-  it("asks before it shows a password, says it is sent here, and then runs it for that username", () => {
+  it("asks before it shows a password, and then runs it for that username", () => {
     const asked = ispStep(null, tap("isp:c:showpass:ar:cust1"), nonce);
     expect(asked.run).toBeNull();
     expect(asked.pending).toMatchObject({ action: "showpass", stage: "await_confirm", value: "cust1" });
-    expect(JSON.stringify(ispConfirmMessage(asked.pending!))).toContain("رح تنبعت هون بالشات");
+    expect(JSON.stringify(ispConfirmMessage(asked.pending!))).toContain("كلمة السر Password");
     expect(ispStep(asked.pending, tap(`isp:y:${asked.pending!.nonce}`), nonce).run).toEqual({ action: "showpass", kind: "username", value: "cust1" });
     expect(ispStep(asked.pending, tap(`isp:n:${asked.pending!.nonce}`), nonce)).toMatchObject({ run: null, pending: null });
   });
