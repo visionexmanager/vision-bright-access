@@ -90,7 +90,7 @@ export const translationsPart: Record<string, string> = {
   "home.claimPoints": "अपना मुफ़्त ट्रायल शुरू करें",
   "home.highlight.trial": "7 दिन का मुफ़्त सप्ताह",
   "home.highlight.noCard": "क्रेडिट कार्ड की ज़रूरत नहीं",
-  "home.highlight.allFeatures": "सभी फीचर्स शामिल हैं",
+  "home.highlight.allFeatures": "समाचार, समुदाय और सहायक उत्पाद शामिल",
   "home.howTitle": "यह कैसे काम करता है",
   "home.step1": "साइन अप करें",
   "home.step1d": "अपना मुफ़्त खाता बनाएँ और मुफ़्त सप्ताह शुरू करें — कोई भुगतान नहीं। एआई सेवाएँ और अधिक अनुभाग चाहिए तो सब्सक्राइब करें।",

@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "Mulai uji coba gratis",
   "home.highlight.trial": "Minggu gratis 7 hari",
   "home.highlight.noCard": "Tidak perlu kartu kredit",
-  "home.highlight.allFeatures": "Semua fitur termasuk",
+  "home.highlight.allFeatures": "Termasuk berita, komunitas, dan produk bantu",
   "home.howTitle": "Cara Kerjanya",
   "home.step1": "Daftar",
   "home.step1d": "Buat akun gratis Anda dan mulai minggu gratis — tanpa pembayaran. Berlangganan saat Anda ingin layanan AI dan lebih banyak bagian.",

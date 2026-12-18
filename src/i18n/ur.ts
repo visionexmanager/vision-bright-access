@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "اپنا مفت ٹرائل شروع کریں",
   "home.highlight.trial": "7 دن کا مفت ہفتہ",
   "home.highlight.noCard": "کریڈٹ کارڈ کی ضرورت نہیں",
-  "home.highlight.allFeatures": "تمام فیچرز شامل ہیں",
+  "home.highlight.allFeatures": "خبریں، کمیونٹی اور معاون مصنوعات شامل ہیں",
   "home.howTitle": "یہ کیسے کام کرتا ہے",
   "home.step1": "سائن اپ کریں",
   "home.step1d": "اپنا مفت اکاؤنٹ بنائیں اور مفت ہفتہ شروع کریں — کوئی ادائیگی نہیں۔ اے آئی خدمات اور مزید حصے چاہیں تو سبسکرائب کریں۔",

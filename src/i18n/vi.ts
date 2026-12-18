@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "Bắt đầu dùng thử miễn phí",
   "home.highlight.trial": "Tuần miễn phí 7 ngày",
   "home.highlight.noCard": "Không cần thẻ tín dụng",
-  "home.highlight.allFeatures": "Bao gồm tất cả tính năng",
+  "home.highlight.allFeatures": "Bao gồm tin tức, cộng đồng và sản phẩm hỗ trợ",
   "home.howTitle": "Cách thức hoạt động",
   "home.step1": "Đăng ký",
   "home.step1d": "Tạo tài khoản miễn phí và bắt đầu tuần miễn phí — không cần thanh toán. Hãy đăng ký khi bạn muốn dịch vụ AI và nhiều mục hơn.",

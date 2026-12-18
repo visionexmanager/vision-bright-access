@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "무료 체험 시작",
   "home.highlight.trial": "7일 무료 체험 주간",
   "home.highlight.noCard": "신용카드 불필요",
-  "home.highlight.allFeatures": "모든 기능 포함",
+  "home.highlight.allFeatures": "뉴스, 커뮤니티, 보조 제품 포함",
   "home.howTitle": "작동 방식",
   "home.step1": "회원가입",
   "home.step1d": "무료 계정을 만들고 무료 체험 주간을 시작하세요 — 결제는 필요 없습니다. AI 서비스와 더 많은 섹션이 필요하면 가입하세요.",
