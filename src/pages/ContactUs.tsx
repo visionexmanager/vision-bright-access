@@ -56,12 +56,12 @@ const ATTACHMENT_TYPES    = Object.keys(ATTACHMENT_EXTENSIONS);
 const ATTACHMENT_MAX_SIZE = 5 * 1024 * 1024; // matches the storage bucket limit
 
 const requestSchema = z.object({
-  fullName: z.string().trim().min(1).max(100),
+  fullName: z.string().trim().min(1, "This field is required.").max(100),
   email: z.string().trim().email().max(255),
   phone: z.string().trim().max(30).optional(),
-  serviceType: z.string().min(1),
+  serviceType: z.string().min(1, "This field is required."),
   department: z.string().refine(isContactDepartmentId),
-  message: z.string().trim().min(1).max(MESSAGE_MAX),
+  message: z.string().trim().min(1, "This field is required.").max(MESSAGE_MAX),
 });
 
 export default function ContactUs() {
@@ -128,7 +128,7 @@ export default function ContactUs() {
     const parsed = requestSchema.safeParse(form);
     if (!parsed.success) {
       const errs: Record<string, string> = {};
-      parsed.error.errors.forEach((e) => {
+      parsed.error.issues.forEach((e) => {
         if (e.path[0]) errs[String(e.path[0])] = e.message;
       });
       setFieldErrors(errs);

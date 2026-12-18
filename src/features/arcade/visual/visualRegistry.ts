@@ -2,7 +2,8 @@ import type { ArcadeGame } from "../catalog";
 import type { PremiumVisualAsset } from "./types";
 
 export function visualsForGame(game: ArcadeGame): readonly PremiumVisualAsset[] {
-  const isVector = game.image.endsWith(".svg");
+  // Vite inlines a small SVG as a data URI, so the file extension alone is not enough.
+  const isVector = game.image.endsWith(".svg") || game.image.startsWith("data:image/svg+xml");
   const [width, height] = game.slug === "visionopoly" ? [1600,900] : [1920,1080];
   const mimeType = isVector ? "image/svg+xml" as const : "image/webp" as const;
   const source = { src:game.image, width, height, mimeType };
