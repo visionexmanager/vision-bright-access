@@ -1,0 +1,76 @@
+name: Advert voice
+
+# Reads the lines of a promotional video with the server's natural voice (SILMA,
+# cleared for commercial use) and keeps the recordings for one day. Run by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      lines:
+        description: "JSON array of up to 12 lines of public advert text"
+        required: true
+
+permissions:
+  contents: read
+
+# The same group as the voice benchmarks: they all load a model on the server.
+concurrency:
+  group: voice-benchmark
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -uo pipefail
+          for v in HOST USER KEY; do [ -z "${!v}" ] && { echo "::error::Missing secret for $v"; exit 1; }; done
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            BatchMode yes
+            ServerAliveInterval 30
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh target 'echo connected' >/dev/null
+
+      - name: Read the lines
+        env:
+          LINES: ${{ inputs.lines }}
+        run: |
+          set -euo pipefail
+          # Base64, so the text never becomes part of a shell command on the server.
+          encoded=$(printf '%s' "$LINES" | base64 -w0)
+          ssh target "python3 - '$encoded'" < scripts/voice-benchmark/ad-voice.py
+
+      - name: Copy them out
+        run: |
+          mkdir -p voice
+          scp -q 'target:vx-ad-voice/line*.wav' voice/
+          ls -l voice
+
+      - name: Remove the recordings from the server
+        if: always()
+        run: ssh target 'rm -rf ~/vx-ad-voice' || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: advert-voice
+          path: voice/*.wav
+          retention-days: 1
