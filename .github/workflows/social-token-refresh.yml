@@ -53,6 +53,8 @@ jobs:
             exit 1
           fi
           if [ "$(jq -r '.ok' response.json)" != "true" ]; then
-            echo "::error::A Threads token could not be extended or has expired: reconnect it on /admin/social-connections."
+            # Platform names only, so the failure says which account to reconnect.
+            failed=$(jq -r '[(.reports[]? | select(.outcome | test("reconnect_required|refresh_failed|store_failed")) | "threads"), (.oauth2[]? | select(.outcome | test("reconnect_required|refresh_failed")) | .platform)] | unique | join(", ")' response.json)
+            echo "::error::Reconnect on /admin/social-connections: ${failed:-see the report above}."
             exit 1
           fi
