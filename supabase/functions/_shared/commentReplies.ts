@@ -155,7 +155,7 @@ export async function readComments(account: CommentAccount, fetchImpl: CommentFe
   if (account.platform === "facebook") {
     const fields = "permalink_url,comments.order(reverse_chronological).limit(25){id,message,created_time,from{id},comments.limit(25){from{id}}}";
     const res = await get(`${GRAPH_BASE}/${id}/published_posts?limit=${RECENT_POSTS}&fields=${fields}`);
-    if (!res.ok) return res;
+    if ("error" in res) return res;
     for (const post of res.data.data ?? []) {
       for (const c of post.comments?.data ?? []) {
         const answered = (c.comments?.data ?? []).some((r: any) => r.from?.id === account.externalId);
@@ -166,7 +166,7 @@ export async function readComments(account: CommentAccount, fetchImpl: CommentFe
   } else if (account.platform === "instagram") {
     const fields = "permalink,comments.limit(25){id,text,username,timestamp,replies{username}}";
     const res = await get(`${GRAPH_BASE}/${id}/media?limit=${RECENT_POSTS}&fields=${fields}`);
-    if (!res.ok) return res;
+    if ("error" in res) return res;
     const mine = (name: unknown) => String(name ?? "").toLowerCase() === own;
     for (const post of res.data.data ?? []) {
       for (const c of post.comments?.data ?? []) {
@@ -176,12 +176,12 @@ export async function readComments(account: CommentAccount, fetchImpl: CommentFe
     }
   } else if (account.platform === "threads") {
     const posts = await get(`${THREADS_API}/${id}/threads?limit=${RECENT_POSTS}&fields=id,permalink`);
-    if (!posts.ok) return posts;
+    if ("error" in posts) return posts;
     for (const post of posts.data.data ?? []) {
       const res = await get(
         `${THREADS_API}/${encodeURIComponent(post.id)}/replies?fields=id,text,username,timestamp,is_reply_owned_by_me`,
       );
-      if (!res.ok) return res;
+      if ("error" in res) return res;
       for (const c of res.data.data ?? []) {
         if (c.is_reply_owned_by_me === true || String(c.username ?? "").toLowerCase() === own) continue;
         out.push(comment(c.id, c.text, c.timestamp, post.permalink));
@@ -189,14 +189,14 @@ export async function readComments(account: CommentAccount, fetchImpl: CommentFe
     }
   } else {
     const channel = await get(`${YOUTUBE_API}/channels?part=id&mine=true`);
-    if (!channel.ok) return channel;
+    if ("error" in channel) return channel;
     const channelId = String(channel.data.items?.[0]?.id ?? "");
     if (!channelId) return { ok: false, error: "read_failed" };
     const res = await get(
       `${YOUTUBE_API}/commentThreads?part=snippet,replies&order=time&maxResults=50&textFormat=plainText` +
         `&allThreadsRelatedToChannelId=${encodeURIComponent(channelId)}`,
     );
-    if (!res.ok) return res;
+    if ("error" in res) return res;
     const mine = (s: any) => s?.authorChannelId?.value === channelId;
     for (const thread of res.data.items ?? []) {
       const top = thread.snippet?.topLevelComment;
@@ -275,7 +275,7 @@ export async function runCommentReplies(
     };
     reports.push(report);
     const read = await readComments(account, deps.fetchImpl);
-    if (!read.ok) {
+    if ("error" in read) {
       report.read = read.error;
       continue;
     }
