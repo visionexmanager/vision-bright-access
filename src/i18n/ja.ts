@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "無料トライアルを開始",
   "home.highlight.trial": "7日間の無料期間",
   "home.highlight.noCard": "クレジットカード不要",
-  "home.highlight.allFeatures": "すべての機能を含む",
+  "home.highlight.allFeatures": "ニュース・コミュニティ・支援製品を含む",
   "home.howTitle": "仕組み",
   "home.step1": "登録",
   "home.step1d": "無料アカウントを作成して無料期間を開始 — お支払いは不要です。AIサービスやその他のセクションが必要なときに登録してください。",

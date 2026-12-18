@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "Rozpocznij bezpłatny okres próbny",
   "home.highlight.trial": "7-dniowy darmowy tydzień",
   "home.highlight.noCard": "Niepotrzebna karta kredytowa",
-  "home.highlight.allFeatures": "Wszystkie funkcje w zestawie",
+  "home.highlight.allFeatures": "Obejmuje wiadomości, społeczność i produkty wspomagające",
   "home.howTitle": "Jak to działa",
   "home.step1": "Rejestracja",
   "home.step1d": "Załóż darmowe konto i zacznij darmowy tydzień — bez płatności. Wykup plan, gdy chcesz usług AI i więcej sekcji.",

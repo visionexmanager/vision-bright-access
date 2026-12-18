@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "شروع دوره آزمایشی رایگان",
   "home.highlight.trial": "هفته رایگان ۷ روزه",
   "home.highlight.noCard": "نیازی به کارت اعتباری نیست",
-  "home.highlight.allFeatures": "همه ویژگی‌ها شامل است",
+  "home.highlight.allFeatures": "شامل اخبار، انجمن و محصولات کمکی",
   "home.howTitle": "چطور کار می‌کند",
   "home.step1": "ثبت‌نام",
   "home.step1d": "حساب رایگان خود را بسازید و هفته رایگان خود را شروع کنید — بدون پرداخت. هر وقت خدمات هوش مصنوعی و بخش‌های بیشتر خواستید مشترک شوید.",

@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "Start your free trial",
   "home.highlight.trial": "7-day free week",
   "home.highlight.noCard": "No credit card needed",
-  "home.highlight.allFeatures": "All features included",
+  "home.highlight.allFeatures": "News, community and assistive products included",
   "home.howTitle": "How It Works",
   "home.step1": "Sign Up",
   "home.step1d": "Create your free account and start your free week — no payment required. Subscribe when you want AI services and more sections.",

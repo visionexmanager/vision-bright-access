@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "Start je gratis proefperiode",
   "home.highlight.trial": "Gratis week van 7 dagen",
   "home.highlight.noCard": "Geen creditcard nodig",
-  "home.highlight.allFeatures": "Alle functies inbegrepen",
+  "home.highlight.allFeatures": "Met nieuws, community en hulpmiddelen",
   "home.howTitle": "Zo werkt het",
   "home.step1": "Registreren",
   "home.step1d": "Maak je gratis account aan en start je gratis week — zonder betaling. Neem een abonnement als je AI-diensten en meer onderdelen wilt.",

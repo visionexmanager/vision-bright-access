@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "Kostenlose Testphase starten",
   "home.highlight.trial": "7 Tage gratis",
   "home.highlight.noCard": "Keine Kreditkarte erforderlich",
-  "home.highlight.allFeatures": "Alle Funktionen enthalten",
+  "home.highlight.allFeatures": "Mit Nachrichten, Community und Hilfsprodukten",
   "home.howTitle": "So funktioniert’s",
   "home.step1": "Registrieren",
   "home.step1d": "Erstelle dein kostenloses Konto und starte deine Gratiswoche — ohne Zahlung. Abonniere, wenn du KI-Dienste und weitere Bereiche möchtest.",

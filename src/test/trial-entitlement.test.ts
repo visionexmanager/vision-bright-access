@@ -237,7 +237,8 @@ describe("what a trial user sees", () => {
 describe("the same words in every language", () => {
   const LOCALES = ["ar", "bn", "de", "en", "es", "fa", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "ur", "vi", "zh"];
   const KEYS = ["subscriptionGate.trialMessage", "subscriptionGate.subscribe", "planGate.notInTrial",
-    "trial.weekActive", "trial.endsTomorrow", "trial.endsToday", "home.pointsDesc", "home.step1d", "home.highlight.trial"];
+    "trial.weekActive", "trial.endsTomorrow", "trial.endsToday", "home.pointsDesc", "home.step1d", "home.highlight.trial",
+    "home.highlight.allFeatures"];
   const valueOf = (locale: string, key: string): string | undefined => {
     for (const file of [`src/i18n/${locale}.ts`, `src/i18n/chunks/${locale}.ts`]) {
       if (!existsSync(file)) continue;
@@ -247,7 +248,7 @@ describe("the same words in every language", () => {
     return undefined;
   };
 
-  it("all nine strings exist in all twenty locales", () => {
+  it("all ten strings exist in all twenty locales", () => {
     for (const locale of LOCALES) for (const key of KEYS) {
       expect(valueOf(locale, key), `${locale} ${key}`).toBeTruthy();
     }
@@ -261,6 +262,15 @@ describe("the same words in every language", () => {
     for (const locale of LOCALES) for (const key of ["trial.weekActive", "trial.endsTomorrow", "trial.endsToday", "home.pointsDesc", "home.step1d"]) {
       const value = valueOf(locale, key) ?? "";
       expect(value, `${locale} ${key}`).not.toMatch(/every section is open|access to all features|30-day|30 días|30 Tage|30 jours/i);
+    }
+  });
+
+  // The checklist beside the free week once read "All features included" on the home and signup pages.
+  it("the checklist names what the free week opens, in step with trial_sections()", () => {
+    expect(valueOf("en", "home.highlight.allFeatures")).toBe("News, community and assistive products included");
+    for (const locale of LOCALES) {
+      expect(valueOf(locale, "home.highlight.allFeatures"), locale)
+        .not.toMatch(/all features|جميع الميزات|Alle Funktionen|todas las funciones|Toutes les fonctionnalités|すべての機能|全部功能/i);
     }
   });
 
