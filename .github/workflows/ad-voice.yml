@@ -50,6 +50,15 @@ jobs:
           chmod 600 ~/.ssh/config
           ssh target 'echo connected' >/dev/null
 
+      # The same secret the voice service was started with, written for this run only.
+      - name: Hand over the service token
+        env:
+          TOKEN: ${{ secrets.PROCESSOR_TOKEN }}
+        run: |
+          set -euo pipefail
+          [ -n "$TOKEN" ] || { echo "::error::Missing secret for TOKEN"; exit 1; }
+          printf 'TTS_TOKEN=%s\n' "$TOKEN" | ssh target 'umask 077 && cat > ~/.vx-ad-voice.env'
+
       - name: Read the lines
         env:
           LINES: ${{ inputs.lines }}
@@ -65,9 +74,9 @@ jobs:
           scp -q 'target:vx-ad-voice/line*.wav' voice/
           ls -l voice
 
-      - name: Remove the recordings from the server
+      - name: Remove the token and recordings from the server
         if: always()
-        run: ssh target 'rm -rf ~/vx-ad-voice' || true
+        run: ssh target 'rm -rf ~/vx-ad-voice ~/.vx-ad-voice.env' || true
 
       - uses: actions/upload-artifact@v4
         with:
