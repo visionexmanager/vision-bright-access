@@ -4879,7 +4879,7 @@ export const translations: Record<string, string> = {
   "sim.noc.incident.chooseResponse": "اختر الرد:",
   "home.highlight.trial": "أسبوع مجاني لمدة 7 أيام",
   "home.highlight.noCard": "بدون بطاقة ائتمان",
-  "home.highlight.allFeatures": "جميع الميزات مشمولة",
+  "home.highlight.allFeatures": "تشمل الأخبار والمجتمع والمنتجات المساعدة",
   "community.opening": "يفتح قريباً…",
   "services.tagNews": "إخبارية",
   "services.tagGulf": "خليجية",

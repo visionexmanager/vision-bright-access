@@ -90,7 +90,7 @@ export const translationsPart: Record<string, string> = {
   "home.claimPoints": "Начать бесплатный пробный период",
   "home.highlight.trial": "Бесплатная неделя — 7 дней",
   "home.highlight.noCard": "Не нужна кредитная карта",
-  "home.highlight.allFeatures": "Включены все функции",
+  "home.highlight.allFeatures": "Включены новости, сообщество и вспомогательные товары",
   "home.howTitle": "Как это работает",
   "home.step1": "Регистрация",
   "home.step1d": "Создайте бесплатный аккаунт и начните бесплатную неделю — без оплаты. Оформите подписку, когда понадобятся ИИ-сервисы и другие разделы.",

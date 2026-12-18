@@ -95,7 +95,7 @@ export const translations: Record<string, string> = {
   "home.claimPoints": "Ücretsiz denemenizi başlatın",
   "home.highlight.trial": "7 günlük ücretsiz hafta",
   "home.highlight.noCard": "Kredi kartı gerekmez",
-  "home.highlight.allFeatures": "Tüm özellikler dahil",
+  "home.highlight.allFeatures": "Haberler, topluluk ve yardımcı ürünler dahil",
   "home.howTitle": "Nasıl Çalışır",
   "home.step1": "Kaydol",
   "home.step1d": "Ücretsiz hesabınızı oluşturun ve ücretsiz haftanızı başlatın — ödeme gerekmez. Yapay zekâ hizmetleri ve daha fazla bölüm istediğinizde abone olun.",
