@@ -28,7 +28,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { defaultAdapters } from "../_shared/publishing/adapters.ts";
 import { metaAdapters, type PublishFetch } from "../_shared/publishing/metaAdapters.ts";
 import { runPublishBatch } from "../_shared/publishing/runner.ts";
-import { reportPublishRun, runDailyProposals } from "../_shared/ownerContentActions.ts";
+import { ownerTarget, reportPublishRun, runDailyProposals } from "../_shared/ownerContentActions.ts";
+import { answerComments } from "../_shared/commentRepliesRun.ts";
 import type {
   ClaimResult,
   Platform,
@@ -245,6 +246,24 @@ Deno.serve(async (req) => {
     // Without it no grant can be decrypted, so every attempt would refuse at
     // readiness. Saying so once is more useful than ten identical refusals.
     return json({ ok: false, error: "encryption_key_missing", attempts: [] }, 503);
+  }
+
+  // ── Replies to public comments ─────────────────────────────────────────
+  // Counts and codes only in the response; comment text never leaves here
+  // except to the owner.
+  if (body.action === "reply_comments") {
+    try {
+      const service = serviceClient();
+      const report = await answerComments(
+        service,
+        await resolveTokens(service, encryptionKey),
+        { token: env("WHATSAPP_TOKEN"), phoneNumberId: env("WHATSAPP_PHONE_NUMBER_ID") },
+        () => ownerTarget(service, { evenIfProposalsOff: true }),
+      );
+      return json({ ok: true, ...report });
+    } catch {
+      return json({ ok: false, error: "internal_error" }, 500);
+    }
   }
 
   try {

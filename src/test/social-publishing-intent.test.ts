@@ -1252,9 +1252,16 @@ describe("the publishing surface is exactly one worker", () => {
     // renaming it out of the pattern would have passed this test while leaving
     // the real invariant unguarded.
     expect(workflows.filter((f) => /publish|social|reap/i.test(f)).sort())
-      .toEqual(["social-accounts-check.yml", "social-publish-cron.yml", "social-publish-inspect.yml", "social-token-refresh.yml"]);
+      .toEqual(["social-accounts-check.yml", "social-comment-replies.yml", "social-publish-cron.yml", "social-publish-inspect.yml", "social-token-refresh.yml"]);
 
-    // The fourth file extends Threads tokens and posts nothing: it talks to
+    // The comment replies reach the worker, but only to answer comments: the one
+    // body it sends names that action and a platform no publish slot can have.
+    const replies = readFileSync(".github/workflows/social-comment-replies.yml", "utf8");
+    expect(replies.match(/-d '[^']*'/g)).toEqual([`-d '{"action":"reply_comments","platform":"none"}'`]);
+    expect(replies).not.toMatch(/graph\.facebook|graph\.threads/);
+    expect(readFileSync("supabase/functions/social-publish/index.ts", "utf8")).toMatch(/body\.action === "reply_comments"[\s\S]*?return json/);
+
+    // The fifth file extends Threads tokens and posts nothing: it talks to
     // social-oauth, never to the publishing worker.
     const refresh = readFileSync(".github/workflows/social-token-refresh.yml", "utf8");
     expect(refresh).not.toMatch(/functions\/v1\/social-publish/);
