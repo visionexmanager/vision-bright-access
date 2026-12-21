@@ -25680,6 +25680,31 @@ export type Database = {
         }
         Relationships: []
       }
+      social_comment_replies: {
+        Row: {
+          comment_id: string
+          created_at: string
+          outcome: string
+          platform: string
+          reply_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comment_id: string
+          created_at?: string
+          outcome?: string
+          platform: string
+          reply_id?: string | null
+        }
+        Update: {
+          comment_id?: string
+          created_at?: string
+          outcome?: string
+          platform?: string
+          reply_id?: string | null
+        }
+        Relationships: []
+      }
       social_publications: {
         Row: {
           account_id: string
