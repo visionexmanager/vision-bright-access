@@ -151,6 +151,7 @@ export const EDGE_POLICY: Readonly<Record<string, EdgePolicy>> = {
   "text-tools-generate": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
   "trial-billing": { cls: "C", guard: "cron", trial: false, note: "Scheduled trial reminders and expiry e-mails." },
   "tv-stream-token": { cls: "B", guard: "token", trial: false, note: "Redeems a 64-character short-lived token minted for a signed-in account; expiry and the TV subscription are re-checked on use. No token, no stream URL." },
+  "voice-license": { cls: "C", guard: "none", trial: true, note: "Public by design: the Visionex Voice installer has no account. Acts only on the licence whose 64-bit code is presented; binds one computer and returns a signed activation." },
   "tv-validate-stream": { cls: "B", guard: "cron", trial: false, note: "Scheduled stream-availability probe; requires CRON_SECRET." },
   "video-studio": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
   "voice-studio": { cls: "D", guard: "ai_gate", trial: false, note: "Subscription gate runs before the provider call." },
