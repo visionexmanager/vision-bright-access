@@ -232,6 +232,24 @@ expect("free replies: still refused after 23 hours", (await call("chat_free_repl
 await age(25);
 expect("free replies: the window resets after a day", (await call("chat_free_reply_allow", "whatsapp", "96170888888")) === true);
 
+// ── Free daily services
+const free = readFileSync("supabase/migrations/20261221000000_whatsapp_free_services.sql", "utf8");
+await db.exec(free);
+await db.exec(free); // re-runnable
+const S = "96170777777";
+expect("free service: first turn taken", (await call("free_service_take", S, "news", 1)) === "ok");
+expect("free service: first refusal is told", (await call("free_service_take", S, "news", 1)) === "used_first");
+expect("free service: later refusals are silent", (await call("free_service_take", S, "news", 1)) === "used_silent");
+expect("free service: another service is separate", (await call("free_service_take", S, "radio", 3)) === "ok");
+await db.query("select public.free_service_release($1, $2)", [S, "radio"]);
+expect("free service: a released turn is not counted", (await call("free_service_used", S)).radio === 0);
+await db.query("update public.free_service_uses set day = day - 1 where subject=$1", [S]);
+expect("free service: a new day starts again", (await call("free_service_take", S, "news", 1)) === "ok");
+for (const sig of ["public.free_service_take(text,text,integer)", "public.free_service_release(text,text)", "public.free_service_used(text)"]) {
+  const who = async (role) => (await db.query("select has_function_privilege($1, $2, 'execute') as v", [role, sig])).rows[0].v;
+  expect(`${sig}: service_role only`, (await who("service_role")) && !(await who("anon")) && !(await who("authenticated")));
+}
+
 // ── One-hour memory
 const Q = "96170123456";
 expect("memory: empty for a stranger", Object.keys(await call("chat_memory_get", "whatsapp", Q)).length === 0);

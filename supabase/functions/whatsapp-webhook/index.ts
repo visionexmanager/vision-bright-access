@@ -205,6 +205,7 @@ import { runChatSignupTurn, signupOfferText } from "../_shared/chatSignup.ts";
 import { smartFreeReply } from "../_shared/chatFreeMemory.ts";
 import { isFieldValue, languageFor, signupLanguage } from "../_shared/chatLanguage.ts";
 import { runTrialLane } from "../_shared/whatsappTrialLane.ts";
+import { type FreeServiceDeps, runFreeServiceTurn, sendAdviceWithMenu } from "../_shared/whatsappFreeServices.ts";
 import {
   formatWeather,
   parseWeatherRequest,
@@ -2975,6 +2976,29 @@ Deno.serve(async (req) => {
             return data === true;
           };
           let laneAnswered = false;
+          const freeDeps: FreeServiceDeps = {
+            db,
+            subject: incoming.from,
+            language: gateLanguage as Language,
+            say: sendPlain,
+            sendMenu: async (menu) => {
+              await sendTappable(delivery, menu);
+            },
+            adviceAllowed,
+            cached: viaCache,
+            localPlace: (name) => lookupLocalPlace(service(), name, gateLanguage as Language),
+            sendSongPreview: async (url) => {
+              const audio = await fetchAudio(url).catch(() => null);
+              if (!audio || !token || !phoneNumberId) return;
+              const delivered = await deliverAsset({
+                phoneNumberId,
+                token,
+                to: incoming.from,
+                asset: { bytes: audio.bytes, mimeType: audio.mimeType, fileName: "visionex-song" },
+              });
+              log("asset_delivery", { flow: "song", ...deliveryLogFields(delivered, "bytes", audio.mimeType) });
+            },
+          };
           // The free week's one montage of each kind. Only a real refusal, never
           // a silenced or human-owned number; it takes the studio's messages and
           // nothing else, and reaches no model (see whatsappMontageTrial.ts).
@@ -3159,13 +3183,19 @@ Deno.serve(async (req) => {
                 if (turn.after) await turn.after();
                 continue;
               }
+              // A free service ("2 Beirut", "news"), each a few times a day.
+              if (!accountTurn && await runFreeServiceTurn(freeDeps, incoming.text)) {
+                log("free_service", { outcome: "handled" });
+                continue;
+              }
               // Not a sign-up message: a fixed, free answer that ends with the
               // plans and how to sign up here. No model, no speech, no search.
               if (!accountTurn) {
                 if (await adviceAllowed()) {
                   // Remembers the last hour (what they like, who it is for) so the talk is sequential.
                   const free = await smartFreeReply((fn, args) => db.rpc(fn, args), "whatsapp", incoming.from, incoming.text, gateLanguage);
-                  await sendPlain(
+                  await sendAdviceWithMenu(
+                    freeDeps,
                     free.topic === "fallback" && verdict === "blocked_first_notice" ? signupOfferText(gateLanguage) : free.body,
                   );
                   log("free_reply", { outcome: free.topic });
@@ -3184,7 +3214,12 @@ Deno.serve(async (req) => {
             (verdict === "blocked_first_notice" || verdict === "blocked_silent") &&
             !assistantIsSilenced(existing as Record<string, unknown> | null, Date.now())
           ) {
-            if (await adviceAllowed()) await sendPlain(subscriptionRequiredNotice(gateLanguage));
+            // A tapped row of the free list is a free service, not a refusal.
+            if (incoming.selection && await runFreeServiceTurn(freeDeps, null, incoming.selection)) {
+              log("free_service", { outcome: "handled" });
+            } else if (await adviceAllowed()) {
+              await sendAdviceWithMenu(freeDeps, subscriptionRequiredNotice(gateLanguage));
+            }
           }
           if (accountTurn) {
             gateAccountOnly = true;
