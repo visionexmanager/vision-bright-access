@@ -66,6 +66,20 @@ describe("free services for a sender without a paid plan", () => {
     }
   });
 
+  it("hands a chosen plan to the owner's chat, with nothing about the sender in the link", async () => {
+    expect(parseFreeServiceAsk(null, "en", "free.subscribe")).toBe("plans");
+    expect(parseFreeServiceAsk(null, "en", "free.plan.pro")).toEqual({ plan: "pro" });
+    const { deps, said } = setup("ok");
+    deps.db.from = (table: string) => {
+      const row = table === "billing_plans" ? { name: "Pro", price_monthly_usd: 10 } : { value: "+96170000001" };
+      const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: row }) };
+      return q;
+    };
+    await runFreeServiceTurn(deps, null, "free.plan.pro");
+    expect(said[0]).toContain("https://wa.me/96170000001?text=Visionex%3A%20Pro");
+    expect(said[0]).not.toContain(deps.subject);
+  });
+
   it("answers a result and keeps the turn", async () => {
     const { deps, said, rpcs } = setup("ok", [article]);
     expect(await runFreeServiceTurn(deps, "news")).toBe(true);
