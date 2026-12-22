@@ -33,6 +33,8 @@ function setup(take: string, rows: unknown[] = []) {
     localPlace: async () => null,
     sendMenu: async () => {},
     sendSongPreview: async () => {},
+    orderFiled: async () => {},
+    signupOffer: () => "SIGNUP",
   };
   return { deps, said, rpcs };
 }
@@ -66,18 +68,36 @@ describe("free services for a sender without a paid plan", () => {
     }
   });
 
-  it("hands a chosen plan to the owner's chat, with nothing about the sender in the link", async () => {
+  it("asks how to pay, then files the order and links the owner's chat", async () => {
     expect(parseFreeServiceAsk(null, "en", "free.subscribe")).toBe("plans");
     expect(parseFreeServiceAsk(null, "en", "free.plan.pro")).toEqual({ plan: "pro" });
+    expect(parseFreeServiceAsk(null, "en", "free.pay.pro.omt")).toEqual({ plan: "pro", method: "omt" });
     const { deps, said } = setup("ok");
+    const filed: string[] = [];
+    deps.orderFiled = async (reference) => void filed.push(reference);
+    deps.db.rpc = async (fn: string) => ({
+      data: fn === "create_chat_subscription_order" ? { status: "ok", reference: "VX-AB12CD" } : "ok",
+      error: null,
+    });
     deps.db.from = (table: string) => {
-      const row = table === "billing_plans" ? { name: "Pro", price_monthly_usd: 10 } : { value: "+96170000001" };
+      const row = table === "billing_plans" ? { name: "Pro" } : { value: "+96170000001" };
       const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: row }) };
       return q;
     };
-    await runFreeServiceTurn(deps, null, "free.plan.pro");
-    expect(said[0]).toContain("https://wa.me/96170000001?text=Visionex%3A%20Pro");
+    await runFreeServiceTurn(deps, null, "free.pay.pro.omt");
+    expect(filed).toEqual(["VX-AB12CD"]);
+    expect(said[0]).toContain("https://wa.me/96170000001?text=Visionex%20VX-AB12CD");
     expect(said[0]).not.toContain(deps.subject);
+  });
+
+  it("files nothing for a number with no account, and offers one", async () => {
+    const { deps, said } = setup("ok");
+    deps.db.rpc = async (fn: string) => ({
+      data: fn === "create_chat_subscription_order" ? { status: "no_account" } : "ok",
+      error: null,
+    });
+    await runFreeServiceTurn(deps, null, "free.pay.pro.card");
+    expect(said[0]).toContain("SIGNUP");
   });
 
   it("answers a result and keeps the turn", async () => {

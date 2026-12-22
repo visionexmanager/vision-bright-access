@@ -167,3 +167,21 @@ describe("the wiring", () => {
     expect(read("supabase/config.toml")).not.toContain("subscription-order-notify");
   });
 });
+
+describe("changing an order before approving it", () => {
+  it("offers edit as the third button and reads only exact edit taps", async () => {
+    const real = await import("../../supabase/functions/_shared/subscriptionOrderNotices");
+    const message = real.ownerOrderMessage({ reference_code: "VX-AB12CD", plan_id: "pro", months: 3, price_usd: 30, payment_method: "omt" });
+    const buttons = (message.interactive as unknown as { action: { buttons: Array<{ reply: { id: string; title: string } }> } }).action.buttons;
+    expect(buttons.map((b) => b.reply.title)).toEqual(["موافقة", "إلغاء", "تعديل"]);
+    expect(real.parseOrderEdit(buttons[2].reply.id)).toEqual({ kind: "menu", reference: "VX-AB12CD" });
+    expect(real.parseOrderButton(buttons[2].reply.id)).toBeNull();
+    expect(real.parseOrderEdit("order:plan:VX-AB12CD:basic")).toEqual({ kind: "plan", reference: "VX-AB12CD", plan: "basic" });
+    expect(real.parseOrderEdit("order:months:VX-AB12CD:6")).toEqual({ kind: "months", reference: "VX-AB12CD", months: 6 });
+    for (const bad of ["order:plan:VX-AB12CD", "order:edit:VX-AB12CD:pro", "order:months:VX-AB12CD:pro", "order:plan:VX-AB12CD:6"]) {
+      expect(real.parseOrderEdit(bad), bad).toBeNull();
+    }
+    const list = real.ownerOrderEditMessage("VX-AB12CD", [{ id: "basic", name: "Basic" }]);
+    expect(list.text).toContain("VX-AB12CD");
+  });
+});

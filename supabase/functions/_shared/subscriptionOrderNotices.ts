@@ -79,6 +79,45 @@ export function orderButtonId(approve: boolean, reference: string): string {
   return `${ORDER_BUTTON_PREFIX}${approve ? "approve" : "reject"}:${reference}`;
 }
 
+// Changing a pending order before approving it: the plan or the months.
+const EDIT_ID = /^order:(edit|plan|months):(VX-[0-9A-F]{6})(?::([a-z_]{2,20}|1|3|6|12))?$/;
+
+export type OrderEdit =
+  | { kind: "menu"; reference: string }
+  | { kind: "plan"; reference: string; plan: string }
+  | { kind: "months"; reference: string; months: number };
+
+export function parseOrderEdit(id: string | null | undefined): OrderEdit | null {
+  const match = EDIT_ID.exec(id ?? "");
+  if (!match) return null;
+  const [, kind, reference, value] = match;
+  if (kind === "edit") return value ? null : { kind: "menu", reference };
+  if (!value) return null;
+  if (kind === "plan") return /^[a-z_]+$/.test(value) ? { kind: "plan", reference, plan: value } : null;
+  return /^\d+$/.test(value) ? { kind: "months", reference, months: Number(value) } : null;
+}
+
+/** The choices for a pending order, as a list: each plan on sale, then each duration. */
+export function ownerOrderEditMessage(reference: string, plans: Array<{ id: string; name: string | null }>): Tappable {
+  const rows = [
+    ...plans.slice(0, 6).map((p) => ({
+      id: `${ORDER_BUTTON_PREFIX}plan:${reference}:${p.id}`,
+      title: planLabel(p.id, p.name, "ar").slice(0, 24),
+    })),
+    ...[1, 3, 6, 12].map((m) => ({ id: `${ORDER_BUTTON_PREFIX}months:${reference}:${m}`, title: monthsLabel(m, "ar") })),
+  ].slice(0, 10);
+  const body = `تعديل الطلب ${reference}: اختر الخطة أو المدة.`;
+  return {
+    interactive: {
+      type: "list",
+      header: { type: "text", text: "تعديل الطلب" },
+      body: { text: body },
+      action: { button: "اختر", sections: [{ title: "الخيارات", rows }] },
+    },
+    text: [body, ...rows.map((r) => `• ${r.title}`)].join("\n"),
+  };
+}
+
 /** The decision a button id carries, or null for anything that is not exactly one. */
 export function parseOrderButton(id: string | null | undefined): { approve: boolean; reference: string } | null {
   const match = BUTTON_ID.exec(id ?? "");
@@ -113,7 +152,7 @@ export function ownerOrderMessage(order: OrderSummary): Tappable {
     `${plan} — ${monthsLabel(order.months, "ar")}`,
     `المبلغ: $${Number(order.price_usd).toFixed(2)} عبر ${method}`,
     "",
-    "اضغط «موافقة» بعد وصول المبلغ، أو «رفض».",
+    "اضغط «موافقة» بعد وصول المبلغ، أو «تعديل»، أو «إلغاء».",
   ];
   return {
     interactive: {
@@ -122,7 +161,8 @@ export function ownerOrderMessage(order: OrderSummary): Tappable {
       action: {
         buttons: [
           { type: "reply", reply: { id: orderButtonId(true, order.reference_code), title: "موافقة" } },
-          { type: "reply", reply: { id: orderButtonId(false, order.reference_code), title: "رفض" } },
+          { type: "reply", reply: { id: orderButtonId(false, order.reference_code), title: "إلغاء" } },
+          { type: "reply", reply: { id: `${ORDER_BUTTON_PREFIX}edit:${order.reference_code}`, title: "تعديل" } },
         ],
       },
     },
