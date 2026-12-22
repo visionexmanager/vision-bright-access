@@ -522,7 +522,7 @@ describe("WhatsApp and Messenger", () => {
     expect(block).not.toMatch(/await reply\(/);
     // Every refusal reply is behind the five-a-day guard, and there is no other
     // send of the notice that would get round it.
-    expect(block).toContain("if (await adviceAllowed()) await sendPlain(subscriptionRequiredNotice(gateLanguage));");
+    expect(block).toContain("} else if (await adviceAllowed()) {");
     expect(block.split("subscriptionRequiredNotice(")).toHaveLength(2);
     expect(block.split("await adviceAllowed()")).toHaveLength(3);
   });

@@ -377,7 +377,7 @@ describe("the WhatsApp flows that deliver a file all go through it", () => {
     for (const flow of ["convert", "montage", "audiobook", "translate", "song", "document"]) {
       expect(webhook, flow).toContain(`log("asset_delivery", { flow: "${flow}", ...deliveryLogFields(`);
     }
-    expect(webhook.match(/await deliverAsset\(\{/g)).toHaveLength(6);
+    expect(webhook.match(/await deliverAsset\(\{/g)).toHaveLength(7);
   });
 
   it("no longer uploads or sends a file any other way", () => {
