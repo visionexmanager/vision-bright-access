@@ -31,8 +31,13 @@ export const FREE_LIMITS: Record<FreeService, number> = {
 
 /** Times a day the list itself can be asked for. */
 export const MENU_LIMIT = 10;
+/** Looking at plans and asking for the payment chat: a loop guard, not a quota. */
+export const SUBSCRIBE_LIMIT = 20;
 
-export type FreeServiceAsk = "menu" | { service: FreeService; argument: string };
+export type FreeServiceAsk = "menu" | "plans" | { plan: string } | { service: FreeService; argument: string };
+
+/** A tapped plan. Subscribing is manual: the tap answers with a chat to the owner. */
+export const PLAN_ID_PREFIX = "free.plan.";
 
 export const FREE_ID_PREFIX = "free.";
 
@@ -50,6 +55,8 @@ export function parseFreeServiceAsk(
   selection?: string | null,
 ): FreeServiceAsk | null {
   if (selection) {
+    if (selection === FREE_ID_PREFIX + "subscribe") return "plans";
+    if (selection.startsWith(PLAN_ID_PREFIX)) return { plan: selection.slice(PLAN_ID_PREFIX.length) };
     const service = FREE_SERVICES.find((s) => selection === FREE_ID_PREFIX + s);
     return service ? { service, argument: "" } : null;
   }
@@ -57,6 +64,9 @@ export function parseFreeServiceAsk(
   if (!raw || raw.length > 120) return null;
   if (["menu", "قائمة", "القائمة", freeServiceSay("button", language).toLowerCase()].includes(raw.toLowerCase())) {
     return "menu";
+  }
+  if (["subscribe", "اشتراك", freeServiceSay("subscribe", language).toLowerCase()].includes(raw.toLowerCase())) {
+    return "plans";
   }
   for (const service of FREE_SERVICES) {
     const argument = startsWithName(raw, freeServiceSay(service, language), language);
@@ -92,6 +102,11 @@ export function freeServiceMenu(
       title: freeServiceSay(service, language).slice(0, LIST_LIMITS.rowTitle),
       description: freeServiceSay(state, language) + left,
     };
+  });
+  rows.push({
+    id: FREE_ID_PREFIX + "subscribe",
+    title: freeServiceSay("subscribe", language),
+    description: freeServiceSay("choosePlan", language).slice(0, LIST_LIMITS.rowDescription),
   });
   const title = freeServiceSay("title", language);
   const button = freeServiceSay("button", language).slice(0, LIST_LIMITS.button);
@@ -273,6 +288,47 @@ export async function sendAdviceWithMenu(deps: FreeServiceDeps, advice: string):
   await deps.sendMenu(freeServiceMenu(deps.language, await usage(deps), advice));
 }
 
+/** The plans on sale, as a list; the price is read from the same table the site reads. */
+async function sendPlans(deps: FreeServiceDeps): Promise<void> {
+  const { data, error } = await deps.db.from("billing_plans")
+    .select("id, name, price_monthly_usd")
+    .eq("is_active", true).gt("price_monthly_usd", 0).order("sort_order", { ascending: true });
+  const plans = (error ? [] : data ?? []) as { id: string; name: string; price_monthly_usd: number }[];
+  if (plans.length === 0) return await deps.say(`${freeServiceSay("failed", deps.language)} ${PRICING_URL}`);
+  const rows = plans.slice(0, LIST_LIMITS.rows).map((plan) => ({
+    id: PLAN_ID_PREFIX + plan.id,
+    title: plan.name.slice(0, LIST_LIMITS.rowTitle),
+    description: `${Number(plan.price_monthly_usd)} ${freeServiceSay("perMonth", deps.language)}`,
+  }));
+  const label = freeServiceSay("subscribe", deps.language);
+  const body = freeServiceSay("choosePlan", deps.language);
+  await deps.sendMenu({
+    interactive: {
+      type: "list",
+      header: { type: "text", text: label },
+      body: { text: body },
+      action: { button: label, sections: [{ title: label, rows }] },
+    },
+    text: [body, ...rows.map((r) => `• ${r.title}: ${r.description}`), PRICING_URL].join("\n"),
+  });
+}
+
+/** A chat with the owner, the plan already written. Never a name, email or number of the sender. */
+async function sendPayLink(deps: FreeServiceDeps, planId: string): Promise<void> {
+  const [{ data: plan }, { data: setting }] = await Promise.all([
+    deps.db.from("billing_plans").select("name, price_monthly_usd").eq("id", planId).eq("is_active", true).maybeSingle(),
+    deps.db.from("site_settings").select("value").eq("key", "subscription_payment_whatsapp").maybeSingle(),
+  ]);
+  const number = String(setting?.value ?? "").replace(/\D/g, "");
+  if (!plan || number.length < 8) return await deps.say(`${freeServiceSay("failed", deps.language)} ${PRICING_URL}`);
+  const message = `Visionex: ${plan.name} (${Number(plan.price_monthly_usd)} USD)`;
+  await deps.say(
+    freeServiceSay("pay", deps.language)
+      .replace("{plan}", plan.name)
+      .replace("{link}", `https://wa.me/${number}?text=${encodeURIComponent(message)}`),
+  );
+}
+
 /** Whether the message was a free-service turn (answered, or deliberately not). */
 export async function runFreeServiceTurn(
   deps: FreeServiceDeps,
@@ -292,6 +348,13 @@ export async function runFreeServiceTurn(
     // Its own allowance, so the list stays reachable after the advice is spent.
     if ((await take("menu", MENU_LIMIT)).data === "ok") {
       await deps.sendMenu(freeServiceMenu(deps.language, await usage(deps)));
+    }
+    return true;
+  }
+
+  if (ask === "plans" || "plan" in ask) {
+    if ((await take("subscribe", SUBSCRIBE_LIMIT)).data === "ok") {
+      await (ask === "plans" ? sendPlans(deps) : sendPayLink(deps, ask.plan));
     }
     return true;
   }
