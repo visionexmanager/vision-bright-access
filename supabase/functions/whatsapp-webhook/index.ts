@@ -202,6 +202,9 @@ import {
   subscriptionRequiredNotice,
 } from "../_shared/whatsappEntitlements.ts";
 import { isAuthorized, PRICING_URL, requireActiveSubscription } from "../_shared/subscriptionGate.ts";
+import {
+  asksForVoice, ownerVoiceRequest, parseVoiceCommand, parseVoiceDecision, VOICE_BUY_ID, VOICE_URL, voiceOffer, voiceText,
+} from "../_shared/voiceSales.ts";
 import { runChatSignupTurn, signupOfferText } from "../_shared/chatSignup.ts";
 import { smartFreeReply } from "../_shared/chatFreeMemory.ts";
 import { isFieldValue, languageFor, signupLanguage } from "../_shared/chatLanguage.ts";
@@ -1789,6 +1792,34 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Visionex Voice: the owner approves a sale, frees a code or stops one.
+      const voiceDecision = parseVoiceDecision(incoming.selection);
+      const voiceCommand = parseVoiceCommand(incoming.text);
+      if ((voiceDecision || voiceCommand) && isOwner(incoming.from, configuredOwner)) {
+        const say = async (to: string, body: string) => {
+          if (token && phoneNumberId) await sendWhatsAppText({ phoneNumberId, token, to, body });
+        };
+        const actor = await ownerActorId(db);
+        const { data } = voiceDecision
+          ? await db.rpc("voice_decide", { _reference: voiceDecision.reference, _approve: voiceDecision.approve, _actor_id: actor })
+          : await db.rpc("voice_manage", { _reference: voiceCommand!.reference, _action: voiceCommand!.action, _actor_id: actor });
+        const done = data as { ok?: boolean; approved?: boolean; renewed?: boolean; wa_phone?: string; code?: string } | null;
+        if (!done?.ok) {
+          await say(incoming.from, "تعذّر تنفيذ طلب الصوت. يمكن سبق البتّ فيه.");
+          continue;
+        }
+        if (voiceDecision && done.wa_phone) {
+          // The buyer's own language, from their conversation.
+          const { data: buyer } = await db.from("whatsapp_conversations").select("preferred_language")
+            .eq("wa_phone", done.wa_phone).maybeSingle();
+          const language = (buyer?.preferred_language as string | undefined) ?? "ar";
+          const key = !done.approved ? "rejected" : done.renewed ? "renewed" : "approved";
+          await say(done.wa_phone, voiceText(language, key, { code: done.code ?? "", url: VOICE_URL }));
+        }
+        await say(incoming.from, "تم.");
+        continue;
+      }
+
       // The owner's ISP desk: `/isp`, and the free text that answers it.
       if (incoming.text && isOwner(incoming.from, configuredOwner)) {
         const ispTyped = parseIspTyped(incoming.text);
@@ -2960,6 +2991,31 @@ Deno.serve(async (req) => {
       // text: a subscriber whose number is not linked yet has no other way
       // past the gate, and that flow reaches no model and no paid provider.
       // `gateAccountOnly` then ends the delivery right after the account flow.
+      // Visionex Voice is bought on its own, so anyone may ask, subscriber or not.
+      if (
+        (incoming.selection === VOICE_BUY_ID || (!incoming.media && asksForVoice(incoming.text))) &&
+        !assistantIsSilenced(existing as Record<string, unknown> | null, Date.now()) &&
+        token && phoneNumberId
+      ) {
+        const dest = { phoneNumberId, token, to: incoming.from };
+        const preferred = existing?.preferred_language as string | null | undefined;
+        const language = isSupportedLanguage(preferred) ? preferred : answerLanguage;
+        if (incoming.selection === VOICE_BUY_ID) {
+          const { data } = await db.rpc("voice_request", { _wa_phone: incoming.from });
+          const filed = data as { status?: string; reference?: string } | null;
+          if (filed?.reference) {
+            await sendWhatsAppText({ ...dest, body: voiceText(language, "received", { ref: filed.reference }) });
+            if (filed.status === "new" && configuredOwner) {
+              await sendTappable({ ...dest, to: configuredOwner }, ownerVoiceRequest(filed.reference, incoming.from));
+            }
+          }
+        } else {
+          await sendTappable(dest, voiceOffer(language));
+        }
+        log("voice_sale", { outcome: incoming.selection ? "requested" : "offered" });
+        continue;
+      }
+
       stage = "subscription_gate";
       let gateAccountOnly = false;
       {
