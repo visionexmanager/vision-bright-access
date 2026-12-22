@@ -14,8 +14,10 @@ await db.exec(`
   CREATE FUNCTION public.has_role(_user_id uuid, _role public.app_role) RETURNS boolean LANGUAGE sql STABLE
     AS $$ SELECT EXISTS (SELECT 1 FROM public.user_roles WHERE user_id = _user_id AND role = _role) $$;`);
 const migration = readFileSync("supabase/migrations/20261223000000_voice_licenses.sql", "utf8");
+const resend = readFileSync("supabase/migrations/20261224000000_voice_code_resend.sql", "utf8");
 await db.exec(migration);
-await db.exec(migration); // re-runnable
+await db.exec(resend);
+await db.exec(resend); // re-runnable
 
 let fail = 0, total = 0;
 const expect = (label, cond) => { total++; if (!cond) fail++; console.log(`${cond ? "PASS" : "FAIL"}  ${label}`); };
@@ -50,6 +52,21 @@ await manage(first.reference, "revoke");
 expect("revoked", (await activate(ok.code, "pc-b")).status === "revoked");
 const no = await request("96100000002");
 expect("rejection gives no code", !(await decide(no.reference, false)).code);
+// A lost code.
+const c = await decide((await request("96100000003")).reference, true);
+await activate(c.code, "pc-a");
+const again = await one("select public.voice_reissue($1) v", ["96100000003"]);
+expect("a buyer gets a new code", again.status === "ok" && again.code !== c.code);
+expect("the activated computer keeps renewing", (await activate(c.code, "pc-a")).status === "ok");
+expect("the old code activates no other computer", (await activate(c.code, "pc-b")).status === "invalid");
+expect("the new code is the same licence, still one computer", (await activate(again.code, "pc-b")).status === "other_device");
+await manage(c.reference ?? again.reference, "release");
+expect("released, the old code is dead", (await activate(c.code, "pc-a")).status === "invalid");
+expect("and the new one activates", (await activate(again.code, "pc-b")).status === "ok");
+expect("no purchase, no code", (await one("select public.voice_reissue($1) v", ["96100000009"])).status === "none");
+for (const role of ["anon", "authenticated"]) {
+  expect(`${role} cannot reissue`, (await one("select has_function_privilege($1, 'public.voice_reissue(text)', 'execute') v", [role])) === false);
+}
 for (const role of ["anon", "authenticated"]) {
   const can = await one("select has_function_privilege($1, 'public.voice_activate(text,text)', 'execute') or has_table_privilege($1, 'public.voice_licenses', 'select') v", [role]);
   expect(`${role} reaches nothing`, can === false);
