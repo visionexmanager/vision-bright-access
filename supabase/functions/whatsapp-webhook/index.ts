@@ -203,7 +203,7 @@ import {
 } from "../_shared/whatsappEntitlements.ts";
 import { isAuthorized, PRICING_URL, requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 import {
-  asksForVoice, ownerVoiceRequest, parseVoiceCommand, parseVoiceDecision, VOICE_BUY_ID, VOICE_URL, voiceOffer, voiceText,
+  asksForVoice, asksForVoiceCode, ownerVoiceRequest, parseVoiceCommand, parseVoiceDecision, VOICE_BUY_ID, VOICE_LOST_ID, VOICE_URL, voiceOffer, voiceText,
 } from "../_shared/voiceSales.ts";
 import { runChatSignupTurn, signupOfferText } from "../_shared/chatSignup.ts";
 import { smartFreeReply } from "../_shared/chatFreeMemory.ts";
@@ -2993,14 +2993,25 @@ Deno.serve(async (req) => {
       // `gateAccountOnly` then ends the delivery right after the account flow.
       // Visionex Voice is bought on its own, so anyone may ask, subscriber or not.
       if (
-        (incoming.selection === VOICE_BUY_ID || (!incoming.media && asksForVoice(incoming.text))) &&
+        (incoming.selection === VOICE_BUY_ID || incoming.selection === VOICE_LOST_ID ||
+          (!incoming.media && (asksForVoice(incoming.text) || asksForVoiceCode(incoming.text)))) &&
         !assistantIsSilenced(existing as Record<string, unknown> | null, Date.now()) &&
         token && phoneNumberId
       ) {
         const dest = { phoneNumberId, token, to: incoming.from };
         const preferred = existing?.preferred_language as string | null | undefined;
         const language = isSupportedLanguage(preferred) ? preferred : answerLanguage;
-        if (incoming.selection === VOICE_BUY_ID) {
+        if (incoming.selection === VOICE_LOST_ID || (!incoming.selection && asksForVoiceCode(incoming.text))) {
+          // A new code, only to the number that bought (the sender is signed by Meta).
+          const { data } = await db.rpc("voice_reissue", { _wa_phone: incoming.from });
+          const again = data as { status?: string; code?: string } | null;
+          await sendWhatsAppText({
+            ...dest,
+            body: again?.code
+              ? voiceText(language, "resent", { code: again.code, url: VOICE_URL })
+              : voiceText(language, "none"),
+          });
+        } else if (incoming.selection === VOICE_BUY_ID) {
           const { data } = await db.rpc("voice_request", { _wa_phone: incoming.from });
           const filed = data as { status?: string; reference?: string } | null;
           if (filed?.reference) {

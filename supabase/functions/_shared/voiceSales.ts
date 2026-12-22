@@ -21,6 +21,15 @@ export function asksForVoice(text: string | null | undefined): boolean {
 }
 
 export const VOICE_BUY_ID = "voice:buy";
+export const VOICE_LOST_ID = "voice:lost";
+
+// «رمز الصوت» typed by someone who lost it.
+const LOST = /(رمز|كود)\s*(ال)?(صوت|تفعيل)|voice\s*(activation\s*)?code/i;
+
+export function asksForVoiceCode(text: string | null | undefined): boolean {
+  const value = (text ?? "").trim();
+  return value.length > 0 && value.length <= 80 && !value.startsWith("/") && LOST.test(value);
+}
 
 export function parseVoiceDecision(id: string | null | undefined): { approve: boolean; reference: string } | null {
   const match = /^voice:(ok|no):(VV-[0-9A-F]{6})$/.exec(id ?? "");
@@ -43,7 +52,7 @@ const buttons = (body: string, list: Array<[string, string]>) => ({
 });
 
 export function voiceOffer(language: string) {
-  return buttons(`${voiceText(language, "title")}\n${voiceText(language, "info")}`, [[VOICE_BUY_ID, voiceText(language, "buy")]]);
+  return buttons(`${voiceText(language, "title")}\n${voiceText(language, "info")}`, [[VOICE_BUY_ID, voiceText(language, "buy")], [VOICE_LOST_ID, voiceText(language, "lost")]]);
 }
 
 export function ownerVoiceRequest(reference: string, buyer: string) {

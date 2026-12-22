@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  asksForVoice, ownerVoiceRequest, parseVoiceCommand, parseVoiceDecision, voiceOffer, voiceText,
+  asksForVoice, asksForVoiceCode, ownerVoiceRequest, parseVoiceCommand, parseVoiceDecision, voiceOffer, voiceText,
 } from "../../supabase/functions/_shared/voiceSales.ts";
 import { VOICE_KEYS, VOICE_TEXT } from "../../supabase/functions/_shared/voiceSalesStrings.ts";
 
@@ -23,6 +23,16 @@ describe("selling Visionex Voice from the chat", () => {
       expect(voiceText(language, "approved", { code: "VX-9", url: "U" })).toContain("VX-9");
       expect(voiceText(language, "renewed", { url: "U" })).toContain("U");
       expect(voiceOffer(language).interactive.action.buttons[0].reply.title.length).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it("offers a lost code back, by button or by asking", () => {
+    for (const yes of ["رمز الصوت", "ضاع كود التفعيل", "my voice code"]) expect(asksForVoiceCode(yes), yes).toBe(true);
+    expect(asksForVoiceCode("رمز التحقق")).toBe(false);
+    expect(voiceOffer("ar").interactive.action.buttons.map((b) => b.reply.id)).toEqual(["voice:buy", "voice:lost"]);
+    for (const language of Object.keys(VOICE_TEXT)) {
+      expect(voiceText(language, "lost").length, language).toBeLessThanOrEqual(20);
+      expect(voiceText(language, "resent", { code: "VX-9", url: "U" }), language).toContain("VX-9");
     }
   });
 
