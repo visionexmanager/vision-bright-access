@@ -95,3 +95,6 @@ verify_jwt = false
 # one cron action and requires a signed-in admin for everything else.
 [functions.provider-hub]
 verify_jwt = false
+
+[functions.voice-license]
+verify_jwt = false
