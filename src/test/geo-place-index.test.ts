@@ -85,9 +85,9 @@ describe("the wiring", () => {
   const migration = readFileSync("supabase/migrations/20261091000000_geo_places.sql", "utf8");
   const loader = readFileSync("scripts/datahub/load-geonames.mjs", "utf8");
 
-  it("tries the local index before either outside geocoder, at both call sites", () => {
+  it("tries the local index before either outside geocoder, at every call site", () => {
     const local = [...webhook.matchAll(/lookupLocalPlace\(service\(\), /g)].length;
-    expect(local).toBe(2);
+    expect(local).toBe(3); // the third serves the free list, local index first too
     expect(webhook).toMatch(/lookupLocalPlace\(service\(\), placeRequest[^)]*\)\)\s*\?\?\s*geocodePlace\(placeRequest/);
   });
 
