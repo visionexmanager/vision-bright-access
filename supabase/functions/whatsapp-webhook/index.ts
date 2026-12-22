@@ -18,7 +18,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { recordSecurityEvent } from "../_shared/securityGuard.ts";
 import { getAssistant } from "../_shared/assistants.ts";
 import { decideOrder, formatOrderList, listPendingOrders, parseOrderCommand } from "../_shared/ownerOrders.ts";
-import { isBareOrdersReply, ownerOrderMessage, parseOrderButton } from "../_shared/subscriptionOrderNotices.ts";
+import { isBareOrdersReply, ownerOrderEditMessage, ownerOrderMessage, parseOrderButton, parseOrderEdit } from "../_shared/subscriptionOrderNotices.ts";
 import {
   ISP_PENDING_MINUTES,
   ispAwaitsPassword,
@@ -57,7 +57,8 @@ import {
 } from "../_shared/whatsappIspStaff.ts";
 import { ispReminderStatus, ispReminderStore, ispSavePayNumber } from "../_shared/whatsappIspReminder.ts";
 import { ispNoticedRecently, ispNoticeRemember, ispOwnerNotice, type IspNoticeKind } from "../_shared/whatsappIspNotice.ts";
-import { notifyBuyerByReference } from "../_shared/subscriptionOrderNotify.ts";
+import { notifyBuyerByReference, notifyOwnerOfOrder } from "../_shared/subscriptionOrderNotify.ts";
+import { ownerActorId } from "../_shared/ownerContentActions.ts";
 import {
   createEmbedding,
   streamChatCompletionWithFallback,
@@ -1753,6 +1754,39 @@ Deno.serve(async (req) => {
           if (token && phoneNumberId) await sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body: outcome });
           continue;
         }
+        const edit = parseOrderEdit(incoming.selection);
+        if (edit) {
+          const say = async (body: string) => {
+            if (token && phoneNumberId) await sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body });
+          };
+          const show = async (message: Tappable) => {
+            if (!token || !phoneNumberId) return;
+            const sent = await sendWhatsAppInteractive({
+              phoneNumberId, token, to: incoming.from, interactive: message.interactive as unknown as Record<string, unknown>,
+            });
+            if (!sent) await say(message.text);
+          };
+          if (edit.kind === "menu") {
+            const { data: plans } = await db.from("billing_plans").select("id, name")
+              .eq("is_active", true).gt("price_monthly_usd", 0).order("sort_order", { ascending: true });
+            await show(ownerOrderEditMessage(edit.reference, plans ?? []));
+            continue;
+          }
+          const actor = await ownerActorId(db);
+          const { data, error } = await db.rpc("owner_edit_subscription_order", {
+            _reference: edit.reference,
+            _actor_id: actor,
+            _plan_id: edit.kind === "plan" ? edit.plan : null,
+            _months: edit.kind === "months" ? edit.months : null,
+          });
+          const order = (await listPendingOrders(db)).find((o) => o.reference_code === edit.reference);
+          if (error || !(data as { ok?: boolean } | null)?.ok || !order) {
+            await say("تعذّر تعديل الطلب. يمكن سبق البتّ فيه.");
+          } else {
+            await show(ownerOrderMessage(order));
+          }
+          continue;
+        }
       }
 
       // The owner's ISP desk: `/isp`, and the free text that answers it.
@@ -2981,6 +3015,10 @@ Deno.serve(async (req) => {
             subject: incoming.from,
             language: gateLanguage as Language,
             say: sendPlain,
+            orderFiled: async (reference) => {
+              await notifyOwnerOfOrder(db, { token, phoneNumberId }, reference);
+            },
+            signupOffer: () => signupOfferText(gateLanguage),
             sendMenu: async (menu) => {
               await sendTappable(delivery, menu);
             },

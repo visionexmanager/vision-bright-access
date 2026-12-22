@@ -34,10 +34,15 @@ export const MENU_LIMIT = 10;
 /** Looking at plans and asking for the payment chat: a loop guard, not a quota. */
 export const SUBSCRIBE_LIMIT = 20;
 
-export type FreeServiceAsk = "menu" | "plans" | { plan: string } | { service: FreeService; argument: string };
+export type FreeServiceAsk =
+  | "menu"
+  | "plans"
+  | { plan: string; method?: "omt" | "whish" | "card" }
+  | { service: FreeService; argument: string };
 
 /** A tapped plan. Subscribing is manual: the tap answers with a chat to the owner. */
 export const PLAN_ID_PREFIX = "free.plan.";
+export const PAY_ID_PREFIX = "free.pay.";
 
 export const FREE_ID_PREFIX = "free.";
 
@@ -57,6 +62,8 @@ export function parseFreeServiceAsk(
   if (selection) {
     if (selection === FREE_ID_PREFIX + "subscribe") return "plans";
     if (selection.startsWith(PLAN_ID_PREFIX)) return { plan: selection.slice(PLAN_ID_PREFIX.length) };
+    const pay = /^free\.pay\.([a-z_]+)\.(omt|whish|card)$/.exec(selection);
+    if (pay) return { plan: pay[1], method: pay[2] as "omt" | "whish" | "card" };
     const service = FREE_SERVICES.find((s) => selection === FREE_ID_PREFIX + s);
     return service ? { service, argument: "" } : null;
   }
@@ -136,6 +143,9 @@ export interface FreeServiceDeps {
   cached<T>(key: string, kind: "geocode" | "weather", fetcher: () => Promise<T | null>): Promise<T | null>;
   localPlace(name: string): Promise<{ latitude: number; longitude: number; name: string } | null>;
   sendSongPreview(url: string): Promise<void>;
+  /** Tell the owner a new order is waiting (its own claim: told once). */
+  orderFiled(reference: string): Promise<void>;
+  signupOffer(): string;
 }
 
 type Result =
@@ -313,19 +323,52 @@ async function sendPlans(deps: FreeServiceDeps): Promise<void> {
   });
 }
 
-/** A chat with the owner, the plan already written. Never a name, email or number of the sender. */
-async function sendPayLink(deps: FreeServiceDeps, planId: string): Promise<void> {
+/** How the plan will be paid: three buttons, Meta's limit. */
+async function sendMethods(deps: FreeServiceDeps, planId: string): Promise<void> {
+  const body = freeServiceSay("payHow", deps.language);
+  const buttons = (["omt", "whish", "card"] as const).map((method) => ({
+    type: "reply" as const,
+    reply: {
+      id: `${PAY_ID_PREFIX}${planId}.${method}`,
+      title: method === "card" ? freeServiceSay("card", deps.language) : method === "omt" ? "OMT" : "Whish",
+    },
+  }));
+  await deps.sendMenu({
+    interactive: { type: "button", body: { text: body }, action: { buttons } },
+    text: `${body} ${PRICING_URL}`,
+  });
+}
+
+/**
+ * Files the order for a linked account and hands the buyer a chat with the
+ * owner. The link names the order and the plan, never the sender.
+ */
+async function fileOrder(deps: FreeServiceDeps, planId: string, method: string): Promise<void> {
+  const unavailable = `${freeServiceSay("failed", deps.language)} ${PRICING_URL}`;
+  const { data, error } = await deps.db.rpc("create_chat_subscription_order", {
+    _wa_phone: deps.subject,
+    _plan_id: planId,
+    _method: method,
+  });
+  const result = data as { status?: string; reference?: string } | null;
+  if (!error && result?.status === "no_account") {
+    return await deps.say(`${freeServiceSay("needAccount", deps.language)}\n\n${deps.signupOffer()}`);
+  }
+  if (error || result?.status !== "ok" || !result.reference) return await deps.say(unavailable);
+  await deps.orderFiled(result.reference);
+
   const [{ data: plan }, { data: setting }] = await Promise.all([
-    deps.db.from("billing_plans").select("name, price_monthly_usd").eq("id", planId).eq("is_active", true).maybeSingle(),
+    deps.db.from("billing_plans").select("name").eq("id", planId).maybeSingle(),
     deps.db.from("site_settings").select("value").eq("key", "subscription_payment_whatsapp").maybeSingle(),
   ]);
   const number = String(setting?.value ?? "").replace(/\D/g, "");
-  if (!plan || number.length < 8) return await deps.say(`${freeServiceSay("failed", deps.language)} ${PRICING_URL}`);
-  const message = `Visionex: ${plan.name} (${Number(plan.price_monthly_usd)} USD)`;
+  const name = plan?.name ?? planId;
+  const message = `Visionex ${result.reference}: ${name} (${method})`;
   await deps.say(
     freeServiceSay("pay", deps.language)
-      .replace("{plan}", plan.name)
-      .replace("{link}", `https://wa.me/${number}?text=${encodeURIComponent(message)}`),
+      .replace("{ref}", result.reference)
+      .replace("{plan}", name)
+      .replace("{link}", number.length >= 8 ? `https://wa.me/${number}?text=${encodeURIComponent(message)}` : PRICING_URL),
   );
 }
 
@@ -354,7 +397,9 @@ export async function runFreeServiceTurn(
 
   if (ask === "plans" || "plan" in ask) {
     if ((await take("subscribe", SUBSCRIBE_LIMIT)).data === "ok") {
-      await (ask === "plans" ? sendPlans(deps) : sendPayLink(deps, ask.plan));
+      if (ask === "plans") await sendPlans(deps);
+      else if (!ask.method) await sendMethods(deps, ask.plan);
+      else await fileOrder(deps, ask.plan, ask.method);
     }
     return true;
   }
