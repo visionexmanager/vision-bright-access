@@ -398,7 +398,8 @@ describe("free replies", () => {
     const waCall = wa.indexOf("smartFreeReply(");
     expect(waCall).toBeGreaterThan(wa.indexOf("const signupOk"));
     // the flood guard is asked first, and the answer is only computed when it allows
-    expect(wa.slice(waCall - 500, waCall)).toContain("chat_free_reply_allow");
+    expect(wa.slice(waCall - 500, waCall)).toContain("await adviceAllowed()");
+    expect(wa).toContain('db.rpc("chat_free_reply_allow", { _channel: "whatsapp", _subject: incoming.from })');
     const metaCall = meta.indexOf("smartFreeReply((");
     expect(metaCall).toBeGreaterThan(meta.indexOf("const silenced"));
     expect(meta.slice(metaCall - 500, metaCall)).toContain("chat_free_reply_allow");

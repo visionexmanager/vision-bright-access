@@ -330,9 +330,9 @@ console.log("## WhatsApp (the real webhook, signed inbound messages)");
   firstNoticeTaken = new Set();
   reset("blocked_first_notice");
   const a = await whatsapp("10000000101", "what is the capital of Jordan?");
-  // One notice, then one fixed free reply to the message itself. Never a provider.
-  const aOk = a.status === 200 && graphSends === 2 && providerCalls.length === 0;
-  console.log(`${aOk ? "PASS" : "FAIL"} first message, unsubscribed sender: http=${a.status}, sends=${graphSends} (notice + one fixed reply), provider calls=${providerCalls.length}`);
+  // One fixed reply per message (the five-a-day cap is SQL, stubbed open here). Never a provider.
+  const aOk = a.status === 200 && graphSends === 1 && providerCalls.length === 0;
+  console.log(`${aOk ? "PASS" : "FAIL"} first message, unsubscribed sender: http=${a.status}, sends=${graphSends} (one fixed reply), provider calls=${providerCalls.length}`);
   console.log(`INFO  other RPCs on that message: ${[...new Set(rpcCalls.filter((r) => !GATE_ONLY.has(r)))].join(",") || "none"}`);
   if (!aOk) failures++;
 
@@ -346,9 +346,9 @@ console.log("## WhatsApp (the real webhook, signed inbound messages)");
 
   reset("blocked_first_notice");
   const burst = await Promise.all(Array.from({ length: 10 }, () => whatsapp("10000000202", "hello")));
-  // Exactly one notice however many arrive at once, plus one fixed reply per message.
-  const cOk = burst.every((r) => r.status === 200) && graphSends === 1 + 10 && providerCalls.length === 0;
-  console.log(`${cOk ? "PASS" : "FAIL"} 10 concurrent messages, one new sender: sends=${graphSends} (one notice + ten fixed replies), provider calls=${providerCalls.length}`);
+  // One fixed reply per message, never two.
+  const cOk = burst.every((r) => r.status === 200) && graphSends === 10 && providerCalls.length === 0;
+  console.log(`${cOk ? "PASS" : "FAIL"} 10 concurrent messages, one new sender: sends=${graphSends} (ten fixed replies), provider calls=${providerCalls.length}`);
   if (!cOk) failures++;
 
   atomicNotices = false;

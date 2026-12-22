@@ -520,9 +520,17 @@ describe("WhatsApp and Messenger", () => {
     const block = webhook.slice(webhook.indexOf('stage = "subscription_gate"'), webhook.indexOf("// ── Abuse control"));
     expect(block).toContain("sendWhatsAppText(");
     expect(block).not.toMatch(/await reply\(/);
-    expect(block).toMatch(/verdict === "blocked_first_notice"/);
-    // Sent before the account-only branch, so a first "link account" is still told.
-    expect(block.indexOf('verdict === "blocked_first_notice"')).toBeLessThan(block.indexOf("if (accountTurn)"));
+    // Every refusal reply is behind the five-a-day guard, and there is no other
+    // send of the notice that would get round it.
+    expect(block).toContain("if (await adviceAllowed()) await sendPlain(subscriptionRequiredNotice(gateLanguage));");
+    expect(block.split("subscriptionRequiredNotice(")).toHaveLength(2);
+    expect(block.split("await adviceAllowed()")).toHaveLength(3);
+  });
+
+  it("an unsubscribed WhatsApp sender is advised five times a day at most", () => {
+    const sql = readFileSync("supabase/migrations/20261220000000_whatsapp_advice_daily_cap.sql", "utf8");
+    expect(sql).toMatch(/_window := interval '24 hours';\s+_cap := 5;/);
+    expect(sql).toMatch(/GRANT EXECUTE ON FUNCTION public\.chat_free_reply_allow\(text, text\) TO service_role/);
   });
 
   it("an account-only pass stops right after the account flow", () => {

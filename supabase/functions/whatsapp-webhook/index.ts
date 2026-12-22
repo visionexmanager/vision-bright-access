@@ -2914,8 +2914,8 @@ Deno.serve(async (req) => {
       // ── Subscription gate ─────────────────────────────────────────────
       //
       // Before the rate limiter, the allowance, onboarding, transcription and
-      // every model: a sender without an active paid plan is told once, then
-      // nothing. The message is already claimed and recorded above, so the
+      // every model: a sender without an active paid plan is advised to
+      // subscribe, five times a day at most, then nothing. The message is already claimed and recorded above, so the
       // transcript still shows it and a Meta retry stays a no-op. Decided by
       // `ai_subscription_gate_whatsapp` from the signed sender number and the
       // emailed-code link — never by anything the sender typed. Fails closed:
@@ -2939,8 +2939,6 @@ Deno.serve(async (req) => {
             inAccountStep: isAccountStep(session.step),
             accountIntent: parseAccountIntent(incoming.text),
           });
-          // The one notice goes out whichever way this message then goes: a
-          // sender whose first message was "link account" is still told.
           // Pinned across the sign-up: a name, an email or a code carries no
           // language, so the sender's earlier messages decide (see signupLanguage).
           const preferred = existing?.preferred_language as string | null | undefined;
@@ -2958,21 +2956,25 @@ Deno.serve(async (req) => {
             },
             isFieldValue(incoming.text) ? (isSupportedLanguage(preferred) ? preferred : "en") : answerLanguage,
           );
-          if (verdict === "blocked_first_notice") {
-            // Sent as text directly, not through `reply`: a voice note in
-            // would be answered by synthesis, which is a paid provider.
-            const notice = subscriptionRequiredNotice(gateLanguage);
+          // One reply per refused message, and at most five a day per sender
+          // (chat_free_reply_allow): after that, nothing. Text sent directly,
+          // not through `reply`: a voice note in would be answered by
+          // synthesis, which is a paid provider.
+          const sendPlain = async (body: string) => {
             await db.from("whatsapp_messages").insert({
               conversation_id: conversationId,
               direction: "outbound",
-              body: notice,
-              kind: "unsupported",
-              medium: replyMedium({ spokenInput: false, body: notice }),
+              body,
+              kind: "reply",
+              medium: replyMedium({ spokenInput: false, body }),
             });
-            if (token && phoneNumberId) {
-              await sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body: notice });
-            }
-          }
+            if (token && phoneNumberId) await sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body });
+          };
+          const adviceAllowed = async () => {
+            const { data } = await db.rpc("chat_free_reply_allow", { _channel: "whatsapp", _subject: incoming.from });
+            return data === true;
+          };
+          let laneAnswered = false;
           // The free week's one montage of each kind. Only a real refusal, never
           // a silenced or human-owned number; it takes the studio's messages and
           // nothing else, and reaches no model (see whatsappMontageTrial.ts).
@@ -3100,6 +3102,7 @@ Deno.serve(async (req) => {
                 { waPhone: incoming.from, media, language: gateLanguage, describeEnabled: localDescribeEnabled() },
               );
               if (lane.handled && lane.reply) {
+                laneAnswered = true;
                 log("trial_lane", { outcome: lane.outcome ?? "handled" });
                 await db.from("whatsapp_messages").insert({
                   conversation_id: conversationId,
@@ -3125,16 +3128,6 @@ Deno.serve(async (req) => {
             (verdict === "blocked_first_notice" || verdict === "blocked_silent") &&
             !assistantIsSilenced(existing as Record<string, unknown> | null, Date.now());
           if (signupOk) {
-            const sendPlain = async (body: string) => {
-              await db.from("whatsapp_messages").insert({
-                conversation_id: conversationId,
-                direction: "outbound",
-                body,
-                kind: "reply",
-                medium: replyMedium({ spokenInput: false, body }),
-              });
-              if (token && phoneNumberId) await sendWhatsAppText({ phoneNumberId, token, to: incoming.from, body });
-            };
             try {
               const turn = await runChatSignupTurn(
                 {
@@ -3167,11 +3160,9 @@ Deno.serve(async (req) => {
                 continue;
               }
               // Not a sign-up message: a fixed, free answer that ends with the
-              // plans and how to sign up here. No model, no speech, no search;
-              // capped per sender so two bots cannot loop.
+              // plans and how to sign up here. No model, no speech, no search.
               if (!accountTurn) {
-                const { data: allowed } = await db.rpc("chat_free_reply_allow", { _channel: "whatsapp", _subject: incoming.from });
-                if (allowed === true) {
+                if (await adviceAllowed()) {
                   // Remembers the last hour (what they like, who it is for) so the talk is sequential.
                   const free = await smartFreeReply((fn, args) => db.rpc(fn, args), "whatsapp", incoming.from, incoming.text, gateLanguage);
                   await sendPlain(
@@ -3184,6 +3175,16 @@ Deno.serve(async (req) => {
               console.error("[whatsapp] chat sign-up failed:", describeError(e));
               log("feature_error", { node: "chat_signup" });
             }
+          }
+          // Whatever the free text answer above cannot take (a picture, a voice
+          // note, a tap, a location) gets the subscription notice, on the same
+          // five a day. A gate that could not be asked stays silent.
+          if (
+            !signupOk && !accountTurn && !laneAnswered &&
+            (verdict === "blocked_first_notice" || verdict === "blocked_silent") &&
+            !assistantIsSilenced(existing as Record<string, unknown> | null, Date.now())
+          ) {
+            if (await adviceAllowed()) await sendPlain(subscriptionRequiredNotice(gateLanguage));
           }
           if (accountTurn) {
             gateAccountOnly = true;

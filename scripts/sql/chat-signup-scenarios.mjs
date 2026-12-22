@@ -32,6 +32,9 @@ await db.exec(`
 const sql = readFileSync("supabase/migrations/20261097000000_chat_signup.sql", "utf8");
 await db.exec(sql);
 await db.exec(sql); // re-runnable
+const cap = readFileSync("supabase/migrations/20261220000000_whatsapp_advice_daily_cap.sql", "utf8");
+await db.exec(cap);
+await db.exec(cap); // re-runnable
 
 // 20261098 replaces whatsapp_link_request, so the original is loaded first (as in production).
 const ORIGINAL = process.env.LINK_REQUEST_ORIGINAL === "1";
@@ -211,14 +214,23 @@ expect("begin (same clock reading): throttled after six", bg.slice(0, 6).every((
 const cd = await tick("code");
 expect("code request (same clock reading): five sends, the sixth throttled", cd.slice(0, 5).every((x) => x === "sent") && cd[5] === "throttled");
 
-// ── Free-reply flood guard
-let allowed = [];
-for (let i = 0; i < 22; i++) allowed.push(await call("chat_free_reply_allow", "whatsapp", "96170888888"));
-expect("free replies: 20 an hour, then refused", allowed.slice(0, 20).every(Boolean) && !allowed[20] && !allowed[21]);
+// ── Free-reply daily cap
+const take = async (channel, subject, n) => {
+  const out = [];
+  for (let i = 0; i < n; i++) out.push(await call("chat_free_reply_allow", channel, subject));
+  return out;
+};
+const wa = await take("whatsapp", "96170888888", 7);
+expect("free replies: WhatsApp gets 5 a day, then refused", wa.slice(0, 5).every(Boolean) && !wa[5] && !wa[6]);
+const fb = await take("meta", "facebook:1", 22);
+expect("free replies: Meta keeps 20 an hour", fb.slice(0, 20).every(Boolean) && !fb[20] && !fb[21]);
 expect("free replies: another sender is unaffected", (await call("chat_free_reply_allow", "whatsapp", "96170999999")) === true);
 expect("free replies: unknown channel refused", (await call("chat_free_reply_allow", "sms", "x")) === false);
-await db.query("update public.chat_free_replies set window_start = now() - interval '1 hour' - interval '1 minute' where subject=$1", ["96170888888"]);
-expect("free replies: the window resets after an hour", (await call("chat_free_reply_allow", "whatsapp", "96170888888")) === true);
+const age = (hours) => db.query("update public.chat_free_replies set window_start = now() - make_interval(hours => $2) where subject=$1", ["96170888888", hours]);
+await age(23);
+expect("free replies: still refused after 23 hours", (await call("chat_free_reply_allow", "whatsapp", "96170888888")) === false);
+await age(25);
+expect("free replies: the window resets after a day", (await call("chat_free_reply_allow", "whatsapp", "96170888888")) === true);
 
 // ── One-hour memory
 const Q = "96170123456";
