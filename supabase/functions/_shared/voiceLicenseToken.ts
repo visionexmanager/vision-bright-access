@@ -37,3 +37,30 @@ export function readRequest(body: unknown): { code: string; device: string } | n
   if (!/^VX(-[0-9A-F]{4}){4}$/i.test(code.trim()) || !/^[0-9a-f]{64}$/.test(device)) return null;
   return { code: code.trim().toUpperCase(), device };
 }
+
+export interface WordReport {
+  code: string;
+  device: string;
+  dialect: string;
+  word: string;
+  how: string;
+  audio: string | null;
+}
+
+/** A word the voice says wrong, with how it should sound. Null for anything else. */
+export function readWordReport(body: unknown): WordReport | null {
+  const request = readRequest(body);
+  const { dialect, word, how = "", audio = null } = (body ?? {}) as Record<string, unknown>;
+  if (!request || typeof dialect !== "string" || typeof word !== "string" || typeof how !== "string") return null;
+  if (!/^[a-z_]{2,40}$/.test(dialect) || !word.trim() || word.trim().length > 60 || how.trim().length > 300) return null;
+  // A WAV file starts with "RIFF", which is "UklGR" in base64.
+  if (audio !== null && (typeof audio !== "string" || audio.length > 700_000 || !/^UklGR[A-Za-z0-9+/]+={0,2}$/.test(audio))) return null;
+  if (!how.trim() && audio === null) return null;
+  return { ...request, dialect, word: word.trim(), how: how.trim(), audio: audio as string | null };
+}
+
+/** A computer asking for its free month. Null for anything else. */
+export function readTrialRequest(body: unknown): { device: string } | null {
+  const { device } = (body ?? {}) as { device?: unknown };
+  return typeof device === "string" && /^[0-9a-f]{64}$/.test(device) ? { device } : null;
+}

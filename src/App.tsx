@@ -449,6 +449,7 @@ const AdminVX   = lazyWithRetry(() => import("./pages/admin/AdminVX"));
 const AdminVXPricing = lazyWithRetry(() => import("./pages/admin/AdminVXPricing"));
 const AdminVXCoinOrders = lazyWithRetry(() => import("./pages/admin/AdminVXCoinOrders"));
 const AdminSubscriptionOrders = lazyWithRetry(() => import("./pages/admin/AdminSubscriptionOrders"));
+const AdminVoiceWords = lazyWithRetry(() => import("./pages/admin/AdminVoiceWords"));
 const AdminSimulations = lazyWithRetry(() => import("./pages/admin/AdminSimulations"));
 const AdminBazaar = lazyWithRetry(() => import("./pages/admin/AdminBazaar"));
 const AdminTV = lazyWithRetry(() => import("./pages/admin/AdminTV"));
@@ -1212,6 +1213,7 @@ function AppRoutes() {
                     <Route path="/admin/vx-pricing" element={<AdminRoute><AdminVXPricing /></AdminRoute>} />
                     <Route path="/admin/vx-coin-orders" element={<AdminRoute><AdminVXCoinOrders /></AdminRoute>} />
                     <Route path="/admin/subscription-orders" element={<AdminRoute><AdminSubscriptionOrders /></AdminRoute>} />
+                    <Route path="/admin/voice-words" element={<AdminRoute><AdminVoiceWords /></AdminRoute>} />
                     <Route path="/admin/logs" element={<AdminRoute><AdminLogs /></AdminRoute>} />
                     <Route path="/admin/simulations" element={<AdminRoute><AdminSimulations /></AdminRoute>} />
                     <Route path="/admin/news" element={<AdminRoute><AdminNews /></AdminRoute>} />
