@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { activation, readRequest, signActivation } from "../../supabase/functions/_shared/voiceLicenseToken.ts";
+import { activation, readRequest, readTrialRequest, readWordReport, signActivation } from "../../supabase/functions/_shared/voiceLicenseToken.ts";
 
 const device = "a".repeat(64);
 const code = "VX-0A1B-2C3D-4E5F-6071";
@@ -40,5 +40,31 @@ describe("Visionex Voice activation", () => {
   it("is open at the gateway in both lists, since the add-on has no account", () => {
     expect(readFileSync("supabase/config.toml", "utf8")).toMatch(/\[functions\.voice-license\]\s*\nverify_jwt = false/);
     expect(readFileSync("scripts/deploy-changed-supabase-functions.sh", "utf8")).toContain("[voice-license]=1");
+  });
+});
+
+describe("Visionex Voice word reports", () => {
+  const report = { code, device, dialect: "lebanese", word: " خربان ", how: "اكسر الباء" };
+
+  it("takes a word with how it should sound, or a recording", () => {
+    expect(readWordReport(report)).toMatchObject({ word: "خربان", audio: null });
+    expect(readWordReport({ ...report, how: "", audio: "UklGRiQAAABXQVZF" })?.audio).toBe("UklGRiQAAABXQVZF");
+  });
+
+  it("refuses an empty report, other files and oversize text", () => {
+    for (const bad of [
+      { ...report, how: " " }, { ...report, word: "" }, { ...report, word: "a".repeat(61) },
+      { ...report, how: "a".repeat(301) }, { ...report, dialect: "x y" }, { ...report, audio: "TVqQAAMAAAA=" },
+      { ...report, audio: "UklGR" + "A".repeat(700_000) }, { ...report, code: "VX-1" },
+    ]) {
+      expect(readWordReport(bad)).toBeNull();
+    }
+  });
+});
+
+describe("Visionex Voice free month", () => {
+  it("takes only a computer id", () => {
+    expect(readTrialRequest({ device })).toEqual({ device });
+    for (const bad of [null, {}, { device: "x" }, { device: 5 }]) expect(readTrialRequest(bad)).toBeNull();
   });
 });

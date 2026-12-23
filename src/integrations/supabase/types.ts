@@ -27427,6 +27427,43 @@ export type Database = {
           },
         ]
       }
+      voice_words: {
+        Row: {
+          audio: string | null
+          created_at: string
+          decided_at: string | null
+          dialect: string
+          how: string
+          id: string
+          license_id: string
+          status: string
+          word: string
+        }
+        ComputedFields: never
+        Insert: {
+          audio?: string | null
+          created_at?: string
+          decided_at?: string | null
+          dialect: string
+          how?: string
+          id?: string
+          license_id: string
+          status?: string
+          word: string
+        }
+        Update: {
+          audio?: string | null
+          created_at?: string
+          decided_at?: string | null
+          dialect?: string
+          how?: string
+          id?: string
+          license_id?: string
+          status?: string
+          word?: string
+        }
+        Relationships: []
+      }
       vx_coin_orders: {
         Row: {
           admin_notes: string | null
@@ -32005,6 +32042,14 @@ export type Database = {
           _source: string
           _user_id: string
         }
+        Returns: Json
+      }
+      voice_trial: {
+        Args: { _device: string }
+        Returns: Json
+      }
+      voice_review_word: {
+        Args: { _approve: boolean; _id: string }
         Returns: Json
       }
       vx_revert_wallet_migration: {

@@ -20,7 +20,16 @@ export function asksForVoice(text: string | null | undefined): boolean {
   return value.length > 0 && value.length <= 80 && !value.startsWith("/") && ASKS.test(value);
 }
 
+/** Sent by offers from before there were two plans; read as the yearly one. */
 export const VOICE_BUY_ID = "voice:buy";
+export const VOICE_MONTH_ID = "voice:buy:month";
+export const VOICE_YEAR_ID = "voice:buy:year";
+export type VoicePlan = "month" | "year";
+
+export function voicePlan(id: string | null | undefined): VoicePlan | null {
+  if (id === VOICE_MONTH_ID) return "month";
+  return id === VOICE_YEAR_ID || id === VOICE_BUY_ID ? "year" : null;
+}
 export const VOICE_LOST_ID = "voice:lost";
 
 // «رمز الصوت» typed by someone who lost it.
@@ -52,12 +61,14 @@ const buttons = (body: string, list: Array<[string, string]>) => ({
 });
 
 export function voiceOffer(language: string) {
-  return buttons(`${voiceText(language, "title")}\n${voiceText(language, "info")}`, [[VOICE_BUY_ID, voiceText(language, "buy")], [VOICE_LOST_ID, voiceText(language, "lost")]]);
+  return buttons(`${voiceText(language, "title")}\n${voiceText(language, "info")}`, [
+    [VOICE_MONTH_ID, voiceText(language, "month")], [VOICE_YEAR_ID, voiceText(language, "year")], [VOICE_LOST_ID, voiceText(language, "lost")],
+  ]);
 }
 
-export function ownerVoiceRequest(reference: string, buyer: string) {
+export function ownerVoiceRequest(reference: string, buyer: string, plan: VoicePlan) {
   return buttons(
-    `طلب شراء صوت Visionex رقم ${reference}\nالمشتري: https://wa.me/${buyer.replace(/\D/g, "")}\n15$ بالسنة. وافق بعد استلام المبلغ.`,
+    `طلب شراء صوت Visionex رقم ${reference}\nالمشتري: https://wa.me/${buyer.replace(/\D/g, "")}\n${plan === "month" ? "2$ عن شهر" : "20$ عن سنة"}. وافق بعد استلام المبلغ.`,
     [[`voice:ok:${reference}`, "قبول"], [`voice:no:${reference}`, "رفض"]],
   );
 }
