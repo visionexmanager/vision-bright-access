@@ -7,7 +7,7 @@ import { voiceText } from "../../supabase/functions/_shared/voiceSales.ts";
 
 /** The installer is public; it does nothing without a code bought from the chat. */
 export const VOICE_DOWNLOAD_URL =
-  "https://github.com/visionexmanager/vision-bright-access/releases/download/voice-v1.1.1/VisionexVoice-1.1.1.zip";
+  "https://github.com/visionexmanager/vision-bright-access/releases/download/voice-v1.1.2/VisionexVoice-1.1.2.zip";
 
 // "Visionex Voice" sent to the assistant gets the offer and the buy button.
 const BUY_URL = supportWhatsAppLink("Visionex Voice");
