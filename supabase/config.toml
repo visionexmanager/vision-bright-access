@@ -98,3 +98,6 @@ verify_jwt = false
 
 [functions.voice-license]
 verify_jwt = false
+
+[functions.reader-license]
+verify_jwt = false

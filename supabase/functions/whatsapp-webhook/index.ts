@@ -205,6 +205,10 @@ import { isAuthorized, PRICING_URL, requireActiveSubscription } from "../_shared
 import {
   asksForVoice, asksForVoiceCode, ownerVoiceRequest, parseVoiceCommand, parseVoiceDecision, VOICE_LOST_ID, VOICE_URL, voiceOffer, voicePlan, voiceText,
 } from "../_shared/voiceSales.ts";
+import {
+  asksForReader, asksForReaderCode, ownerReaderRequest, parseReaderCommand, parseReaderDecision, READER_URL, readerOffer,
+  readerOnSale, readerPlan, readerText,
+} from "../_shared/readerSales.ts";
 import { runChatSignupTurn, signupOfferText } from "../_shared/chatSignup.ts";
 import { smartFreeReply } from "../_shared/chatFreeMemory.ts";
 import { isFieldValue, languageFor, signupLanguage } from "../_shared/chatLanguage.ts";
@@ -1820,6 +1824,34 @@ Deno.serve(async (req) => {
         continue;
       }
 
+      // Visionex Reader: the owner approves a sale, frees a code or stops one.
+      const readerDecision = parseReaderDecision(incoming.selection);
+      const readerCommand = parseReaderCommand(incoming.text);
+      if ((readerDecision || readerCommand) && isOwner(incoming.from, configuredOwner)) {
+        const say = async (to: string, body: string) => {
+          if (token && phoneNumberId) await sendWhatsAppText({ phoneNumberId, token, to, body });
+        };
+        const actor = await ownerActorId(db);
+        const { data } = readerDecision
+          ? await db.rpc("reader_decide", { _reference: readerDecision.reference, _approve: readerDecision.approve, _actor_id: actor })
+          : await db.rpc("reader_manage", { _reference: readerCommand!.reference, _action: readerCommand!.action, _actor_id: actor });
+        const done = data as { ok?: boolean; approved?: boolean; renewed?: boolean; wa_phone?: string; code?: string } | null;
+        if (!done?.ok) {
+          await say(incoming.from, "تعذّر تنفيذ طلب القارئ. يمكن سبق البتّ فيه.");
+          continue;
+        }
+        if (readerDecision && done.wa_phone) {
+          // The buyer's own language, from their conversation.
+          const { data: buyer } = await db.from("whatsapp_conversations").select("preferred_language")
+            .eq("wa_phone", done.wa_phone).maybeSingle();
+          const language = (buyer?.preferred_language as string | undefined) ?? "ar";
+          const key = !done.approved ? "rejected" : done.renewed ? "renewed" : "approved";
+          await say(done.wa_phone, readerText(language, key, { code: done.code ?? "", url: READER_URL }));
+        }
+        await say(incoming.from, "تم.");
+        continue;
+      }
+
       // The owner's ISP desk: `/isp`, and the free text that answers it.
       if (incoming.text && isOwner(incoming.from, configuredOwner)) {
         const ispTyped = parseIspTyped(incoming.text);
@@ -2991,6 +3023,45 @@ Deno.serve(async (req) => {
       // text: a subscriber whose number is not linked yet has no other way
       // past the gate, and that flow reaches no model and no paid provider.
       // `gateAccountOnly` then ends the delivery right after the account flow.
+      // Visionex Reader is bought on its own too. Until it can be downloaded, only
+      // the owner is offered it. Read before the voice: «رمز القارئ» is this one's.
+      if (
+        (readerPlan(incoming.selection) ||
+          (!incoming.media && (asksForReader(incoming.text) || asksForReaderCode(incoming.text)))) &&
+        (readerOnSale() || isOwner(incoming.from, configuredOwner)) &&
+        !assistantIsSilenced(existing as Record<string, unknown> | null, Date.now()) &&
+        token && phoneNumberId
+      ) {
+        const dest = { phoneNumberId, token, to: incoming.from };
+        const preferred = existing?.preferred_language as string | null | undefined;
+        const language = isSupportedLanguage(preferred) ? preferred : answerLanguage;
+        const plan = readerPlan(incoming.selection);
+        if (plan) {
+          const { data } = await db.rpc("reader_request", { _wa_phone: incoming.from, _plan: plan });
+          const filed = data as { status?: string; reference?: string } | null;
+          if (filed?.reference) {
+            await sendWhatsAppText({ ...dest, body: readerText(language, "received", { ref: filed.reference }) });
+            if (filed.status === "new" && configuredOwner) {
+              await sendTappable({ ...dest, to: configuredOwner }, ownerReaderRequest(filed.reference, incoming.from, plan));
+            }
+          }
+        } else if (!incoming.selection && asksForReaderCode(incoming.text)) {
+          // A new code, only to the number that bought (the sender is signed by Meta).
+          const { data } = await db.rpc("reader_reissue", { _wa_phone: incoming.from });
+          const again = data as { status?: string; code?: string } | null;
+          await sendWhatsAppText({
+            ...dest,
+            body: again?.code
+              ? readerText(language, "resent", { code: again.code, url: READER_URL })
+              : readerText(language, "none"),
+          });
+        } else {
+          await sendTappable(dest, readerOffer(language));
+        }
+        log("reader_sale", { outcome: incoming.selection ? "requested" : "offered" });
+        continue;
+      }
+
       // Visionex Voice is bought on its own, so anyone may ask, subscriber or not.
       if (
         (voicePlan(incoming.selection) || incoming.selection === VOICE_LOST_ID ||
