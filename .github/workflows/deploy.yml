@@ -441,6 +441,18 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF:  ${{ secrets.SUPABASE_PROJECT_REF }}
 
+      # Signs Visionex Reader activations (reader-license). The program holds the public half.
+      - name: Sync the Visionex Reader signing key to Supabase
+        shell: bash
+        run: |
+          if [[ -n "$READER_SIGNING_KEY" ]]; then
+            supabase secrets set READER_SIGNING_KEY="$READER_SIGNING_KEY" --project-ref "$SUPABASE_PROJECT_REF" --yes
+          fi
+        env:
+          READER_SIGNING_KEY:    ${{ secrets.READER_SIGNING_KEY }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF:  ${{ secrets.SUPABASE_PROJECT_REF }}
+
       # Library external content providers (_shared/externalContent/registry.ts).
       # All optional: a provider whose key is unset reports
       # configuration_required and is never called. An unset GitHub secret is
