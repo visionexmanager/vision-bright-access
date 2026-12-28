@@ -151,13 +151,16 @@ async function arabicChapters(page) {
   return chapters;
 }
 
-async function collect() {
+// Each book is handed to onBook as soon as it is ready, so a slow source or a
+// stopped job cannot lose the ones already downloaded.
+async function collect(onBook) {
   const books = [];
-  const add = (book) => {
+  const add = async (book) => {
     const chars = book.chapters.reduce((sum, c) => sum + c.content_text.length, 0);
     if (chars < 8000) return console.log(`skip ${book.title}: only ${chars} characters`);
-    books.push({ ...book, chars });
+    books.push(book.title);
     console.log(`ok ${book.title}: ${book.chapters.length} chapters, ${Math.round(chars / 1000)}k`);
+    await onBook({ ...book, chars });
   };
   for (const [id, title, author, category, description] of EN) {
     try {
@@ -166,7 +169,7 @@ async function collect() {
       const found = raw.match(/^Title: (.+)$/m)?.[1] ?? "";
       const word = title.split(/\s+/).map((w) => w.replace(/['’]s?$/, "")).find((w) => w.length > 3 && !/^(the|adventures)$/i.test(w)) ?? title;
       if (!found.toLowerCase().includes(word.toLowerCase())) throw new Error(`id ${id} is "${found}"`);
-      add({ title, author, category, description, language: "en", chapters: toChapters(cleanGutenberg(raw)) });
+      await add({ title, author, category, description, language: "en", chapters: toChapters(cleanGutenberg(raw)) });
     } catch (error) {
       console.log(`skip ${title}: ${error.message}`);
     }
@@ -176,7 +179,7 @@ async function collect() {
     const title = page.replace(/\s*\([^)]*\)/, "");
     try {
       const description = `${about} النص من ويكي مصدر العربي برخصة المشاع الإبداعي CC BY-SA.`;
-      add({ title, author, category, description, language: "ar", chapters: await arabicChapters(page) });
+      await add({ title, author, category, description, language: "ar", chapters: await arabicChapters(page) });
     } catch (error) {
       console.log(`skip ${title}: ${error.message}`);
     }
@@ -227,20 +230,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const dry = process.argv.includes("--dry-run");
   const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
   if (!dry && (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY)) throw new Error("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required");
-  const books = await collect();
+  const api = dry ? null : rest(SUPABASE_URL.replace(/\/$/, ""), SUPABASE_SERVICE_ROLE_KEY);
+  let failed = 0;
+  const books = await collect(async (book) => {
+    if (!api) return;
+    try {
+      console.log(`${book.title}: ${await save(api, book)}`);
+    } catch (error) {
+      failed++;
+      console.log(`::error::${book.title}: ${error.message}`);
+    }
+  });
   console.log(`${books.length} books ready`);
   if (books.length < 20) throw new Error("Too few books, something is wrong with a source");
-  if (!dry) {
-    const api = rest(SUPABASE_URL.replace(/\/$/, ""), SUPABASE_SERVICE_ROLE_KEY);
-    let failed = 0;
-    for (const book of books) {
-      try {
-        console.log(`${book.title}: ${await save(api, book)}`);
-      } catch (error) {
-        failed++;
-        console.log(`::error::${book.title}: ${error.message}`);
-      }
-    }
-    if (failed) process.exit(1);
-  }
+  if (failed) process.exit(1);
 }
