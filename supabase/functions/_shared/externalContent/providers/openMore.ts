@@ -622,6 +622,144 @@ export const OPEN_SOURCES: readonly Source[] = [
     url: (p) => stackExchange("history", p),
     hits: (d) => stackHits(d),
   },
+  {
+    id: "free_dictionary", name: "Free Dictionary", homepage: "https://freedictionaryapi.com", docs: "https://freedictionaryapi.com",
+    categories: ["education"], contentType: "article", healthQuery: "book",
+    licenseNote: "Dictionary entries in many languages, from Wiktionary, CC BY-SA 4.0.", rateLimit: "1,000 requests an hour.",
+    onePage: true,
+    url: (p) => `https://freedictionaryapi.com/api/v1/entries/${/[\u0600-\u06FF]/.test(p.query) ? "ar" : "en"}/${encodeURIComponent(p.query)}`,
+    hits: (d) => rows(at(d, "entries")).map((r, i) => {
+      const word = String(at(d, "word") ?? "");
+      return {
+        id: `${word}-${i}`, title: `${word} (${String(r.partOfSpeech ?? "")})`, url: `https://en.wiktionary.org/wiki/${encodeURIComponent(word)}`,
+        description: rows(r.senses).map((sense) => sense.definition).slice(0, 3).join("; "), license: { name: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" },
+      };
+    }),
+  },
+  {
+    id: "poetrydb", name: "PoetryDB", homepage: "https://poetrydb.org", docs: "https://github.com/thundercomb/poetrydb",
+    categories: ["books","education"], contentType: "book", healthQuery: "love",
+    licenseNote: "Classic English poetry in the public domain.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://poetrydb.org/title/${encodeURIComponent(p.query)}/title,author,lines`,
+    hits: (d) => rows(d).map((r) => ({
+      id: `${String(r.author)}: ${String(r.title)}`, title: r.title, creator: r.author, description: (r.lines as string[] | undefined)?.slice(0, 4).join(" / "),
+      url: `https://poetrydb.org/author,title/${encodeURIComponent(String(r.author))};${encodeURIComponent(String(r.title))}`, license: PD,
+    })),
+  },
+  {
+    id: "imslp", name: "IMSLP sheet music", homepage: "https://imslp.org", docs: "https://imslp.org/wiki/IMSLP:API",
+    categories: ["documents","education"], contentType: "document", healthQuery: "Bach",
+    licenseNote: "Sheet music library; the copyright status of each score is on its page.", rateLimit: "No published quota.",
+    url: (p) => `https://imslp.org/api.php?${q({ action: "query", list: "search", srsearch: p.query, srlimit: p.limit, sroffset: offset(p), format: "json" })}`,
+    hits: (d) => rows(at(d, "query", "search")).map((r) => ({
+      id: r.title, title: r.title, url: `https://imslp.org/wiki/${encodeURIComponent(String(r.title).replace(/ /g, "_"))}`, description: r.snippet,
+    })),
+  },
+  {
+    id: "archwiki", name: "ArchWiki", homepage: "https://wiki.archlinux.org", docs: "https://wiki.archlinux.org/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "audio",
+    licenseNote: "Computer guides under the GNU Free Documentation License.", rateLimit: "No published quota.",
+    url: (p) => `https://wiki.archlinux.org/api.php?${q({ action: "query", list: "search", srsearch: p.query, srlimit: p.limit, sroffset: offset(p), format: "json" })}`,
+    hits: (d) => rows(at(d, "query", "search")).map((r) => ({
+      id: r.pageid, title: r.title, url: `https://wiki.archlinux.org/title/${encodeURIComponent(String(r.title).replace(/ /g, "_"))}`, description: r.snippet,
+    })),
+  },
+  {
+    id: "mdn", name: "MDN Web Docs", homepage: "https://developer.mozilla.org", docs: "https://developer.mozilla.org",
+    categories: ["education"], contentType: "article", healthQuery: "aria",
+    licenseNote: "Web development documentation by Mozilla and contributors, CC BY-SA 2.5.", rateLimit: "No published quota.",
+    url: (p) => `https://developer.mozilla.org/api/v1/search?${q({ q: p.query, locale: "en-US", page: p.page, size: p.limit })}`,
+    hits: (d) => rows(at(d, "documents")).map((r) => ({
+      id: r.slug, title: r.title, url: `https://developer.mozilla.org${String(r.mdn_url)}`, description: r.summary,
+      license: { name: "CC BY-SA 2.5", url: "https://creativecommons.org/licenses/by-sa/2.5/" },
+    })),
+  },
+  {
+    id: "pdbe", name: "Protein Data Bank in Europe", homepage: "https://www.ebi.ac.uk/pdbe/", docs: "https://www.ebi.ac.uk/pdbe/api/doc/search.html",
+    categories: ["data","education"], contentType: "article", healthQuery: "insulin",
+    licenseNote: "Three-dimensional structures of molecules, CC0.", rateLimit: "No published quota.",
+    url: (p) => `https://www.ebi.ac.uk/pdbe/search/pdb/select?${q({ q: p.query, wt: "json", rows: p.limit, start: offset(p), fl: "pdb_id,title", group: "true", "group.field": "pdb_id", "group.main": "true" })}`,
+    hits: (d) => rows(at(d, "response", "docs")).map((r) => ({ id: r.pdb_id, title: r.title, url: `https://www.ebi.ac.uk/pdbe/entry/pdb/${String(r.pdb_id)}`, license: CC0 })),
+  },
+  {
+    id: "ols", name: "Ontology Lookup Service", homepage: "https://www.ebi.ac.uk/ols4/", docs: "https://www.ebi.ac.uk/ols4/help",
+    categories: ["data","education"], contentType: "article", healthQuery: "diabetes",
+    licenseNote: "Definitions of scientific and medical terms; each ontology states its own licence.", rateLimit: "No published quota.",
+    url: (p) => `https://www.ebi.ac.uk/ols4/api/search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "response", "docs")).map((r) => ({
+      id: r.iri, title: r.label, url: `https://www.ebi.ac.uk/ols4/search?${q({ q: String(r.label), ontology: String(r.ontology_name) })}`, description: words(r.description), tags: [r.ontology_name],
+    })),
+  },
+  {
+    id: "viaf", name: "Virtual International Authority File", homepage: "https://viaf.org", docs: "https://viaf.org",
+    categories: ["data","books"], contentType: "article", healthQuery: "Gibran",
+    licenseNote: "Names of authors as recorded by national libraries, ODbL.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://viaf.org/viaf/AutoSuggest?${q({ query: p.query })}`,
+    hits: (d) => rows(at(d, "result")).map((r) => ({ id: r.viafid, title: r.displayForm, url: `https://viaf.org/viaf/${String(r.viafid)}`, description: r.nametype })),
+  },
+  {
+    id: "digitalnz", name: "DigitalNZ", homepage: "https://digitalnz.org", docs: "https://digitalnz.org/developers",
+    categories: ["images","documents"], contentType: "document", healthQuery: "cat",
+    licenseNote: "New Zealand collections; each item states its own rights.", rateLimit: "No published quota.",
+    url: (p) => `https://api.digitalnz.org/records.json?${q({ text: p.query, page: p.page, per_page: p.limit })}`,
+    hits: (d) => rows(at(d, "search", "results")).map((r) => ({
+      id: r.id, title: r.title, url: String(r.source_url || r.landing_url || `https://digitalnz.org/records/${String(r.id)}`).replace("http:", "https:"),
+      description: r.description, thumbnail: r.thumbnail_url,
+    })),
+  },
+  {
+    id: "fyyd", name: "fyyd podcasts", homepage: "https://fyyd.de", docs: "https://github.com/eazyliving/fyyd-api",
+    categories: ["audio"], contentType: "podcast", healthQuery: "science",
+    licenseNote: "Podcast directory; every programme stays the property of its publisher.", rateLimit: "No published quota.",
+    url: (p) => `https://api.fyyd.de/0.2/search/podcast?${q({ title: p.query, count: p.limit, page: p.page - 1 })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.id, title: r.title, url: r.htmlURL || r.xmlURL, description: r.description, creator: r.author, thumbnail: r.imgURL,
+    })),
+  },
+  {
+    id: "iconify", name: "Iconify icons", homepage: "https://iconify.design", docs: "https://iconify.design/docs/api/",
+    categories: ["images"], contentType: "image", healthQuery: "map",
+    licenseNote: "Open-source icons; each icon set states its own licence.", rateLimit: "No published quota.",
+    url: (p) => `https://api.iconify.design/search?${q({ query: p.query, limit: Math.max(32, p.limit), start: offset(p) })}`,
+    hits: (d) => ((at(d, "icons") as string[] | undefined) ?? []).map((name) => ({
+      id: name, title: name.replace(":", " / "), url: `https://icon-sets.iconify.design/${name.replace(":", "/")}/`,
+      thumbnail: `https://api.iconify.design/${name.replace(":", "/")}.svg`,
+    })),
+  },
+  {
+    id: "cheapshark", name: "CheapShark game prices", homepage: "https://www.cheapshark.com", docs: "https://apidocs.cheapshark.com",
+    categories: ["data"], contentType: "article", healthQuery: "chess",
+    licenseNote: "Current prices of computer games, with a link through CheapShark to the shop.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://www.cheapshark.com/api/1.0/games?${q({ title: p.query, limit: p.limit })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: r.gameID, title: r.external, url: `https://www.cheapshark.com/redirect?dealID=${String(r.cheapestDealID)}`,
+      description: `From $${String(r.cheapest)}`, thumbnail: r.thumb,
+    })),
+  },
+  {
+    id: "english_learners", name: "English Language Learners Stack Exchange", homepage: "https://ell.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "past tense",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared with Stack Overflow.",
+    url: (p) => stackExchange("ell", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "physics_stackexchange", name: "Physics Stack Exchange", homepage: "https://physics.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "gravity",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared with Stack Overflow.",
+    url: (p) => stackExchange("physics", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "geography_stackexchange", name: "Geographic Information Systems Stack Exchange", homepage: "https://gis.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "map",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared with Stack Overflow.",
+    url: (p) => stackExchange("gis", p),
+    hits: (d) => stackHits(d),
+  },
 ];
 
 export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map((source) => ({
