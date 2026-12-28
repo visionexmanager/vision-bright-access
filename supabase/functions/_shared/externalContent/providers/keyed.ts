@@ -183,6 +183,9 @@ export function parsePixabay(data: unknown, kind: "image" | "video"): ExternalCo
   });
 }
 
+/** The languages Pixabay accepts (its API documentation); it has no Arabic, Persian, Hindi, Bengali or Urdu. */
+const PIXABAY_LANGUAGES = new Set("cs da de en es fr id it hu nl no pl pt ro sk fi sv tr vi th bg ru el ja ko zh".split(" "));
+
 export const pixabay: ContentProvider = {
   id: "pixabay",
   name: "Pixabay",
@@ -196,7 +199,7 @@ export const pixabay: ContentProvider = {
   healthQuery: "flower",
   async search(params, ctx) {
     const key = secret(ctx, "PIXABAY_API_KEY");
-    const q = new URLSearchParams({ key, q: params.query.slice(0, 100), page: String(params.page), per_page: String(Math.max(3, params.limit)), safesearch: "true", lang: params.language });
+    const q = new URLSearchParams({ key, q: params.query.slice(0, 100), page: String(params.page), per_page: String(Math.max(3, params.limit)), safesearch: "true", lang: PIXABAY_LANGUAGES.has(params.language) ? params.language : "en" });
     const runs: Array<Promise<ExternalContentItem[]>> = [];
     if (wants(params.categories, "images")) runs.push(getJson(ctx, `https://pixabay.com/api/?${q}`).then((d) => parsePixabay(d, "image")));
     if (wants(params.categories, "video")) runs.push(getJson(ctx, `https://pixabay.com/api/videos/?${q}`).then((d) => parsePixabay(d, "video")));

@@ -170,7 +170,7 @@ async function handleContentMode(
   if (!input) return json({ error: "query is required" }, 400, cors);
   const result = await searchExternalContent(input, { fetch, env: readEnv }, {
     // Provider id and error code only: the query is the reader's, and URLs can carry keys.
-    onProviderError: (provider, code) => console.warn(`[content_search] ${provider} ${code}`),
+    onProviderError: (provider, code, status) => console.warn(`[content_search] ${provider} ${code}${status ? ` ${status}` : ""}`),
   });
   return json({ ok: true, ...result, page: input.page }, 200, cors);
 }
