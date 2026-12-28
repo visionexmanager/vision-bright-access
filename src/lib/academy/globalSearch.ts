@@ -10,7 +10,8 @@
 
 import { searchResourcesLocal } from "./libraryLocalStore";
 import { searchScholarshipsLocal } from "./scholarshipLocalStore";
-import { searchUniversitiesLocal } from "./universityLocalStore";
+import { filterUniversities } from "./universityLocalStore";
+import { fetchUniversities } from "@/services/academy/universities";
 import { fetchCourseCatalog } from "@/services/academy/lms";
 import { supabase } from "@/integrations/supabase/client";
 import type {
@@ -33,8 +34,9 @@ export async function runGlobalSearch(query: string): Promise<GlobalSearchResult
   }
   const term = q.replace(/[%,]/g, "");
 
-  const [courses, instructorsResult] = await Promise.all([
+  const [courses, allUniversities, instructorsResult] = await Promise.all([
     fetchCourseCatalog({ query: q }),
+    fetchUniversities(),
     supabase.from("academy_instructors")
       .select("*")
       .or(`name.ilike.%${term}%,headline.ilike.%${term}%`)
@@ -45,7 +47,7 @@ export async function runGlobalSearch(query: string): Promise<GlobalSearchResult
     courses,
     resources: searchResourcesLocal({ query: q }),
     scholarships: searchScholarshipsLocal({ query: q }),
-    universities: searchUniversitiesLocal({ query: q }),
+    universities: filterUniversities(allUniversities, { query: q }),
     instructors: (instructorsResult.data ?? []) as AcademyInstructorRow[],
   };
 }

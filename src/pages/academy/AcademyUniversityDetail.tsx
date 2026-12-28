@@ -12,14 +12,16 @@ import { AcademySectionHeader } from "@/components/academy/ui/AcademySectionHead
 import { StarRating } from "@/components/academy/lms/StarRating";
 import { ResourceReviewsSection } from "@/components/academy/library/ResourceReviewsSection";
 import {
-  getUniversityByIdLocal, recordUniversityViewLocal, toggleFavoriteUniversityLocal,
+  recordUniversityViewLocal, toggleFavoriteUniversityLocal,
   getFavoriteUniversityIds, getUniversityReviewsLocal, addUniversityReviewLocal,
 } from "@/lib/academy/universityLocalStore";
+import { useUniversities } from "@/services/academy/universities";
 
 export default function AcademyUniversityDetail() {
   const { universityId } = useParams<{ universityId: string }>();
   const { user } = useAuth();
-  const university = universityId ? getUniversityByIdLocal(universityId) : null;
+  const { data: universities, isLoading } = useUniversities();
+  const university = universities?.find((u) => u.id === universityId) ?? null;
   const [, forceRender] = useState(0);
   const bump = () => forceRender((n) => n + 1);
 
@@ -29,6 +31,14 @@ export default function AcademyUniversityDetail() {
   }, [universityId, user?.id]);
 
   if (!universityId) return <Navigate to="/academy/universities" replace />;
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <p role="status" className="p-8 text-center text-muted-foreground">جارٍ التحميل...</p>
+      </Layout>
+    );
+  }
 
   if (!university) {
     return (

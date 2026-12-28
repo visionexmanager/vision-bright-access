@@ -265,6 +265,8 @@ export interface AcademyScholarshipApplicationRow {
 export interface AcademyUniversityRow {
   id: string;
   name: string;
+  name_en?: string | null;
+  wikidata_id?: string | null;
   country: string;
   city: string | null;
   programs: string[];

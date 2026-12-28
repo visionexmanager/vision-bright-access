@@ -734,6 +734,93 @@ export type Database = {
         }
         Relationships: []
       }
+      academy_universities: {
+        Row: {
+          admission_requirements: string | null
+          city: string | null
+          country: string
+          created_at: string
+          degrees_offered: string[]
+          description: string | null
+          facilities: string[]
+          faculties: string[]
+          has_scholarships: boolean
+          id: string
+          image_urls: string[]
+          international_students_percent: number | null
+          languages_of_instruction: string[]
+          logo_url: string | null
+          name: string
+          name_en: string | null
+          programs: string[]
+          ranking_global: number | null
+          ranking_national: number | null
+          rating_avg: number | null
+          rating_count: number
+          student_life_description: string | null
+          tuition_fee_range: string | null
+          updated_at: string
+          website_url: string | null
+          wikidata_id: string | null
+        }
+        Insert: {
+          admission_requirements?: string | null
+          city?: string | null
+          country?: string
+          created_at?: string
+          degrees_offered?: string[]
+          description?: string | null
+          facilities?: string[]
+          faculties?: string[]
+          has_scholarships?: boolean
+          id?: string
+          image_urls?: string[]
+          international_students_percent?: number | null
+          languages_of_instruction?: string[]
+          logo_url?: string | null
+          name: string
+          name_en?: string | null
+          programs?: string[]
+          ranking_global?: number | null
+          ranking_national?: number | null
+          rating_avg?: number | null
+          rating_count?: number
+          student_life_description?: string | null
+          tuition_fee_range?: string | null
+          updated_at?: string
+          website_url?: string | null
+          wikidata_id?: string | null
+        }
+        Update: {
+          admission_requirements?: string | null
+          city?: string | null
+          country?: string
+          created_at?: string
+          degrees_offered?: string[]
+          description?: string | null
+          facilities?: string[]
+          faculties?: string[]
+          has_scholarships?: boolean
+          id?: string
+          image_urls?: string[]
+          international_students_percent?: number | null
+          languages_of_instruction?: string[]
+          logo_url?: string | null
+          name?: string
+          name_en?: string | null
+          programs?: string[]
+          ranking_global?: number | null
+          ranking_national?: number | null
+          rating_avg?: number | null
+          rating_count?: number
+          student_life_description?: string | null
+          tuition_fee_range?: string | null
+          updated_at?: string
+          website_url?: string | null
+          wikidata_id?: string | null
+        }
+        Relationships: []
+      }
       academy_xp_events: {
         Row: {
           amount: number

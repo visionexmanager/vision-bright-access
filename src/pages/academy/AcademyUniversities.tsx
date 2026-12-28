@@ -14,10 +14,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { UniversityCard } from "@/components/academy/universities/UniversityCard";
 import { AcademySectionHeader } from "@/components/academy/ui/AcademySectionHeader";
 import {
-  searchUniversitiesLocal, getAllUniversityCountries, getFavoriteUniversityIds,
-  getUniversityByIdLocal, getRecentlyViewedUniversities, type LocalUniversityFilters,
+  filterUniversities, getUniversityCountries, getFavoriteUniversityIds, pickUniversities,
+  getRecentlyViewedUniversityIds, type LocalUniversityFilters,
 } from "@/lib/academy/universityLocalStore";
-import type { AcademyUniversityRow } from "@/lib/types/academy-modules";
+import { useUniversities } from "@/services/academy/universities";
 
 export default function AcademyUniversities() {
   const { user } = useAuth();
@@ -26,7 +26,7 @@ export default function AcademyUniversities() {
 
   const query = searchParams.get("q") ?? "";
   const country = searchParams.get("country") ?? "";
-  const sort = (searchParams.get("sort") as LocalUniversityFilters["sort"]) ?? "ranking";
+  const sort = (searchParams.get("sort") as LocalUniversityFilters["sort"]) ?? "name";
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -34,19 +34,25 @@ export default function AcademyUniversities() {
     setSearchParams(next, { replace: true });
   };
 
+  const { data: universities = [], isLoading, isError } = useUniversities();
   const results = useMemo(
-    () => searchUniversitiesLocal({ query, country: country || undefined, sort }),
-    [query, country, sort]
+    () => filterUniversities(universities, { query, country: country || undefined, sort }),
+    [universities, query, country, sort]
   );
-  const countries = useMemo(() => getAllUniversityCountries(), []);
+  const countries = useMemo(() => getUniversityCountries(universities), [universities]);
+  // Hundreds of cards at once are slow to draw and long to tab through.
+  const [shown, setShown] = useState(30);
 
   const favoriteUniversities = useMemo(
-    () => (user ? getFavoriteUniversityIds(user.id).map(getUniversityByIdLocal).filter((u): u is AcademyUniversityRow => u !== null) : []),
-    [user]
+    () => (user ? pickUniversities(universities, getFavoriteUniversityIds(user.id)) : []),
+    [user, universities]
   );
-  const recentlyViewed = useMemo(() => (user ? getRecentlyViewedUniversities(user.id, 4) : []), [user]);
+  const recentlyViewed = useMemo(
+    () => (user ? pickUniversities(universities, getRecentlyViewedUniversityIds(user.id, 4)) : []),
+    [user, universities]
+  );
 
-  const compareUniversities = compareIds.map(getUniversityByIdLocal).filter((u): u is AcademyUniversityRow => u !== null);
+  const compareUniversities = pickUniversities(universities, compareIds);
 
   const toggleCompare = (id: string) => {
     setCompareIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < 4 ? [...prev, id] : prev));
@@ -62,7 +68,7 @@ export default function AcademyUniversities() {
           <AcademySectionHeader
             icon={Landmark}
             title="دليل الجامعات"
-            description={`${results.length} جامعة متاحة`}
+            description={isLoading ? "جارٍ التحميل..." : `${results.length} جامعة متاحة`}
             headingId="universities-heading"
             action={compareIds.length > 0 ? <CompareCountBadge count={compareIds.length} /> : undefined}
           />
@@ -84,7 +90,6 @@ export default function AcademyUniversities() {
           <Select value={sort} onValueChange={(v) => updateParam("sort", v)}>
             <SelectTrigger className="md:w-40 rounded-xl" aria-label="الترتيب"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="ranking">الترتيب العالمي</SelectItem>
               <SelectItem value="name">الاسم</SelectItem>
               <SelectItem value="new">الأحدث</SelectItem>
             </SelectContent>
@@ -128,7 +133,6 @@ export default function AcademyUniversities() {
                 </TableHeader>
                 <TableBody>
                   <TableRow><TableCell className="font-medium">البلد</TableCell>{compareUniversities.map((u) => <TableCell key={u.id}>{u.country}</TableCell>)}</TableRow>
-                  <TableRow><TableCell className="font-medium">الترتيب العالمي</TableCell>{compareUniversities.map((u) => <TableCell key={u.id}>{u.ranking_global ?? "—"}</TableCell>)}</TableRow>
                   <TableRow><TableCell className="font-medium">الرسوم الدراسية</TableCell>{compareUniversities.map((u) => <TableCell key={u.id}>{u.tuition_fee_range ?? "—"}</TableCell>)}</TableRow>
                   <TableRow><TableCell className="font-medium">المنح المتاحة</TableCell>{compareUniversities.map((u) => <TableCell key={u.id}>{u.has_scholarships ? "نعم" : "لا"}</TableCell>)}</TableRow>
                   <TableRow><TableCell className="font-medium">التقييم</TableCell>{compareUniversities.map((u) => <TableCell key={u.id}>{u.rating_avg?.toFixed(1) ?? "—"}</TableCell>)}</TableRow>
@@ -140,16 +144,20 @@ export default function AcademyUniversities() {
 
         <section aria-labelledby="university-results-heading">
           <h2 id="university-results-heading" className="sr-only">نتائج البحث</h2>
-          {results.length === 0 ? (
+          {isLoading ? (
+            <p role="status" className="text-center py-16 text-muted-foreground">جارٍ تحميل الجامعات...</p>
+          ) : isError ? (
+            <p role="alert" className="text-center py-16 text-destructive">تعذّر تحميل الجامعات. حدّث الصفحة وحاول من جديد.</p>
+          ) : results.length === 0 ? (
             <div className="text-center py-16 border-2 border-dashed border-border rounded-3xl space-y-2">
               <Landmark className="w-10 h-10 mx-auto text-muted-foreground" aria-hidden="true" />
               <p className="text-muted-foreground">
-                {query || country ? "لا توجد جامعات مطابقة لبحثك." : "لا توجد جامعات مضافة بعد — قاعدة البيانات جاهزة لاستقبال بيانات الجامعات."}
+                {query || country ? "لا توجد جامعات مطابقة لبحثك." : "لا توجد جامعات مضافة بعد."}
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5" role="list" aria-label="نتائج الجامعات">
-              {results.map((u) => (
+              {results.slice(0, shown).map((u) => (
                 <div role="listitem" key={u.id} className="space-y-2">
                   <UniversityCard university={u} />
                   <label className="flex items-center gap-2 px-1 text-xs text-muted-foreground cursor-pointer">
@@ -166,6 +174,14 @@ export default function AcademyUniversities() {
               ))}
             </div>
           )}
+          {results.length > shown && (
+            <div className="text-center mt-6">
+              <Button variant="outline" className="rounded-xl" onClick={() => setShown((n) => n + 30)}>
+                عرض المزيد ({results.length - shown} متبقية)
+              </Button>
+            </div>
+          )}
+          <p className="mt-6 text-center text-xs text-muted-foreground">بيانات الدليل من Wikidata (رخصة CC0).</p>
         </section>
       </div>
     </Layout>
