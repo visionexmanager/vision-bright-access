@@ -5,11 +5,11 @@ import { isSupportedLanguage } from "./whatsappLanguages.ts";
 import { READER_KEYS, READER_TEXT } from "./readerSalesStrings.ts";
 
 /**
- * Where an approved buyer downloads the program. Empty until the owner publishes
- * it, and until then only the owner is offered it: nobody is sold what they
+ * Where an approved buyer downloads the program (published 2026-12-28). While empty,
+ * only the owner is offered it: nobody is sold what they
  * cannot download.
  */
-export const READER_URL = "";
+export const READER_URL = "https://github.com/visionexmanager/vision-bright-access/releases/download/reader-v1.0.0/VisionexReaderSetup-1.0.0.exe";
 
 export const readerOnSale = (): boolean => READER_URL !== "";
 
