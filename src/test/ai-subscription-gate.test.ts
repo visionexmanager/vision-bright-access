@@ -468,6 +468,20 @@ describe("every user-facing AI entry point asks the gate first", () => {
     });
   }
 
+  // The one owner-approved way past the gate in a gated function: the home page's visitor search. It must
+  // stay one mode, rate limited, and unable to reach a model, a charge or anything a member owns.
+  it("library-research-assistant lets only the capped, model-free visitor preview past the gate", () => {
+    const text = source("library-research-assistant").replace(/\r\n/g, "\n");
+    const handler = handlerOf(text);
+    const early = handler.slice(0, handler.indexOf("await subscriptionGate("));
+    expect(early.match(/return await \w+\(/g)).toEqual(["return await handlePreview("]);
+    expect(early).toContain('open?.mode === ("content_preview" as Mode)');
+    const preview = text.slice(text.indexOf("async function handlePreview("), text.indexOf("Deno.serve("));
+    expect(preview.indexOf("allowCaller(")).toBeGreaterThan(-1);
+    expect(preview.indexOf("allowCaller(")).toBeLessThan(preview.indexOf("previewExternalSearch("));
+    expect(preview).not.toMatch(/structuredCompletion|createEmbedding|billedRequest|maySeeSection|\.from\(|\.rpc\(/);
+  });
+
   it("the voice guard gates before it charges the quota", () => {
     const access = readFileSync(`${FUNCTIONS}/_shared/voice/access.ts`, "utf8");
     const decide = access.slice(access.indexOf("export async function decideVoiceAccess"));

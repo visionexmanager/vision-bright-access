@@ -22,7 +22,9 @@
  *   content_file          — item_id -> the file itself (base64), only where the chat channels may deliver it
  *   content_health        — admin only: live check of every provider, saved for the admin panel
  *
- * Auth: user-jwt required. Access to every book_id is checked via
+ *   content_preview       — no account: a few results from reference and book sources for the home page
+ *
+ * Auth: user-jwt required, except content_preview. Access to every book_id is checked via
  * can_access_library_book_content() (same paywall rule as reading it).
  * Input: JSON { mode, book_ids?, author_ids?, topic?, title? }
  * Returns: JSON { ok, analysis_id, result }
@@ -34,13 +36,14 @@ import { structuredCompletion, createEmbedding, ProviderError } from "../_shared
 import { ensureBookIndexed, retrieveChunks, formatChunksAsContext } from "../_shared/libraryRag.ts";
 import { searchOpenSources } from "../_shared/openResearchSources.ts";
 import {
-  checkAllProviders, getYouTubeResource, normalizeSearchInput, normalizeYouTubeSearch, resolveExternalItem, searchExternalContent, searchYouTube,
+  checkAllProviders, getYouTubeResource, normalizeSearchInput, normalizeYouTubeSearch, previewExternalSearch, resolveExternalItem, searchExternalContent, searchYouTube,
   summarizeProviders, UNSUPPORTED_PROVIDERS, youtubeErrorResponse, youtubeStats,
 } from "../_shared/externalContent/index.ts";
 import { libraryFileKind, prepareLibraryFile, toBase64 } from "../_shared/libraryFile.ts";
 import { installUsageMetering } from "../_shared/usageMeter.ts";
 import { subscriptionGate } from "../_shared/subscriptionGate.ts";
 import { requireSection } from "../_shared/entitlements.ts";
+import { allowCaller } from "../_shared/securityGuard.ts";
 
 installUsageMetering("library-research-assistant");
 
@@ -49,7 +52,7 @@ function json(data: unknown, status: number, cors: Record<string, string>) {
 }
 
 type ContentMode = "content_providers" | "content_search" | "content_item" | "content_file" | "content_health" | "youtube_search" | "youtube_resource" | "youtube_stats";
-type Mode = "summarize_multiple" | "compare_books" | "compare_authors" | "literature_review" | "research_outline" | "suggest_references" | "external_sources" | "knowledge_gaps" | ContentMode;
+type Mode = "summarize_multiple" | "compare_books" | "compare_authors" | "literature_review" | "research_outline" | "suggest_references" | "external_sources" | "knowledge_gaps" | "content_preview" | ContentMode;
 
 interface RequestBody {
   mode?: Mode;
@@ -256,10 +259,33 @@ const SCHEMAS: Record<string, { toolName: string; system: string; schema: Record
   },
 };
 
+/**
+ * The home page's visitor search, the one mode with no account and no plan
+ * (owner decision, 2026-12-28). It runs no model and charges nothing; it is
+ * held to a daily ceiling per caller and one for the whole platform.
+ */
+async function handlePreview(req: Request, body: RequestBody, cors: Record<string, string>): Promise<Response> {
+  const serviceClient = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  if (!(await allowCaller(serviceClient, req, "library-content-preview"))) {
+    return json({ error: "Daily limit reached. Try again tomorrow." }, 429, cors);
+  }
+  try {
+    const result = await previewExternalSearch(body, { fetch, env: readEnv });
+    return result ? json({ ok: true, ...result }, 200, cors) : json({ error: "query is required" }, 400, cors);
+  } catch (err) {
+    console.error("[content_preview] failed:", err instanceof Error ? err.name : typeof err);
+    return json({ error: "External sources are unavailable right now." }, 502, cors);
+  }
+}
+
 Deno.serve(async (req: Request) => {
   const cors = getCorsHeaders(req);
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, cors);
+
+  // Read a copy: the signed-in modes below read the body themselves.
+  const open = await req.clone().json().catch(() => null) as RequestBody | null;
+  if (open?.mode === ("content_preview" as Mode)) return await handlePreview(req, open, cors);
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return json({ error: "Unauthorized" }, 401, cors);
