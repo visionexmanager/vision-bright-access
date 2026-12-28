@@ -9,6 +9,7 @@ export default function Programs() {
   const programs = [
     { to: "/programs/reader", title: readerText(lang, "title"), info: readerText(lang, "info") },
     { to: "/voice", title: voiceText(lang, "title"), info: voiceText(lang, "info") },
+    { to: "/professional-tools", title: t("ptool.pageTitle"), info: t("ptool.noteDesc") },
   ];
   return (
     <Layout>
