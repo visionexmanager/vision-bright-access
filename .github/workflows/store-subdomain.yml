@@ -1,0 +1,143 @@
+name: store subdomain
+
+# Serves public/store (copied into dist/store by the normal build) as
+# store.visionex.app, a software-only storefront.
+#
+#   status = report only; changes nothing. Run it first.
+#   apply  = certificate (Let's Encrypt, webroot) and the nginx site
+#
+# The DNS A record for store.visionex.app must already point at this server.
+# Every write is: back up -> change -> nginx -t -> reload, or restore and stop.
+# The repository is public: nothing printed here may contain a secret.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "status = report only. apply = certificate and nginx site."
+        required: true
+        default: status
+        type: choice
+        options: [status, apply]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vps-nginx
+  cancel-in-progress: false
+
+jobs:
+  store:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Open the connection
+        env:
+          HOST: ${{ secrets.SERVER_HOST }}
+          USER: ${{ secrets.SERVER_USER }}
+          KEY:  ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -uo pipefail
+          if [ -z "$HOST" ] || [ -z "$USER" ] || [ -z "$KEY" ]; then
+            echo "::error::SERVER_HOST, SERVER_USER and SSH_PRIVATE_KEY are all required."
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          cat > ~/.ssh/config <<'CONF'
+          Host target
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/id_deploy
+            ConnectTimeout 15
+            BatchMode yes
+          CONF
+          printf 'Host target\n  HostName %s\n  User %s\n' "$HOST" "$USER" >> ~/.ssh/config
+          chmod 600 ~/.ssh/config
+          ssh target 'echo connected' >/dev/null
+
+      - name: Report or apply
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          set -uo pipefail
+          ssh target "ACTION='$ACTION' bash -s" <<'REMOTE' | tee -a "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          NAME=store.visionex.app
+          SITE=/etc/nginx/sites-available/visionex-store
+          LINK=/etc/nginx/sites-enabled/visionex-store
+
+          MAIN=""
+          for f in /etc/nginx/sites-enabled/*; do
+            [ -f "$f" ] || continue
+            if sudo grep -q ssl_certificate "$f" && sudo grep -qE 'server_name[^;]* visionex\.app' "$f"; then
+              MAIN="$f"; break
+            fi
+          done
+          [ -n "$MAIN" ] || { echo "no TLS site for visionex.app found"; exit 1; }
+          DIST=$(sudo grep -oP '^\s*root\s+\K[^;]+' "$MAIN" | head -1)
+          ROOT="$DIST/store"
+
+          MINE=$(curl -s --max-time 10 https://api.ipify.org || true)
+          THEIRS=$(getent ahostsv4 "$NAME" | awk 'NR==1{print $1}' || true)
+          echo "dist has store pages : $([ -f "$ROOT/index.html" ] && echo yes || echo NO)"
+          echo "dns points here      : $([ -n "$THEIRS" ] && [ "$THEIRS" = "$MINE" ] && echo yes || echo NO)"
+          echo "certbot              : $(command -v certbot >/dev/null && echo yes || echo NO)"
+          echo "certificate          : $(sudo test -f /etc/letsencrypt/live/$NAME/fullchain.pem && echo yes || echo no)"
+          echo "site enabled         : $([ -e "$LINK" ] && echo yes || echo no)"
+          [ "$ACTION" = "apply" ] || exit 0
+
+          [ -f "$ROOT/index.html" ] || { echo "deploy the site first"; exit 1; }
+          [ -n "$THEIRS" ] && [ "$THEIRS" = "$MINE" ] || { echo "add the DNS record first"; exit 1; }
+
+          BACKUP=$(mktemp)
+          HAD=no
+          if sudo test -f "$SITE"; then sudo cat "$SITE" > "$BACKUP"; HAD=yes; fi
+          restore() {
+            if [ "$HAD" = yes ]; then sudo cp "$BACKUP" "$SITE"; else sudo rm -f "$LINK" "$SITE"; fi
+            sudo nginx -t >/dev/null 2>&1 && sudo systemctl reload nginx
+            echo "restored the previous configuration"
+          }
+          trap restore ERR
+
+          if ! sudo test -f /etc/letsencrypt/live/$NAME/fullchain.pem; then
+            printf 'server {\n  listen 80;\n  listen [::]:80;\n  server_name %s;\n  root %s;\n}\n' "$NAME" "$ROOT" | sudo tee "$SITE" >/dev/null
+            sudo ln -sfn "$SITE" "$LINK"
+            sudo nginx -t
+            sudo systemctl reload nginx
+            sudo certbot certonly --webroot -w "$ROOT" -d "$NAME" --non-interactive
+          fi
+
+          sudo tee "$SITE" >/dev/null <<CONF
+          server {
+            listen 80;
+            listen [::]:80;
+            server_name $NAME;
+            location /.well-known/acme-challenge/ { root $ROOT; }
+            location / { return 301 https://$NAME\$request_uri; }
+          }
+          server {
+            listen 443 ssl;
+            listen [::]:443 ssl;
+            server_name $NAME;
+            ssl_certificate     /etc/letsencrypt/live/$NAME/fullchain.pem;
+            ssl_certificate_key /etc/letsencrypt/live/$NAME/privkey.pem;
+            ssl_protocols TLSv1.2 TLSv1.3;
+            root $ROOT;
+            index index.html;
+            charset utf-8;
+            add_header Strict-Transport-Security "max-age=31536000" always;
+            add_header X-Content-Type-Options nosniff always;
+            add_header X-Frame-Options DENY always;
+            add_header Referrer-Policy strict-origin-when-cross-origin always;
+            location / { try_files \$uri \$uri/ =404; }
+          }
+          CONF
+          sudo ln -sfn "$SITE" "$LINK"
+          sudo nginx -t
+          sudo systemctl reload nginx
+          curl -sfI --max-time 10 --resolve $NAME:443:127.0.0.1 https://$NAME/ | head -1
+          REMOTE
