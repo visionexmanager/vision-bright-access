@@ -153,6 +153,12 @@ export const UNSUPPORTED_PROVIDERS: readonly UnsupportedProvider[] = [
     reason: "Search needs an account token (HTTP 401 without one, 2026-12-28)." },
   { id: "dvids", name: "DVIDS", homepage: "https://www.dvidshub.net", categories: ["video","images"], status: "unsupported",
     reason: "Needs a free account key (HTTP 403 without one, 2026-12-28)." },
+  { id: "cyberleninka", name: "CyberLeninka", homepage: "https://cyberleninka.ru", categories: ["documents"], status: "unsupported",
+    reason: "Its search address is the site's own and undocumented." },
+  { id: "scielo", name: "SciELO search", homepage: "https://search.scielo.org", categories: ["documents"], status: "unsupported",
+    reason: "Answered HTTP 403 to an automated search on 2026-12-28; SciELO articles are found through DOAJ." },
+  { id: "ndl_japan", name: "National Diet Library of Japan", homepage: "https://ndlsearch.ndl.go.jp", categories: ["books"], status: "unsupported",
+    reason: "Its search answered HTTP 503 twice on 2026-12-28." },
 ];
 
 export function providerById(id: string): ContentProvider | undefined {

@@ -38,7 +38,7 @@ interface Source {
   url: (p: SearchParams) => string;
   /** Set for a source whose search is a JSON POST. */
   body?: (p: SearchParams) => Record<string, unknown>;
-  hits: (data: unknown) => Hit[];
+  hits: (data: unknown, p: SearchParams) => Hit[];
   /** Set for a source that answers in XML. */
   text?: boolean;
   /** Set for a source that only lists everything: results are filtered by the words. */
@@ -59,8 +59,12 @@ const CC0: ContentLicense = { name: "CC0", url: "https://creativecommons.org/pub
 const CCBY: ContentLicense = { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" };
 const PD: ContentLicense = { name: "Public domain", url: null };
 
-export function parseSource(source: Pick<Source, "id" | "name" | "contentType" | "hits">, data: unknown): ExternalContentItem[] {
-  return source.hits(data).flatMap((hit) => {
+export function parseSource(
+  source: Pick<Source, "id" | "name" | "contentType" | "hits">,
+  data: unknown,
+  params: SearchParams = { query: "", categories: [], language: "en", page: 1, limit: 12 },
+): ExternalContentItem[] {
+  return source.hits(data, params).flatMap((hit) => {
     const id = clean(String(hit.id ?? ""), 200);
     const title = clean(hit.title, 200);
     const url = httpsUrl(hit.url);
@@ -96,6 +100,37 @@ const mediaWiki = (api: string, p: SearchParams) =>
 const mediaWikiHits = (home: string, d: unknown): Hit[] => rows(at(d, "query", "search")).map((r) => ({
   id: r.pageid, title: r.title, url: `${home}/index.php?curid=${String(r.pageid)}`, description: r.snippet,
 }));
+
+const ARABIC_SCRIPT = /[\u0600-\u06ff]/;
+const NON_LATIN = new Set(["ar", "fa", "ur", "hi", "bn", "ja", "ko", "zh", "ru"]);
+
+/** The language to search in: the words' script wins over the interface language. */
+export function searchLanguage(p: Pick<SearchParams, "query" | "language">): string {
+  const lang = p.language.toLowerCase().slice(0, 2);
+  if (ARABIC_SCRIPT.test(p.query)) return lang === "fa" || lang === "ur" ? lang : "ar";
+  // eslint-disable-next-line no-control-regex
+  return NON_LATIN.has(lang) && /^[\x00-\x7f]+$/.test(p.query) ? "en" : lang;
+}
+const pick = (map: Record<string, string>, p: SearchParams, fallback: string) => map[searchLanguage(p)] ?? fallback;
+
+const TATOEBA_LANGUAGES: Record<string, string> = {
+  ar: "ara", bn: "ben", de: "deu", en: "eng", es: "spa", fa: "pes", fr: "fra", hi: "hin", id: "ind", it: "ita",
+  ja: "jpn", ko: "kor", nl: "nld", pl: "pol", pt: "por", ru: "rus", tr: "tur", ur: "urd", vi: "vie", zh: "cmn",
+};
+// MP3Quran's Urdu list answers in Uyghur, so Urdu readers get the Arabic one.
+const MP3QURAN_LANGUAGES: Record<string, string> = {
+  ar: "ar", bn: "bn", de: "de", en: "eng", es: "es", fa: "fa", fr: "fr", hi: "hi", id: "id", pt: "pt", ru: "ru", tr: "tr", zh: "cn",
+};
+/** Global Voices editions; the English one has no language prefix. */
+const GLOBAL_VOICES: Record<string, string> = {
+  ar: "ar.", bn: "bn.", de: "de.", es: "es.", fa: "fa.", fr: "fr.", hi: "hi.", id: "id.", it: "it.", ko: "ko.",
+  nl: "nl.", pl: "pl.", pt: "pt.", ru: "ru.", tr: "tr.", ur: "ur.", zh: "zhs.",
+};
+const same = (codes: string) => Object.fromEntries(codes.split(" ").map((c) => [c, c]));
+const VIKIDIA_LANGUAGES = same("ar de en es fr it pt ru");
+const WIKINEWS_LANGUAGES = same("ar de en es fa fr it ja ko nl pl pt ru tr zh");
+const MDN_LOCALES: Record<string, string> = { es: "es", fr: "fr", ja: "ja", ko: "ko", pt: "pt-BR", ru: "ru", zh: "zh-CN" };
+const entities = (value: unknown) => String(value ?? "").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)));
 
 export const OPEN_SOURCES: readonly Source[] = [
   {
@@ -278,7 +313,7 @@ export const OPEN_SOURCES: readonly Source[] = [
     categories: ["education"], contentType: "article", healthQuery: "hello",
     licenseNote: "Example sentences for language learners; each states its own licence, mostly CC BY 2.0 FR.", rateLimit: "No published quota.",
     onePage: true,
-    url: (p) => `https://api.tatoeba.org/v1/sentences?${q({ q: p.query, lang: p.language === "ar" ? "ara" : "eng", sort: "relevance", limit: p.limit })}`,
+    url: (p) => `https://api.tatoeba.org/v1/sentences?${q({ q: p.query, lang: pick(TATOEBA_LANGUAGES, p, "eng"), sort: "relevance", limit: p.limit })}`,
     hits: (d) => rows(at(d, "data")).map((r) => ({
       id: r.id, title: r.text, url: `https://tatoeba.org/en/sentences/show/${String(r.id)}`, creator: r.owner,
       license: r.license ? { name: String(r.license), url: null } : null,
@@ -634,7 +669,7 @@ export const OPEN_SOURCES: readonly Source[] = [
     categories: ["education"], contentType: "article", healthQuery: "book",
     licenseNote: "Dictionary entries in many languages, from Wiktionary, CC BY-SA 4.0.", rateLimit: "1,000 requests an hour.",
     onePage: true,
-    url: (p) => `https://freedictionaryapi.com/api/v1/entries/${/[\u0600-\u06FF]/.test(p.query) ? "ar" : "en"}/${encodeURIComponent(p.query)}`,
+    url: (p) => `https://freedictionaryapi.com/api/v1/entries/${searchLanguage(p)}/${encodeURIComponent(p.query)}`,
     hits: (d) => rows(at(d, "entries")).map((r, i) => {
       const word = String(at(d, "word") ?? "");
       return {
@@ -676,7 +711,7 @@ export const OPEN_SOURCES: readonly Source[] = [
     id: "mdn", name: "MDN Web Docs", homepage: "https://developer.mozilla.org", docs: "https://developer.mozilla.org",
     categories: ["education"], contentType: "article", healthQuery: "aria",
     licenseNote: "Web development documentation by Mozilla and contributors, CC BY-SA 2.5.", rateLimit: "No published quota.",
-    url: (p) => `https://developer.mozilla.org/api/v1/search?${q({ q: p.query, locale: "en-US", page: p.page, size: p.limit })}`,
+    url: (p) => `https://developer.mozilla.org/api/v1/search?${q({ q: p.query, locale: pick(MDN_LOCALES, p, "en-US"), page: p.page, size: p.limit })}`,
     hits: (d) => rows(at(d, "documents")).map((r) => ({
       id: r.slug, title: r.title, url: `https://developer.mozilla.org${String(r.mdn_url)}`, description: r.summary,
       license: { name: "CC BY-SA 2.5", url: "https://creativecommons.org/licenses/by-sa/2.5/" },
@@ -802,10 +837,10 @@ export const OPEN_SOURCES: readonly Source[] = [
     categories: ["audio"], contentType: "audio", healthQuery: "الأخضر",
     licenseNote: "Quran recitations; the link plays Al-Fatiha by that reciter. Search by the reciter's Arabic name.", rateLimit: "No published quota.",
     matches: true,
-    url: (p) => "https://mp3quran.net/api/v3/reciters?language=ar",
+    url: (p) => `https://mp3quran.net/api/v3/reciters?language=${pick(MP3QURAN_LANGUAGES, p, "ar")}`,
     hits: (d) => rows(at(d, "reciters")).map((r) => {
       const moshaf = rows(r.moshaf)[0];
-      return { id: r.id, title: r.name, url: moshaf ? `${String(moshaf.server)}001.mp3` : null, description: moshaf?.name, language: "ar" };
+      return { id: r.id, title: r.name, url: moshaf ? `${String(moshaf.server)}001.mp3` : null, description: moshaf?.name };
     }),
   },
   {
@@ -813,8 +848,8 @@ export const OPEN_SOURCES: readonly Source[] = [
     categories: ["audio"], contentType: "audio", healthQuery: "إبراهيم",
     licenseNote: "Live Quran radio streams. Search by the station's Arabic name.", rateLimit: "No published quota.",
     matches: true,
-    url: (p) => "https://mp3quran.net/api/v3/radios?language=ar",
-    hits: (d) => rows(at(d, "radios")).map((r) => ({ id: r.id, title: r.name, url: r.url, language: "ar" })),
+    url: (p) => `https://mp3quran.net/api/v3/radios?language=${pick(MP3QURAN_LANGUAGES, p, "ar")}`,
+    hits: (d) => rows(at(d, "radios")).map((r) => ({ id: r.id, title: r.name, url: r.url })),
   },
   {
     id: "open_textbooks", name: "Open Textbook Library", homepage: "https://open.umn.edu/opentextbooks", docs: "https://open.umn.edu/opentextbooks",
@@ -880,8 +915,8 @@ export const OPEN_SOURCES: readonly Source[] = [
     id: "vikidia", name: "Vikidia children's encyclopedia", homepage: "https://en.vikidia.org", docs: "https://en.vikidia.org/w/api.php",
     categories: ["education"], contentType: "article", healthQuery: "moon",
     licenseNote: "Encyclopedia written for children, CC BY-SA 3.0.", rateLimit: "No published quota.",
-    url: (p) => mediaWiki("https://en.vikidia.org/w/api.php", p),
-    hits: (d) => mediaWikiHits("https://en.vikidia.org", d),
+    url: (p) => mediaWiki(`https://${pick(VIKIDIA_LANGUAGES, p, "en")}.vikidia.org/w/api.php`, p),
+    hits: (d, p) => mediaWikiHits(`https://${pick(VIKIDIA_LANGUAGES, p, "en")}.vikidia.org`, d),
   },
   {
     id: "simple_wikipedia", name: "Simple English Wikipedia", homepage: "https://simple.wikipedia.org", docs: "https://simple.wikipedia.org/w/api.php",
@@ -901,8 +936,8 @@ export const OPEN_SOURCES: readonly Source[] = [
     id: "wikinews", name: "Wikinews", homepage: "https://en.wikinews.org", docs: "https://en.wikinews.org/w/api.php",
     categories: ["education"], contentType: "article", healthQuery: "moon",
     licenseNote: "News articles written by volunteers, CC BY.", rateLimit: "No published quota.",
-    url: (p) => mediaWiki("https://en.wikinews.org/w/api.php", p),
-    hits: (d) => mediaWikiHits("https://en.wikinews.org", d),
+    url: (p) => mediaWiki(`https://${pick(WIKINEWS_LANGUAGES, p, "en")}.wikinews.org/w/api.php`, p),
+    hits: (d, p) => mediaWikiHits(`https://${pick(WIKINEWS_LANGUAGES, p, "en")}.wikinews.org`, d),
   },
   {
     id: "appropedia", name: "Appropedia", homepage: "https://www.appropedia.org", docs: "https://www.appropedia.org/w/api.php",
@@ -932,6 +967,107 @@ export const OPEN_SOURCES: readonly Source[] = [
     url: (p) => mediaWiki("https://openwetware.org/mediawiki/api.php", p),
     hits: (d) => mediaWikiHits("https://openwetware.org/mediawiki", d),
   },
+  {
+    id: "global_voices", name: "Global Voices", homepage: "https://globalvoices.org", docs: "https://globalvoices.org/about/",
+    categories: ["documents","education"], contentType: "article", healthQuery: "water",
+    licenseNote: "Citizen journalism from around the world in many languages, CC BY 3.0.", rateLimit: "No published quota.",
+    url: (p) => `https://${GLOBAL_VOICES[searchLanguage(p)] ?? ""}globalvoices.org/wp-json/wp/v2/posts?${q({ search: p.query, per_page: p.limit, page: p.page, _fields: "id,title,link,date,excerpt" })}`,
+    hits: (d, p) => rows(d).map((r) => ({
+      id: `${searchLanguage(p)}-${String(r.id)}`, title: entities(at(r, "title", "rendered")), url: r.link, description: entities(at(r, "excerpt", "rendered")),
+      published: r.date, language: GLOBAL_VOICES[searchLanguage(p)] ? searchLanguage(p) : "en",
+      license: { name: "CC BY 3.0", url: "https://creativecommons.org/licenses/by/3.0/" }, attribution: "Global Voices, CC BY 3.0",
+    })),
+  },
+  {
+    id: "klexikon", name: "Klexikon children's encyclopedia", homepage: "https://klexikon.zum.de", docs: "https://klexikon.zum.de/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "Mond",
+    licenseNote: "German encyclopedia written for children, CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://klexikon.zum.de/api.php", p),
+    hits: (d) => mediaWikiHits("https://klexikon.zum.de", d),
+  },
+  {
+    id: "ganjoor", name: "Ganjoor Persian poetry", homepage: "https://ganjoor.net", docs: "https://api.ganjoor.net",
+    categories: ["books","education"], contentType: "book", healthQuery: "عشق",
+    licenseNote: "Classical Persian poetry in the public domain.", rateLimit: "No published quota.",
+    url: (p) => `https://api.ganjoor.net/api/ganjoor/poems/search?${q({ term: p.query, PageNumber: p.page, PageSize: p.limit })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: r.id, title: r.fullTitle, url: `https://ganjoor.net${String(r.fullUrl)}`, description: r.plainText, language: "fa", license: PD,
+    })),
+  },
+  {
+    id: "ctext", name: "Chinese Text Project", homepage: "https://ctext.org", docs: "https://ctext.org/tools/api",
+    categories: ["books","education"], contentType: "book", healthQuery: "論語",
+    licenseNote: "Classical Chinese books; search by title.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://api.ctext.org/searchtexts?${q({ title: p.query })}`,
+    hits: (d) => rows(at(d, "books")).map((r) => ({
+      id: r.urn, title: r.title, url: `https://ctext.org/${String(r.urn).replace("ctp:", "")}`, language: "zh",
+    })),
+  },
+  {
+    id: "bdtd", name: "Brazilian theses and dissertations", homepage: "https://bdtd.ibict.br", docs: "https://bdtd.ibict.br/vufind/api/v1/",
+    categories: ["documents"], contentType: "document", healthQuery: "agua",
+    licenseNote: "Theses of Brazilian universities; each states its own licence.", rateLimit: "No published quota.",
+    url: (p) => `https://bdtd.ibict.br/vufind/api/v1/search?${q({ lookfor: p.query, limit: p.limit, page: p.page })}`,
+    hits: (d) => rows(at(d, "records")).map((r) => ({
+      id: r.id, title: r.title, url: rows(r.urls)[0]?.url, creator: Object.keys((at(r, "authors", "primary") as Row) ?? {}).join(", "), language: "pt",
+    })),
+  },
+  {
+    id: "theses_fr", name: "French doctoral theses", homepage: "https://theses.fr", docs: "https://theses.fr",
+    categories: ["documents"], contentType: "document", healthQuery: "eau",
+    licenseNote: "Records of French doctoral theses, Licence Ouverte.", rateLimit: "No published quota.",
+    url: (p) => `https://theses.fr/api/v1/theses/recherche/?${q({ q: p.query, debut: offset(p), nombre: p.limit })}`,
+    hits: (d) => rows(at(d, "theses")).map((r) => ({
+      id: r.id, title: r.titrePrincipal, url: `https://theses.fr/${String(r.id)}`,
+      creator: rows(r.auteurs).map((a) => `${String(a.prenom ?? "")} ${String(a.nom ?? "")}`).join(", "), language: "fr",
+    })),
+  },
+  {
+    id: "govdata_de", name: "GovData Germany", homepage: "https://www.govdata.de", docs: "https://www.govdata.de",
+    categories: ["data"], contentType: "dataset", healthQuery: "wasser",
+    licenseNote: "German open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://ckan.govdata.de/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://www.govdata.de/suche/daten/${String(r.name ?? r.id)}`, description: r.notes, creator: at(r, "organization", "title"), language: "de",
+    })),
+  },
+  {
+    id: "dati_gov_it", name: "dati.gov.it Italy", homepage: "https://www.dati.gov.it", docs: "https://www.dati.gov.it",
+    categories: ["data"], contentType: "dataset", healthQuery: "acqua",
+    licenseNote: "Italian open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://www.dati.gov.it/opendata/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://www.dati.gov.it/view-dataset/dataset?id=${String(r.name ?? r.id)}`, description: r.notes, creator: at(r, "organization", "title"), language: "it",
+    })),
+  },
+  {
+    id: "data_overheid_nl", name: "data.overheid.nl Netherlands", homepage: "https://data.overheid.nl", docs: "https://data.overheid.nl",
+    categories: ["data"], contentType: "dataset", healthQuery: "water",
+    licenseNote: "Dutch open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://data.overheid.nl/data/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://data.overheid.nl/dataset/${String(r.name ?? r.id)}`, description: r.notes, creator: at(r, "organization", "title"), language: "nl",
+    })),
+  },
+  {
+    id: "data_go_jp", name: "e-Gov data Japan", homepage: "https://data.e-gov.go.jp", docs: "https://data.e-gov.go.jp",
+    categories: ["data"], contentType: "dataset", healthQuery: "水",
+    licenseNote: "Japanese government open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://data.e-gov.go.jp/data/api/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://data.e-gov.go.jp/data/dataset/${String(r.name ?? r.id)}`, description: r.notes, creator: at(r, "organization", "title"), language: "ja",
+    })),
+  },
+  {
+    id: "dane_gov_pl", name: "dane.gov.pl Poland", homepage: "https://dane.gov.pl", docs: "https://api.dane.gov.pl/doc",
+    categories: ["data"], contentType: "dataset", healthQuery: "woda",
+    licenseNote: "Polish open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://api.dane.gov.pl/1.4/datasets?${q({ q: p.query, page: p.page, per_page: p.limit })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.id, title: at(r, "attributes", "title"), url: `https://dane.gov.pl/pl/dataset/${String(r.id)}`, description: at(r, "attributes", "notes"), language: "pl",
+    })),
+  },
 ];
 
 export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map((source) => ({
@@ -952,7 +1088,7 @@ export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map(
     const init = source.body
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(source.body(params)) }
       : undefined;
-    const items = parseSource(source, source.text ? await getText(ctx, url) : await getJson(ctx, url, init));
+    const items = parseSource(source, source.text ? await getText(ctx, url) : await getJson(ctx, url, init), params);
     if (!source.matches) return items.slice(0, params.limit);
     const needle = params.query.trim().toLowerCase();
     return items

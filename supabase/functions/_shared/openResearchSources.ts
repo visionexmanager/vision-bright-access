@@ -49,7 +49,7 @@ type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 const USER_AGENT = "Visionex-Library/1.0 (+https://visionex.app)";
 const TIMEOUT_MS = 8000;
-const WIKIPEDIA_LANGUAGES = new Set(["ar", "en", "fr", "es", "de", "it", "pt", "ru", "tr", "fa", "ur", "hi", "bn", "zh", "ja", "ko", "id", "nl", "sv", "pl"]);
+const WIKIPEDIA_LANGUAGES = new Set(["ar", "en", "fr", "es", "de", "it", "pt", "ru", "tr", "fa", "ur", "hi", "bn", "zh", "ja", "ko", "id", "nl", "sv", "pl", "vi"]);
 const ARABIC_SCRIPT = new RegExp(`[${String.fromCharCode(0x0600)}-${String.fromCharCode(0x06ff)}]`);
 
 const clean = (value: unknown, max = 400): string =>
