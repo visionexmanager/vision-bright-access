@@ -16,12 +16,14 @@ import type {
   ProviderHealth, ProviderRun, SearchParams,
 } from "./types.ts";
 import { CONTENT_CATEGORIES } from "./types.ts";
+import { CORE_SOURCES, LANGUAGE_SOURCES, SEARCH_TOPICS, TOPIC_SOURCES, type SearchTopic } from "./topics.ts";
 
 export const MAX_QUERY_CHARS = 200;
 export const MAX_PAGE = 20;
 export const MAX_PER_PROVIDER = 12;
 const DEFAULT_DEADLINE_MS = 12_000;
-const DEFAULT_CONCURRENCY = 8;
+const DEFAULT_CONCURRENCY = 16;
+const MAX_FALLBACK_SOURCES = 40;
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 300;
 const MAX_CAPTIONS_CHARS = 400_000;
@@ -69,12 +71,13 @@ export interface SearchInput {
   query: string;
   categories?: readonly string[];
   providers?: readonly string[];
+  topic?: string;
   language?: string;
   page?: number;
   limit?: number;
 }
 
-export type NormalizedInput = SearchParams & { providers: string[] };
+export type NormalizedInput = SearchParams & { providers: string[]; topic?: SearchTopic };
 
 /** Clamps and validates what a caller sent. Returns null when there is nothing to search. */
 export function normalizeSearchInput(input: SearchInput): NormalizedInput | null {
@@ -87,16 +90,28 @@ export function normalizeSearchInput(input: SearchInput): NormalizedInput | null
   const language = typeof input.language === "string" && /^[a-z]{2}$/i.test(input.language.slice(0, 2)) ? input.language.slice(0, 2).toLowerCase() : "en";
   const page = Number.isInteger(input.page) ? Math.min(Math.max(input.page as number, 1), MAX_PAGE) : 1;
   const limit = Number.isInteger(input.limit) ? Math.min(Math.max(input.limit as number, 1), MAX_PER_PROVIDER) : 6;
-  return { query, categories: [...new Set(categories)], providers: [...new Set(providers)], language, page, limit };
+  const topic = (SEARCH_TOPICS as readonly string[]).includes(input.topic ?? "") ? input.topic as SearchTopic : undefined;
+  return { query, categories: [...new Set(categories)], providers: [...new Set(providers)], topic, language, page, limit };
 }
 
-/** Ready providers that serve at least one requested category (or any, when none is requested). */
+/**
+ * Ready providers that serve at least one requested category (or any, when none is requested):
+ * the ones named, else the chosen topic's, else the core set and the reader's language extras.
+ * A type the core set does not serve at all falls back to every source that does.
+ */
 export function selectProviders(input: NormalizedInput, env: GetEnv, registry: readonly ContentProvider[] = CONTENT_PROVIDERS): ContentProvider[] {
-  return registry.filter((p) =>
+  const able = registry.filter((p) =>
     providerStatus(p, env) === "ready" &&
     // A provider with a small quota answers only when a search names it.
     (input.providers.length === 0 ? !p.optIn : input.providers.includes(p.id)) &&
     (input.categories.length === 0 || p.categories.some((c) => input.categories.includes(c))));
+  // A caller's own registry is already the choice it wants.
+  if (input.providers.length > 0 || registry !== CONTENT_PROVIDERS) return able;
+  const wanted = new Set(input.topic
+    ? TOPIC_SOURCES[input.topic]
+    : [...CORE_SOURCES, ...(LANGUAGE_SOURCES[input.language] ?? [])]);
+  const chosen = able.filter((p) => wanted.has(p.id));
+  return chosen.length > 0 || input.topic ? chosen : able.slice(0, MAX_FALLBACK_SOURCES);
 }
 
 // ─── Merge ────────────────────────────────────────────────────────────────

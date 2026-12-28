@@ -53,6 +53,7 @@ vi.mock("@/services/library/externalContent", async () => {
   const embed = await vi.importActual<typeof import("../../supabase/functions/_shared/externalContent/embed.ts")>("../../supabase/functions/_shared/externalContent/embed.ts");
   return {
     CONTENT_CATEGORIES: types.CONTENT_CATEGORIES,
+    SEARCH_TOPICS: (await vi.importActual<typeof import("../../supabase/functions/_shared/externalContent/topics.ts")>("../../supabase/functions/_shared/externalContent/topics.ts")).SEARCH_TOPICS,
     isAllowedEmbed: embed.isAllowedEmbed,
     searchExternalContent: state.search,
     resolveExternalItem: state.resolve,
@@ -136,6 +137,14 @@ describe("Open Sources page", () => {
     expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain("3 results from 3 sources");
     expect(screen.getByText("Not answering right now: YouTube")).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Full Moon", "Moon film", "A paper"]);
+  });
+
+  it("sends the chosen topic, from a labelled list", async () => {
+    renderPage();
+    fireEvent.change(screen.getByLabelText("Topic"), { target: { value: "repair" } });
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "fridge" } });
+    fireEvent.submit(screen.getByRole("search"));
+    await waitFor(() => expect(state.search).toHaveBeenCalledWith(expect.objectContaining({ query: "fridge", topic: "repair" })));
   });
 
   it("each result names its source and licence, and says when a link leaves Visionex", async () => {

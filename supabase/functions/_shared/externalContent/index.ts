@@ -4,6 +4,7 @@
  */
 
 export * from "./types.ts";
+export { SEARCH_TOPICS, type SearchTopic } from "./topics.ts";
 export { isAllowedEmbed } from "./embed.ts";
 export { CONTENT_PROVIDERS, UNSUPPORTED_PROVIDERS, providerById, providerStatus, summarizeProviders } from "./registry.ts";
 export {

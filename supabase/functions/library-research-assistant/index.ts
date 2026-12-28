@@ -162,7 +162,7 @@ async function handleContentMode(
   // content_search
   const input = normalizeSearchInput({
     query: String(body.query ?? ""), categories: body.categories, providers: body.providers,
-    language: body.language, page: body.page, limit: body.limit,
+    language: body.language, page: body.page, limit: body.limit, topic: body.topic,
   });
   if (!input) return json({ error: "query is required" }, 400, cors);
   const result = await searchExternalContent(input, { fetch, env: readEnv }, {

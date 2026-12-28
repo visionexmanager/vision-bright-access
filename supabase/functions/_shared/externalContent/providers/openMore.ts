@@ -1068,6 +1068,213 @@ export const OPEN_SOURCES: readonly Source[] = [
       id: r.id, title: at(r, "attributes", "title"), url: `https://dane.gov.pl/pl/dataset/${String(r.id)}`, description: at(r, "attributes", "notes"), language: "pl",
     })),
   },
+  {
+    id: "superuser_stackexchange", name: "Super User", homepage: "https://superuser.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "windows",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("superuser", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "askubuntu_stackexchange", name: "Ask Ubuntu", homepage: "https://askubuntu.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "audio",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("askubuntu", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "apple_stackexchange", name: "Ask Different (Apple)", homepage: "https://apple.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "VoiceOver",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("apple", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "android_stackexchange", name: "Android Enthusiasts", homepage: "https://android.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "battery",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("android", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "security_stackexchange", name: "Information Security Stack Exchange", homepage: "https://security.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "password",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("security", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "ai_stackexchange", name: "Artificial Intelligence Stack Exchange", homepage: "https://ai.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "neural network",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("ai", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "diy_stackexchange", name: "Home Improvement Stack Exchange", homepage: "https://diy.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "switch",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("diy", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "electronics_stackexchange", name: "Electrical Engineering Stack Exchange", homepage: "https://electronics.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "battery",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("electronics", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "mechanics_stackexchange", name: "Motor Vehicle Maintenance Stack Exchange", homepage: "https://mechanics.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "brake",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("mechanics", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "cooking_stackexchange", name: "Seasoned Advice (cooking)", homepage: "https://cooking.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "rice",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared by every Stack Exchange source.",
+    url: (p) => stackExchange("cooking", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "gentoo_wiki", name: "Gentoo Wiki", homepage: "https://wiki.gentoo.org", docs: "https://wiki.gentoo.org/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "audio",
+    licenseNote: "Linux guides, CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://wiki.gentoo.org/api.php", p),
+    hits: (d) => mediaWikiHits("https://wiki.gentoo.org", d),
+  },
+  {
+    id: "nixos_wiki", name: "NixOS Wiki", homepage: "https://wiki.nixos.org", docs: "https://wiki.nixos.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "audio",
+    licenseNote: "Linux guides, MIT licence.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://wiki.nixos.org/w/api.php", p),
+    hits: (d) => rows(at(d, "query", "search")).map((r) => ({
+      id: r.pageid, title: r.title, url: `https://wiki.nixos.org/wiki/${encodeURIComponent(String(r.title).replace(/ /g, "_"))}`, description: r.snippet,
+    })),
+  },
+  {
+    id: "freecad_wiki", name: "FreeCAD Wiki", homepage: "https://wiki.freecad.org", docs: "https://wiki.freecad.org/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "part",
+    licenseNote: "Design software documentation, CC BY 3.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://wiki.freecad.org/api.php", p),
+    hits: (d) => rows(at(d, "query", "search")).map((r) => ({
+      id: r.pageid, title: r.title, url: `https://wiki.freecad.org/wiki/${encodeURIComponent(String(r.title).replace(/ /g, "_"))}`, description: r.snippet,
+    })),
+  },
+  {
+    id: "wikem", name: "WikEM emergency medicine", homepage: "https://wikem.org", docs: "https://wikem.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "asthma",
+    licenseNote: "Emergency medicine reference for clinicians, CC BY-SA 3.0; not personal medical advice.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://wikem.org/w/api.php", p),
+    hits: (d) => rows(at(d, "query", "search")).map((r) => ({
+      id: r.pageid, title: r.title, url: `https://wikem.org/wiki/${encodeURIComponent(String(r.title).replace(/ /g, "_"))}`, description: r.snippet,
+    })),
+  },
+  {
+    id: "bharatpedia", name: "Bharatpedia (Hindi)", homepage: "https://hi.bharatpedia.org", docs: "https://hi.bharatpedia.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "भारत",
+    licenseNote: "Hindi encyclopedia, CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://hi.bharatpedia.org/w/api.php", p),
+    hits: (d) => rows(at(d, "query", "search")).map((r) => ({
+      id: r.pageid, title: r.title, url: `https://hi.bharatpedia.org/wiki/${encodeURIComponent(String(r.title).replace(/ /g, "_"))}`, description: r.snippet,
+    })),
+  },
+  {
+    id: "nvd", name: "National Vulnerability Database", homepage: "https://nvd.nist.gov", docs: "https://nvd.nist.gov/developers/vulnerabilities",
+    categories: ["data"], contentType: "article", healthQuery: "OpenSSL",
+    licenseNote: "Security flaws in software, from the US government.", rateLimit: "Five requests in 30 seconds without a key.",
+    minIntervalMs: 7000,
+    url: (p) => `https://services.nvd.nist.gov/rest/json/cves/2.0?${q({ keywordSearch: p.query, resultsPerPage: p.limit, startIndex: offset(p) })}`,
+    hits: (d) => rows(at(d, "vulnerabilities")).map((r) => ({
+      id: at(r, "cve", "id"), title: at(r, "cve", "id"), url: `https://nvd.nist.gov/vuln/detail/${String(at(r, "cve", "id"))}`,
+      description: at(r, "cve", "descriptions", 0, "value"), published: at(r, "cve", "published"), license: PD,
+    })),
+  },
+  {
+    id: "aur", name: "Arch User Repository", homepage: "https://aur.archlinux.org", docs: "https://wiki.archlinux.org/title/Aurweb_RPC_interface",
+    categories: ["data"], contentType: "article", healthQuery: "accessibility",
+    licenseNote: "Community Linux software; each package states its licence.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://aur.archlinux.org/rpc/v5/search/${encodeURIComponent(p.query)}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.Name, title: r.Name, url: `https://aur.archlinux.org/packages/${encodeURIComponent(String(r.Name))}`, description: r.Description, creator: r.Maintainer,
+    })),
+  },
+  {
+    id: "hugging_face_datasets", name: "Hugging Face datasets", homepage: "https://huggingface.co/datasets", docs: "https://huggingface.co/docs/hub/api",
+    categories: ["data"], contentType: "dataset", healthQuery: "arabic",
+    licenseNote: "Public datasets for machine learning; each states its own licence.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://huggingface.co/api/datasets?${q({ search: p.query, limit: p.limit })}`,
+    hits: (d) => rows(d).map((r) => ({ id: r.id, title: r.id, url: `https://huggingface.co/datasets/${String(r.id)}`, description: r.description, published: r.createdAt })),
+  },
+  {
+    id: "hugging_face_papers", name: "Hugging Face papers", homepage: "https://huggingface.co/papers", docs: "https://huggingface.co/docs/hub/api",
+    categories: ["documents"], contentType: "article", healthQuery: "speech",
+    licenseNote: "Artificial intelligence research papers; each keeps its authors' licence.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://huggingface.co/api/papers/search?${q({ q: p.query })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: at(r, "paper", "id"), title: at(r, "paper", "title"), url: `https://huggingface.co/papers/${String(at(r, "paper", "id"))}`,
+      description: at(r, "paper", "summary"), published: at(r, "paper", "publishedAt"),
+    })),
+  },
+  {
+    id: "papers_with_code", name: "Papers with Code", homepage: "https://paperswithcode.co", docs: "https://paperswithcode.co",
+    categories: ["documents"], contentType: "article", healthQuery: "speech",
+    licenseNote: "Research papers with their source code; each keeps its authors' licence.", rateLimit: "No published quota.",
+    url: (p) => `https://paperswithcode.co/api/v1/papers/search?${q({ q: p.query, page: p.page })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.id, title: r.title, url: r.url_abs, creator: words(r.authors), published: r.published,
+    })),
+  },
+  {
+    id: "notice_facile", name: "Notice-Facile manuals", homepage: "https://www.notice-facile.com", docs: "https://www.notice-facile.com",
+    categories: ["documents"], contentType: "document", healthQuery: "bosch",
+    licenseNote: "Links to user manuals of appliances; each manual belongs to its maker.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://www.notice-facile.com/api/v1/search.php?${q({ q: p.query })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.id, title: r.title, url: r.url, description: [r.brand, r.category].filter(Boolean).join(", "),
+    })),
+  },
+  {
+    id: "dailymed", name: "DailyMed medicine leaflets", homepage: "https://dailymed.nlm.nih.gov", docs: "https://dailymed.nlm.nih.gov/dailymed/app-support-web-services.cfm",
+    categories: ["documents"], contentType: "document", healthQuery: "aspirin",
+    licenseNote: "Official United States medicine leaflets; search by medicine name.", rateLimit: "No published quota.",
+    url: (p) => `https://dailymed.nlm.nih.gov/dailymed/services/v2/spls.json?${q({ drug_name: p.query, pagesize: p.limit, page: p.page })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.setid, title: r.title, url: `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${String(r.setid)}`, published: r.published_date, license: PD,
+    })),
+  },
+  {
+    id: "eol", name: "Encyclopedia of Life", homepage: "https://eol.org", docs: "https://eol.org/docs/what-is-eol/data-services",
+    categories: ["education"], contentType: "article", healthQuery: "cedar",
+    licenseNote: "Pages about living species; each text and picture states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://eol.org/api/search/1.0.json?${q({ q: p.query, page: p.page })}`,
+    hits: (d) => rows(at(d, "results")).slice(0, 12).map((r) => ({ id: r.id, title: r.title, url: r.link, description: r.content })),
+  },
+  {
+    id: "data_gov_ie", name: "data.gov.ie Ireland", homepage: "https://data.gov.ie", docs: "https://data.gov.ie",
+    categories: ["data"], contentType: "dataset", healthQuery: "water",
+    licenseNote: "Irish open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://data.gov.ie/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://data.gov.ie/dataset/${String(r.name)}`, description: r.notes,
+    })),
+  },
+  {
+    id: "opendata_swiss", name: "opendata.swiss", homepage: "https://opendata.swiss", docs: "https://opendata.swiss",
+    categories: ["data"], contentType: "dataset", healthQuery: "water",
+    licenseNote: "Swiss open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://opendata.swiss/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => {
+      const text = (node: unknown) => (typeof node === "string" ? node : Object.values((node as Row) ?? {}).find(Boolean));
+      return { id: r.id, title: text(r.title), url: `https://opendata.swiss/en/dataset/${String(r.name)}`, description: text(r.description) };
+    }),
+  },
 ];
 
 export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map((source) => ({

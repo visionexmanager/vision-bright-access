@@ -1,0 +1,74 @@
+/**
+ * Which sources a search asks.
+ *
+ * Every source at once does not work: on 2026-12-28 a general search over 133
+ * sources heard from 61 of them before the deadline and 67 timed out. So a
+ * search asks either the broad core set, or the sources of one chosen topic.
+ */
+export const SEARCH_TOPICS = [
+  "books", "languages", "media", "arts", "science", "computers", "ai", "repair", "food", "health", "data", "games",
+] as const;
+export type SearchTopic = (typeof SEARCH_TOPICS)[number];
+
+const ids = (list: string): readonly string[] => list.trim().split(/\s+/);
+
+/** Asked when the reader picks no topic: broad sources that answer quickly. */
+export const CORE_SOURCES = ids(`
+  wikipedia wiktionary wikibooks wikisource wikiversity wikiquote wikivoyage wikidata wikimedia_commons openverse
+  internet_archive open_library gutenberg openalex doaj nasa met_museum artic radio_browser apple_podcasts dailymotion
+  medlineplus open_feeds global_voices free_dictionary pexels pixabay unsplash flickr vimeo jamendo freesound europeana google_books
+`);
+
+/** Added to a general search for a reader of that language. */
+export const LANGUAGE_SOURCES: Record<string, readonly string[]> = {
+  ar: ids("quran mp3quran_reciters"), de: ids("klexikon"), fa: ids("ganjoor"), fr: ids("vikidia"),
+  hi: ids("bharatpedia"), zh: ids("ctext"),
+};
+
+export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
+  books: ids(`
+    open_library gutenberg standard_ebooks openstax open_textbooks wikibooks wikisource storyweaver google_books nb_no
+    libris dnb poetrydb ganjoor ctext quran imslp viaf internet_archive
+  `),
+  languages: ids(`
+    wiktionary free_dictionary datamuse tatoeba english_learners vikidia klexikon simple_wikipedia wikipedia wikiquote
+    global_voices wikinews bharatpedia ganjoor ctext quran wikidata
+  `),
+  media: ids(`
+    internet_archive dailymotion sepiasearch media_ccc tvmaze tvmaze_people youtube vimeo apple_podcasts gpodder fyyd
+    podcast_index radio_browser mixcloud audius ccmixter jamendo freesound musicbrainz mp3quran_reciters mp3quran_radios
+    wikimedia_commons openverse
+  `),
+  arts: ids(`
+    met_museum artic cleveland_museum rijksmuseum vam minneapolis_art whitney smithsonian europeana dpla digitalnz
+    wellcome wikimedia_commons openverse flickr unsplash pexels pixabay iconify imslp
+  `),
+  science: ids(`
+    openalex arxiv europe_pmc crossref doaj plos zenodo figshare hal core cern_open_data nasa nasa_ntrs osti
+    usgs_publications zbmath oeis pubchem chembl uniprot pdbe ols gbif inaturalist worms wikispecies eol pleiades
+    nhm_london spaceflight_news math_stackexchange physics_stackexchange geography_stackexchange history_stackexchange nobel
+  `),
+  computers: ids(`
+    stack_overflow superuser_stackexchange askubuntu_stackexchange apple_stackexchange android_stackexchange
+    security_stackexchange nvd archwiki gentoo_wiki nixos_wiki mdn rosetta_code npm crates rubygems nuget packagist aur
+    gitlab hacker_news openwetware
+  `),
+  ai: ids(`
+    ai_stackexchange hugging_face hugging_face_datasets hugging_face_papers papers_with_code arxiv openalex zenodo
+    stack_overflow hacker_news gitlab
+  `),
+  repair: ids(`
+    diy_stackexchange electronics_stackexchange mechanics_stackexchange notice_facile freecad_wiki appropedia
+    internet_archive wikibooks
+  `),
+  food: ids(`cooking_stackexchange wikibooks wikipedia europe_pmc openfda wikimedia_commons`),
+  health: ids(`
+    medlineplus openfda dailymed clinicaltrials europe_pmc wikem who_gho ols eric wellcome
+  `),
+  data: ids(`
+    hdx open_canada data_europa data_gov_uk data_gouv_fr govdata_de dati_gov_it data_overheid_nl data_go_jp dane_gov_pl
+    data_gov_ie opendata_swiss worldbank who_gho zenodo figshare ror nominatim federal_register eric bdtd
+    theses_fr
+  `),
+  games: ids(`freetogame cheapshark open5e strategy_wiki`),
+};

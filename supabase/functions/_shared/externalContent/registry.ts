@@ -159,6 +159,16 @@ export const UNSUPPORTED_PROVIDERS: readonly UnsupportedProvider[] = [
     reason: "Answered HTTP 403 to an automated search on 2026-12-28; SciELO articles are found through DOAJ." },
   { id: "ndl_japan", name: "National Diet Library of Japan", homepage: "https://ndlsearch.ndl.go.jp", categories: ["books"], status: "unsupported",
     reason: "Its search answered HTTP 503 twice on 2026-12-28." },
+  { id: "ifixit", name: "iFixit repair guides", homepage: "https://www.ifixit.com", categories: ["documents"], status: "unsupported",
+    reason: "Its guides are CC BY-NC-SA and its API is for non-commercial use; a commercial site needs iFixit's written permission." },
+  { id: "repair_wiki", name: "Repair Wiki", homepage: "https://repair.wiki", categories: ["documents"], status: "unsupported",
+    reason: "Its API answered with a bot challenge (HTTP 403) on 2026-12-28." },
+  { id: "applevis", name: "AppleVis", homepage: "https://www.applevis.com", categories: ["education"], status: "unsupported",
+    reason: "Its search answered with a bot challenge (HTTP 403) on 2026-12-28." },
+  { id: "kavita_kosh", name: "Kavita Kosh", homepage: "https://kavitakosh.org", categories: ["books"], status: "unsupported",
+    reason: "Its API answered with a bot challenge (HTTP 403) on 2026-12-28." },
+  { id: "datacite", name: "DataCite", homepage: "https://datacite.org", categories: ["data","documents"], status: "unsupported",
+    reason: "Its search did not answer within 15 s in two of three tries on 2026-12-28, too slow for live search." },
 ];
 
 export function providerById(id: string): ContentProvider | undefined {

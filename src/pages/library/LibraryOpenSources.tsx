@@ -16,8 +16,8 @@ import { useResearchProjects } from "@/hooks/library/useResearchProjects";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
 import { addProjectItem } from "@/services/library/researchProjects";
 import {
-  CONTENT_CATEGORIES, citationFor, SaveExternalItemError, fetchExternalProviders, fetchSavedExternalItems, saveExternalItem, searchExternalContent, unsaveExternalItem,
-  type ContentCategory, type ExternalContentItem, type ProviderRun, type ProviderSummary,
+  CONTENT_CATEGORIES, SEARCH_TOPICS, citationFor, SaveExternalItemError, fetchExternalProviders, fetchSavedExternalItems, saveExternalItem, searchExternalContent, unsaveExternalItem,
+  type ContentCategory, type SearchTopic, type ExternalContentItem, type ProviderRun, type ProviderSummary,
 } from "@/services/library/externalContent";
 
 const PER_PROVIDER = 6;
@@ -38,6 +38,10 @@ export default function LibraryOpenSources() {
   const [category, setCategory] = useState<ContentCategory | "">(() => {
     const c = params.get("type");
     return c && (CONTENT_CATEGORIES as readonly string[]).includes(c) ? c as ContentCategory : "";
+  });
+  const [topic, setTopic] = useState<SearchTopic | "">(() => {
+    const value = params.get("topic");
+    return value && (SEARCH_TOPICS as readonly string[]).includes(value) ? value as SearchTopic : "";
   });
   const [items, setItems] = useState<ExternalContentItem[]>([]);
   const [runs, setRuns] = useState<ProviderRun[]>([]);
@@ -68,6 +72,7 @@ export default function LibraryOpenSources() {
   const focusIndex = useRef<number | null>(null);
   const queryId = useId();
   const typeId = useId();
+  const topicId = useId();
   const resultsHeadingId = useId();
 
   useEffect(() => {
@@ -82,7 +87,7 @@ export default function LibraryOpenSources() {
     setStatus(nextPage === 1 ? "loading" : "loadingMore");
     try {
       const result = await searchExternalContent({
-        query: q, categories: c ? [c] : [], language: lang, page: nextPage, limit: PER_PROVIDER,
+        query: q, categories: c ? [c] : [], ...(topic ? { topic } : {}), language: lang, page: nextPage, limit: PER_PROVIDER,
       });
       if (nextPage === 1) {
         setItems(result.items);
@@ -131,7 +136,7 @@ export default function LibraryOpenSources() {
     if (q.length < 2) return;
     setView("search");
     setSaveMessage("");
-    setParams(category ? { q, type: category } : { q }, { replace: true });
+    setParams({ q, ...(category ? { type: category } : {}), ...(topic ? { topic } : {}) }, { replace: true });
     void run(1, q, category);
   };
 
@@ -212,7 +217,8 @@ export default function LibraryOpenSources() {
     setSaveMessage("");
     const q = params.get("q");
     const type = params.get("type");
-    setParams({ ...(q ? { q } : {}), ...(type ? { type } : {}), ...(source === "youtube" ? { source: "youtube" } : {}), ...(next === "saved" ? { view: "saved" } : {}) }, { replace: true });
+    const chosen = params.get("topic");
+    setParams({ ...(q ? { q } : {}), ...(type ? { type } : {}), ...(chosen ? { topic: chosen } : {}), ...(source === "youtube" ? { source: "youtube" } : {}), ...(next === "saved" ? { view: "saved" } : {}) }, { replace: true });
   };
 
   const nameOf = (id: string) => providers.find((p) => p.id === id)?.name ?? id;
@@ -309,6 +315,18 @@ export default function LibraryOpenSources() {
               dir="auto"
               autoComplete="off"
             />
+          </div>
+          <div className="sm:w-48">
+            <label htmlFor={topicId} className="mb-1.5 block text-sm font-medium">{t("library.openSources.topicLabel")}</label>
+            <select
+              id={topicId}
+              value={topic}
+              onChange={(e) => setTopic(e.target.value as SearchTopic | "")}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">{t("library.openSources.topic.all")}</option>
+              {SEARCH_TOPICS.map((value) => <option key={value} value={value}>{t(`library.openSources.topic.${value}`)}</option>)}
+            </select>
           </div>
           <div className="sm:w-48">
             <label htmlFor={typeId} className="mb-1.5 block text-sm font-medium">{t("library.openSources.typeLabel")}</label>

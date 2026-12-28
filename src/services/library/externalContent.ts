@@ -7,6 +7,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import type { SearchTopic } from "../../../supabase/functions/_shared/externalContent/topics.ts";
 import type {
   AggregateResult, ContentCategory, ExternalContentItem, ProviderHealth, ProviderSummary, UnsupportedProvider,
 } from "../../../supabase/functions/_shared/externalContent/types.ts";
@@ -15,12 +16,14 @@ export type {
   ContentCategory, ContentType, ExternalContentItem, HealthState, ProviderHealth, ProviderRun, ProviderSummary, UnsupportedProvider,
 } from "../../../supabase/functions/_shared/externalContent/types.ts";
 export { CONTENT_CATEGORIES } from "../../../supabase/functions/_shared/externalContent/types.ts";
+export { SEARCH_TOPICS, type SearchTopic } from "../../../supabase/functions/_shared/externalContent/topics.ts";
 export { isAllowedEmbed } from "../../../supabase/functions/_shared/externalContent/embed.ts";
 
 export interface ExternalSearchRequest {
   query: string;
   categories?: ContentCategory[];
   providers?: string[];
+  topic?: SearchTopic;
   language?: string;
   page?: number;
   limit?: number;
