@@ -43,6 +43,7 @@ export default function TermsOfUse() {
         <p className="mb-8 leading-relaxed text-muted-foreground">
           {t("legal.terms.intro")}
         </p>
+        <p className="-mt-4 mb-8 leading-relaxed text-muted-foreground">{t("legal.terms.operator")}</p>
 
         <div className="space-y-5">
           {sections.map((section, i) => (

@@ -129,9 +129,15 @@ export function Layout({ children }: { children: ReactNode }) {
 
           {/* Bottom bar */}
           <div className="mt-10 border-t border-border/40 pt-6 flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-4">
               <Link to="/legal" className="inline-flex min-h-6 items-center text-xs font-semibold text-primary hover:text-primary/80 transition-colors">
                 {t("footer.link.legalCenter")} →
+              </Link>
+              <Link to="/terms-of-use" className="inline-flex min-h-6 items-center text-xs font-semibold text-primary hover:text-primary/80 transition-colors">
+                {t("footer.link.termsOfUse")}
+              </Link>
+              <Link to="/refund-policy" className="inline-flex min-h-6 items-center text-xs font-semibold text-primary hover:text-primary/80 transition-colors">
+                {t("footer.link.refundPolicy")}
               </Link>
               <button
                 type="button"
