@@ -59,7 +59,7 @@ const AR = [
   ["حي بن يقظان", "ابن طفيل", "philosophy", "قصة إنسان يكتشف الحقيقة وحده في جزيرة."],
 ];
 
-const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+const slugify = (s) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").normalize("NFC")
   .replace(/\([^)]*\)/g, "").replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 80);
 
 async function get(url) {
