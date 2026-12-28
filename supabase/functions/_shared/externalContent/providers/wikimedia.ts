@@ -101,7 +101,7 @@ export const wikimediaCommons: ContentProvider = {
   },
 };
 
-type Project = "wikipedia" | "wikibooks" | "wikisource" | "wikiversity";
+type Project = "wikipedia" | "wikibooks" | "wikisource" | "wikiversity" | "wikiquote" | "wiktionary" | "wikivoyage";
 
 const WIKIVERSITY_LANGUAGES = new Set(["ar", "de", "en", "es", "fr", "it", "ja", "ko", "pt", "ru", "zh", "hi", "sv"]);
 
@@ -185,4 +185,22 @@ export const wikiversity = mediaWikiProvider({
   id: "wikiversity", name: "Wikiversity", project: "wikiversity", contentType: "document",
   categories: ["education"], healthQuery: "mathematics",
   licenseNote: "Learning resources under CC BY-SA 4.0.",
+});
+
+export const wikiquote = mediaWikiProvider({
+  id: "wikiquote", name: "Wikiquote", project: "wikiquote", contentType: "article",
+  categories: ["documents", "education"], healthQuery: "science",
+  licenseNote: "Quotations under CC BY-SA 4.0.",
+});
+
+export const wiktionary = mediaWikiProvider({
+  id: "wiktionary", name: "Wiktionary", project: "wiktionary", contentType: "article",
+  categories: ["education"], healthQuery: "book",
+  licenseNote: "A free dictionary under CC BY-SA 4.0.",
+});
+
+export const wikivoyage = mediaWikiProvider({
+  id: "wikivoyage", name: "Wikivoyage", project: "wikivoyage", contentType: "article",
+  categories: ["documents"], healthQuery: "Beirut",
+  licenseNote: "Travel guides under CC BY-SA 4.0.",
 });
