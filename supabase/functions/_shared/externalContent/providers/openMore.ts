@@ -41,6 +41,10 @@ interface Source {
   hits: (data: unknown) => Hit[];
   /** Set for a source that answers in XML. */
   text?: boolean;
+  /** Set for a source that only lists everything: results are filtered by the words. */
+  matches?: boolean;
+  /** Set for a source whose search cannot be paged. */
+  onePage?: boolean;
 }
 
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? (value as Row[]) : []);
@@ -233,6 +237,267 @@ export const OPEN_SOURCES: readonly Source[] = [
       description: [r.rank, r.kingdom, r.family].filter(Boolean).join(", "), license: CCBY,
     })),
   },
+  // Reference, language, science, history, culture and code (probed 2026-12-28).
+  {
+    id: "vam", name: "Victoria and Albert Museum", homepage: "https://www.vam.ac.uk", docs: "https://developers.vam.ac.uk",
+    categories: ["images"], contentType: "article", healthQuery: "cat",
+    licenseNote: "Collection records link to the museum's page; reuse of its images follows the museum's own terms.", rateLimit: "No published quota.",
+    url: (p) => `https://api.vam.ac.uk/v2/objects/search?${q({ q: p.query, page: p.page, page_size: p.limit })}`,
+    hits: (d) => rows(at(d, "records")).map((r) => ({
+      id: r.systemNumber, title: r._primaryTitle || r.objectType, url: `https://collections.vam.ac.uk/item/${String(r.systemNumber)}/`,
+      description: [r.objectType, r._primaryPlace, r._primaryDate].filter(Boolean).join(", "), creator: at(r, "_primaryMaker", "name"),
+    })),
+  },
+  {
+    id: "datamuse", name: "Datamuse", homepage: "https://www.datamuse.com", docs: "https://www.datamuse.com/api/",
+    categories: ["education"], contentType: "article", healthQuery: "happy",
+    licenseNote: "Related English words and short definitions from Datamuse; each word links to Wiktionary.", rateLimit: "100,000 requests a day without a key.",
+    onePage: true,
+    url: (p) => `https://api.datamuse.com/words?${q({ ml: p.query, md: "d", max: p.limit })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: r.word, title: r.word, url: `https://en.wiktionary.org/wiki/${encodeURIComponent(String(r.word))}`,
+      description: String((r.defs as string[] | undefined)?.[0] ?? "").replace(/^\w+\t/, ""), language: "en",
+    })),
+  },
+  {
+    id: "tatoeba", name: "Tatoeba", homepage: "https://tatoeba.org", docs: "https://api.tatoeba.org/unstable",
+    categories: ["education"], contentType: "article", healthQuery: "hello",
+    licenseNote: "Example sentences for language learners; each states its own licence, mostly CC BY 2.0 FR.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://api.tatoeba.org/v1/sentences?${q({ q: p.query, lang: p.language === "ar" ? "ara" : "eng", sort: "relevance", limit: p.limit })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.id, title: r.text, url: `https://tatoeba.org/en/sentences/show/${String(r.id)}`, creator: r.owner,
+      license: r.license ? { name: String(r.license), url: null } : null,
+    })),
+  },
+  {
+    id: "nominatim", name: "OpenStreetMap places", homepage: "https://www.openstreetmap.org", docs: "https://nominatim.org/release-docs/latest/api/Search/",
+    categories: ["data"], contentType: "article", healthQuery: "Sidon", minIntervalMs: 1100,
+    licenseNote: "Data (c) OpenStreetMap contributors, ODbL 1.0.", rateLimit: "One request a second.",
+    onePage: true,
+    url: (p) => `https://nominatim.openstreetmap.org/search?${q({ q: p.query, format: "jsonv2", "accept-language": p.language, limit: p.limit })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: `${String(r.osm_type)}/${String(r.osm_id)}`, title: r.name || r.display_name,
+      url: `https://www.openstreetmap.org/${String(r.osm_type)}/${String(r.osm_id)}`, description: r.display_name,
+      license: { name: "ODbL 1.0", url: "https://opendatacommons.org/licenses/odbl/1-0/" }, attribution: "(c) OpenStreetMap contributors",
+    })),
+  },
+  {
+    id: "oeis", name: "Online Encyclopedia of Integer Sequences", homepage: "https://oeis.org", docs: "https://oeis.org/wiki/Welcome",
+    categories: ["education", "data"], contentType: "article", healthQuery: "fibonacci",
+    licenseNote: "OEIS entries under CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => `https://oeis.org/search?${q({ q: p.query, fmt: "json", start: offset(p) })}`,
+    hits: (d) => rows(d).slice(0, 10).map((r) => {
+      const id = `A${String(r.number).padStart(6, "0")}`;
+      return { id, title: `${id}: ${String(r.name)}`, url: `https://oeis.org/${id}`, description: r.data, license: { name: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" } };
+    }),
+  },
+  {
+    id: "zbmath", name: "zbMATH Open", homepage: "https://zbmath.org", docs: "https://api.zbmath.org/v1/",
+    categories: ["documents", "education"], contentType: "article", healthQuery: "prime",
+    licenseNote: "Mathematics literature index; zbMATH Open data under CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => `https://api.zbmath.org/v1/document/_search?${q({ search_string: p.query, page: p.page - 1, results_per_page: p.limit })}`,
+    hits: (d) => rows(at(d, "result")).map((r) => ({
+      id: r.id, title: at(r, "title", "title"), url: `https://zbmath.org/${String(r.identifier ?? r.id)}`,
+      creator: rows(at(r, "contributors", "authors")).map((a) => a.name).join("; "), published: String(r.year ?? ""),
+    })),
+  },
+  {
+    id: "pubchem", name: "PubChem", homepage: "https://pubchem.ncbi.nlm.nih.gov", docs: "https://pubchem.ncbi.nlm.nih.gov/docs/pug-rest",
+    categories: ["data", "education"], contentType: "article", healthQuery: "aspirin",
+    licenseNote: "Chemical records from the US National Library of Medicine; search by compound name.", rateLimit: "Five requests a second.",
+    url: (p) => `https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/${encodeURIComponent(p.query)}/property/Title,MolecularFormula,IUPACName/JSON`,
+    hits: (d) => rows(at(d, "PropertyTable", "Properties")).slice(0, 5).map((r) => ({
+      id: r.CID, title: r.Title, url: `https://pubchem.ncbi.nlm.nih.gov/compound/${String(r.CID)}`,
+      description: [r.MolecularFormula, r.IUPACName].filter(Boolean).join(", "), attribution: "PubChem",
+    })),
+  },
+  {
+    id: "uniprot", name: "UniProt", homepage: "https://www.uniprot.org", docs: "https://www.uniprot.org/help/api",
+    categories: ["data", "education"], contentType: "article", healthQuery: "insulin",
+    licenseNote: "Protein knowledge base under CC BY 4.0.", rateLimit: "No fixed quota.",
+    onePage: true,
+    url: (p) => `https://rest.uniprot.org/uniprotkb/search?${q({ query: p.query, format: "json", size: p.limit, fields: "accession,protein_name,organism_name" })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.primaryAccession, title: at(r, "proteinDescription", "recommendedName", "fullName", "value") || r.primaryAccession,
+      url: `https://www.uniprot.org/uniprotkb/${String(r.primaryAccession)}`, description: at(r, "organism", "scientificName"), license: CCBY,
+    })),
+  },
+  {
+    id: "eric", name: "ERIC", homepage: "https://eric.ed.gov", docs: "https://eric.ed.gov/?api",
+    categories: ["education", "documents"], contentType: "document", healthQuery: "braille",
+    licenseNote: "US Department of Education research index; credit ERIC.", rateLimit: "No published quota.",
+    url: (p) => `https://api.ies.ed.gov/eric/?${q({ search: p.query, format: "json", start: offset(p), rows: p.limit })}`,
+    hits: (d) => rows(at(d, "response", "docs")).map((r) => ({
+      id: r.id, title: r.title, url: `https://eric.ed.gov/?id=${String(r.id)}`, description: r.description,
+      creator: words(r.author), published: String(r.publicationdateyear ?? ""), attribution: "ERIC",
+    })),
+  },
+  {
+    id: "worldbank", name: "World Bank documents", homepage: "https://documents.worldbank.org", docs: "https://documents.worldbank.org/en/publication/documents-reports/api",
+    categories: ["documents", "data"], contentType: "document", healthQuery: "Lebanon",
+    licenseNote: "Reports published by the World Bank; reuse follows the licence on each document.", rateLimit: "No published quota.",
+    url: (p) => `https://search.worldbank.org/api/v3/wds?${q({ format: "json", qterm: p.query, rows: p.limit, os: offset(p) })}`,
+    hits: (d) => Object.values((at(d, "documents") as Record<string, Row>) ?? {}).map((r) => ({
+      id: r.id, title: r.display_title, url: String(r.url ?? "").replace("http:", "https:"), description: at(r, "abstracts", "cdata!"),
+      published: r.docdt,
+    })),
+  },
+  {
+    id: "nobel", name: "Nobel Prize", homepage: "https://www.nobelprize.org", docs: "https://www.nobelprize.org/about/developer-zone-2/",
+    categories: ["education", "data"], contentType: "article", healthQuery: "curie",
+    licenseNote: "Laureates from the Nobel Prize open data, CC0; search by name.", rateLimit: "No published quota.",
+    url: (p) => `https://api.nobelprize.org/2.1/laureates?${q({ name: p.query, offset: offset(p), limit: p.limit })}`,
+    hits: (d) => rows(at(d, "laureates")).map((r) => ({
+      id: r.id, title: at(r, "knownName", "en") || at(r, "orgName", "en"), url: `https://www.nobelprize.org/laureate/${String(r.id)}`,
+      description: rows(r.nobelPrizes).map((n) => `${String(at(n, "category", "en"))} ${String(n.awardYear)}`).join(", "), license: CC0,
+    })),
+  },
+  {
+    id: "tvmaze", name: "TVmaze", homepage: "https://www.tvmaze.com", docs: "https://www.tvmaze.com/api",
+    categories: ["video"], contentType: "article", healthQuery: "planet",
+    licenseNote: "Television programme information under CC BY-SA 4.0; not the programmes themselves.", rateLimit: "20 requests in 10 seconds.",
+    onePage: true,
+    url: (p) => `https://api.tvmaze.com/search/shows?${q({ q: p.query })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: at(r, "show", "id"), title: at(r, "show", "name"), url: at(r, "show", "url"), description: at(r, "show", "summary"),
+      published: at(r, "show", "premiered"), thumbnail: at(r, "show", "image", "medium"), license: { name: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" },
+    })),
+  },
+  {
+    id: "spaceflight_news", name: "Spaceflight News", homepage: "https://spaceflightnewsapi.net", docs: "https://api.spaceflightnewsapi.net/v4/docs/",
+    categories: ["education"], contentType: "article", healthQuery: "mars",
+    licenseNote: "Headlines that link to the publisher's own article.", rateLimit: "No fixed quota.",
+    url: (p) => `https://api.spaceflightnewsapi.net/v4/articles/?${q({ search: p.query, limit: p.limit, offset: offset(p) })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.id, title: r.title, url: r.url, description: r.summary, creator: r.news_site, published: r.published_at, thumbnail: r.image_url,
+    })),
+  },
+  {
+    id: "worms", name: "World Register of Marine Species", homepage: "https://www.marinespecies.org", docs: "https://www.marinespecies.org/rest/",
+    categories: ["data", "education"], contentType: "article", healthQuery: "Delphinus",
+    licenseNote: "Marine species names under CC BY 4.0; search by scientific name.", rateLimit: "No published quota.",
+    url: (p) => `https://www.marinespecies.org/rest/AphiaRecordsByName/${encodeURIComponent(p.query)}?${q({ like: "true", marine_only: "true", offset: offset(p) + 1 })}`,
+    hits: (d) => rows(d).slice(0, 12).map((r) => ({
+      id: r.AphiaID, title: r.scientificname, url: r.url, description: [r.rank, r.kingdom, r.family].filter(Boolean).join(", "), license: CCBY,
+    })),
+  },
+  {
+    id: "who_gho", name: "WHO health indicators", homepage: "https://www.who.int/data/gho", docs: "https://www.who.int/data/gho/info/gho-odata-api",
+    categories: ["data"], contentType: "dataset", healthQuery: "malaria",
+    licenseNote: "Indicator names from the WHO Global Health Observatory; credit WHO.", rateLimit: "No published quota.",
+    url: (p) => `https://ghoapi.azureedge.net/api/Indicator?${q({ $filter: `contains(IndicatorName,'${p.query.replace(/'/g, "''")}')`, $top: p.limit, $skip: offset(p) })}`,
+    hits: (d) => rows(at(d, "value")).map((r) => ({
+      id: r.IndicatorCode, title: r.IndicatorName, url: `https://ghoapi.azureedge.net/api/${encodeURIComponent(String(r.IndicatorCode))}`, attribution: "World Health Organization",
+    })),
+  },
+  {
+    id: "federal_register", name: "US Federal Register", homepage: "https://www.federalregister.gov", docs: "https://www.federalregister.gov/developers/documentation/api/v1",
+    categories: ["documents"], contentType: "document", healthQuery: "disability",
+    licenseNote: "United States government documents, public domain.", rateLimit: "No published quota.",
+    url: (p) => `https://www.federalregister.gov/api/v1/documents.json?${q({ "conditions[term]": p.query, per_page: p.limit, page: p.page })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.document_number, title: r.title, url: r.html_url, description: r.abstract, published: r.publication_date, license: PD,
+    })),
+  },
+  {
+    id: "npm", name: "npm packages", homepage: "https://www.npmjs.com", docs: "https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md",
+    categories: ["education", "data"], contentType: "article", healthQuery: "accessibility",
+    licenseNote: "Open-source JavaScript packages; each states its own licence.", rateLimit: "No published quota.",
+    url: (p) => `https://registry.npmjs.org/-/v1/search?${q({ text: p.query, size: p.limit, from: offset(p) })}`,
+    hits: (d) => rows(at(d, "objects")).map((r) => ({
+      id: at(r, "package", "name"), title: at(r, "package", "name"), url: at(r, "package", "links", "npm"),
+      description: at(r, "package", "description"), published: at(r, "package", "date"),
+    })),
+  },
+  {
+    id: "crates", name: "crates.io", homepage: "https://crates.io", docs: "https://crates.io/data-access",
+    categories: ["education", "data"], contentType: "article", healthQuery: "accessibility", minIntervalMs: 1100,
+    licenseNote: "Open-source Rust packages; each states its own licence.", rateLimit: "One request a second.",
+    url: (p) => `https://crates.io/api/v1/crates?${q({ q: p.query, page: p.page, per_page: p.limit })}`,
+    hits: (d) => rows(at(d, "crates")).map((r) => ({
+      id: r.id, title: r.name, url: `https://crates.io/crates/${encodeURIComponent(String(r.name))}`, description: r.description, published: r.updated_at,
+    })),
+  },
+  {
+    id: "gitlab", name: "GitLab projects", homepage: "https://gitlab.com", docs: "https://docs.gitlab.com/ee/api/projects.html",
+    categories: ["education", "data"], contentType: "article", healthQuery: "accessibility",
+    licenseNote: "Public source-code projects; each states its own licence.", rateLimit: "Per-address limit without a token.",
+    url: (p) => `https://gitlab.com/api/v4/projects?${q({ search: p.query, per_page: p.limit, page: p.page, order_by: "star_count" })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: r.id, title: r.name_with_namespace, url: r.web_url, description: r.description, published: r.last_activity_at,
+    })),
+  },
+  {
+    id: "hacker_news", name: "Hacker News", homepage: "https://news.ycombinator.com", docs: "https://hn.algolia.com/api",
+    categories: ["education"], contentType: "article", healthQuery: "accessibility",
+    licenseNote: "Story headlines that link to the discussion.", rateLimit: "10,000 requests an hour.",
+    url: (p) => `https://hn.algolia.com/api/v1/search?${q({ query: p.query, tags: "story", page: p.page - 1, hitsPerPage: p.limit })}`,
+    hits: (d) => rows(at(d, "hits")).map((r) => ({
+      id: r.objectID, title: r.title, url: `https://news.ycombinator.com/item?id=${String(r.objectID)}`, creator: r.author, published: r.created_at,
+    })),
+  },
+  {
+    id: "quran", name: "Quran.com", homepage: "https://quran.com", docs: "https://api-docs.quran.com",
+    categories: ["books", "education"], contentType: "book", healthQuery: "الرحمة",
+    licenseNote: "Verses of the Quran with a link to Quran.com.", rateLimit: "No published quota.",
+    url: (p) => `https://api.quran.com/api/v4/search?${q({ q: p.query, size: p.limit, page: p.page })}`,
+    hits: (d) => rows(at(d, "search", "results")).map((r) => ({
+      id: r.verse_key, title: r.text, url: `https://quran.com/${String(r.verse_key).replace(":", "/")}`, description: String(r.verse_key),
+    })),
+  },
+  {
+    id: "gpodder", name: "gpodder.net podcasts", homepage: "https://gpodder.net", docs: "https://gpoddernet.readthedocs.io/en/latest/api/",
+    categories: ["audio"], contentType: "podcast", healthQuery: "science",
+    licenseNote: "Podcast directory; every programme stays the property of its publisher.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://gpodder.net/search.json?${q({ q: p.query })}`,
+    hits: (d) => rows(d).slice(0, 12).map((r) => ({
+      id: r.url, title: r.title, url: r.website || r.url, description: r.description, creator: r.author, thumbnail: r.logo_url,
+    })),
+  },
+  {
+    id: "freetogame", name: "FreeToGame", homepage: "https://www.freetogame.com", docs: "https://www.freetogame.com/api-doc",
+    categories: ["data"], contentType: "article", healthQuery: "war",
+    licenseNote: "Free-to-play games, with a link back to FreeToGame.", rateLimit: "Ten requests a second.",
+    // The API has no text search: the list is small, so it is filtered here.
+    url: () => "https://www.freetogame.com/api/games",
+    hits: (d) => rows(d).map((r) => ({
+      id: r.id, title: r.title, url: r.freetogame_profile_url, description: r.short_description, creator: r.publisher,
+      published: r.release_date, thumbnail: r.thumbnail, tags: [r.genre, r.platform], attribution: "FreeToGame.com",
+    })),
+    matches: true,
+  },
+  {
+    id: "open5e", name: "Open5e tabletop rules", homepage: "https://open5e.com", docs: "https://api.open5e.com",
+    categories: ["education", "data"], contentType: "article", healthQuery: "dragon",
+    licenseNote: "Open tabletop role-playing rules under the Open Game License or CC BY 4.0.", rateLimit: "No published quota.",
+    url: (p) => `https://api.open5e.com/v1/monsters/?${q({ search: p.query, page: p.page, limit: p.limit })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.slug, title: r.name, url: `https://open5e.com/monsters/${String(r.slug)}`, description: [r.size, r.type, r.alignment].filter(Boolean).join(", "), creator: r.document__title,
+    })),
+  },
+  {
+    id: "pleiades", name: "Pleiades ancient places", homepage: "https://pleiades.stoa.org", docs: "https://pleiades.stoa.org/help/api",
+    categories: ["education", "data"], contentType: "article", healthQuery: "Tyre",
+    licenseNote: "Gazetteer of ancient places under CC BY 3.0.", rateLimit: "No published quota.",
+    text: true,
+    url: (p) => `https://pleiades.stoa.org/search_rss?${q({ SearchableText: p.query, portal_type: "Place", b_start: offset(p) })}`,
+    hits: (d) => String(d).split(/<item[\s>]/).slice(1).map((item) => {
+      const tag = (name: string) => item.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`))?.[1]?.trim();
+      return { id: tag("link"), title: tag("title"), url: tag("link"), description: tag("description"), license: { name: "CC BY 3.0", url: "https://creativecommons.org/licenses/by/3.0/" } };
+    }),
+  },
+  {
+    id: "nb_no", name: "National Library of Norway", homepage: "https://www.nb.no", docs: "https://api.nb.no/catalog/v1/swagger-ui/index.html",
+    categories: ["books", "documents"], contentType: "document", healthQuery: "Beirut",
+    licenseNote: "Catalogue records; access to each work is stated on its page.", rateLimit: "No published quota.",
+    url: (p) => `https://api.nb.no/catalog/v1/items?${q({ q: p.query, page: p.page - 1, size: p.limit })}`,
+    hits: (d) => rows(at(d, "_embedded", "items")).map((r) => ({
+      id: r.id, title: at(r, "metadata", "title"), url: `https://www.nb.no/items/${String(r.id)}`,
+      creator: words(at(r, "metadata", "creators")), published: String(at(r, "metadata", "originInfo", "issued") ?? ""),
+    })),
+  },
 ];
 
 export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map((source) => ({
@@ -248,10 +513,16 @@ export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map(
   minIntervalMs: source.minIntervalMs,
   healthQuery: source.healthQuery,
   async search(params, ctx) {
+    if (source.onePage && params.page > 1) return [];
     const url = source.url(params);
     const init = source.body
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(source.body(params)) }
       : undefined;
-    return parseSource(source, source.text ? await getText(ctx, url) : await getJson(ctx, url, init));
+    const items = parseSource(source, source.text ? await getText(ctx, url) : await getJson(ctx, url, init));
+    if (!source.matches) return items.slice(0, params.limit);
+    const needle = params.query.trim().toLowerCase();
+    return items
+      .filter((item) => `${item.title} ${item.description ?? ""} ${item.tags.join(" ")}`.toLowerCase().includes(needle))
+      .slice(offset(params), offset(params) + params.limit);
   },
 }));
