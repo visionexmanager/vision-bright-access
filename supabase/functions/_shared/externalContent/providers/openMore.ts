@@ -83,6 +83,13 @@ export function parseSource(source: Pick<Source, "id" | "name" | "contentType" |
   });
 }
 
+const stackExchange = (site: string, p: SearchParams) =>
+  `https://api.stackexchange.com/2.3/search/advanced?${q({ q: p.query, site, order: "desc", sort: "relevance", page: p.page, pagesize: p.limit })}`;
+const stackHits = (d: unknown): Hit[] => rows(at(d, "items")).map((r) => ({
+  id: r.question_id, title: String(r.title ?? "").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&"), url: r.link,
+  creator: at(r, "owner", "display_name"), tags: r.tags, license: { name: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" },
+}));
+
 export const OPEN_SOURCES: readonly Source[] = [
   {
     id: "wikidata", name: "Wikidata", homepage: "https://www.wikidata.org", docs: "https://www.wikidata.org/w/api.php",
@@ -497,6 +504,123 @@ export const OPEN_SOURCES: readonly Source[] = [
       id: r.id, title: at(r, "metadata", "title"), url: `https://www.nb.no/items/${String(r.id)}`,
       creator: words(at(r, "metadata", "creators")), published: String(at(r, "metadata", "originInfo", "issued") ?? ""),
     })),
+  },
+  {
+    id: "libris", name: "LIBRIS Sweden", homepage: "https://libris.kb.se", docs: "https://libris.kb.se/help/xsearch_eng.jsp",
+    categories: ["books"], contentType: "book", healthQuery: "Beirut",
+    licenseNote: "Catalogue records of Swedish libraries, CC0.", rateLimit: "No published quota.",
+    url: (p) => `https://libris.kb.se/xsearch?${q({ query: p.query, format: "json", start: offset(p) + 1, n: p.limit })}`,
+    hits: (d) => rows(at(d, "xsearch", "list")).map((r) => ({
+      id: r.identifier, title: words(r.title), url: String(r.identifier ?? "").replace("http:", "https:"), creator: words(r.creator), published: words(r.date), license: CC0,
+    })),
+  },
+  {
+    id: "dnb", name: "German National Library", homepage: "https://www.dnb.de", docs: "https://www.dnb.de/sru",
+    categories: ["books","documents"], contentType: "book", healthQuery: "braille",
+    licenseNote: "Catalogue records of the Deutsche Nationalbibliothek, CC0.", rateLimit: "No published quota.",
+    text: true,
+    url: (p) => `https://services.dnb.de/sru/dnb?${q({ version: "1.1", operation: "searchRetrieve", query: p.query, recordSchema: "oai_dc", startRecord: offset(p) + 1, maximumRecords: p.limit })}`,
+    hits: (d) => String(d).split("<record>").slice(1).map((record) => {
+      const field = (name: string) => record.match(new RegExp(`<dc:${name}[^>]*>([\\s\\S]*?)</dc:${name}>`))?.[1];
+      const id = record.match(/xsi:type="(?:dnb:)?IDN">([^<]+)</)?.[1] ?? record.match(/<dc:identifier[^>]*IDN[^>]*>([^<]+)</)?.[1];
+      return { id, title: field("title"), url: id ? `https://d-nb.info/${id}` : null, creator: field("creator"), published: field("date"), license: CC0 };
+    }),
+  },
+  {
+    id: "chembl", name: "ChEMBL", homepage: "https://www.ebi.ac.uk/chembl/", docs: "https://chembl.gitbook.io/chembl-interface-documentation/web-services",
+    categories: ["data","education"], contentType: "article", healthQuery: "aspirin",
+    licenseNote: "Drug-like molecules, CC BY-SA 3.0.", rateLimit: "No published quota.",
+    url: (p) => `https://www.ebi.ac.uk/chembl/api/data/molecule/search?${q({ q: p.query, format: "json", limit: p.limit, offset: offset(p) })}`,
+    hits: (d) => rows(at(d, "molecules")).map((r) => ({
+      id: r.molecule_chembl_id, title: r.pref_name || r.molecule_chembl_id, url: `https://www.ebi.ac.uk/chembl/explore/compound/${String(r.molecule_chembl_id)}`,
+      description: r.molecule_type, license: { name: "CC BY-SA 3.0", url: "https://creativecommons.org/licenses/by-sa/3.0/" },
+    })),
+  },
+  {
+    id: "data_gov_uk", name: "data.gov.uk", homepage: "https://data.gov.uk", docs: "https://guidance.data.gov.uk",
+    categories: ["data"], contentType: "dataset", healthQuery: "disability",
+    licenseNote: "United Kingdom open data; each dataset states its licence, mostly Open Government Licence.", rateLimit: "No published quota.",
+    url: (p) => `https://ckan.publishing.service.gov.uk/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://www.data.gov.uk/dataset/${String(r.id)}/${String(r.name)}`, description: r.notes, creator: at(r, "organization", "title"),
+    })),
+  },
+  {
+    id: "data_gouv_fr", name: "data.gouv.fr", homepage: "https://www.data.gouv.fr", docs: "https://doc.data.gouv.fr/api/",
+    categories: ["data"], contentType: "dataset", healthQuery: "sante",
+    licenseNote: "French open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://www.data.gouv.fr/api/1/datasets/?${q({ q: p.query, page: p.page, page_size: p.limit })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({ id: r.id, title: r.title, url: r.page, description: r.description, creator: at(r, "organization", "name") })),
+  },
+  {
+    id: "hugging_face", name: "Hugging Face models", homepage: "https://huggingface.co", docs: "https://huggingface.co/docs/hub/api",
+    categories: ["data","education"], contentType: "article", healthQuery: "arabic",
+    licenseNote: "Public machine-learning models; each states its own licence.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://huggingface.co/api/models?${q({ search: p.query, limit: p.limit })}`,
+    hits: (d) => rows(d).map((r) => ({ id: r.id, title: r.id, url: `https://huggingface.co/${String(r.id)}`, description: r.pipeline_tag, published: r.createdAt })),
+  },
+  {
+    id: "nasa_ntrs", name: "NASA technical reports", homepage: "https://ntrs.nasa.gov", docs: "https://ntrs.nasa.gov/api/openapi/",
+    categories: ["documents","education"], contentType: "document", healthQuery: "mars",
+    licenseNote: "NASA technical reports; each record states its copyright.", rateLimit: "No published quota.",
+    url: (p) => `https://ntrs.nasa.gov/api/citations/search?${q({ q: p.query, "page.size": p.limit, "page.from": offset(p) })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://ntrs.nasa.gov/citations/${String(r.id)}`, description: r.abstract, published: r.distributionDate,
+    })),
+  },
+  {
+    id: "osti", name: "US Department of Energy research", homepage: "https://www.osti.gov", docs: "https://www.osti.gov/api/v1/docs",
+    categories: ["documents"], contentType: "document", healthQuery: "solar",
+    licenseNote: "United States Department of Energy research records.", rateLimit: "No published quota.",
+    url: (p) => `https://www.osti.gov/api/v1/records?${q({ q: p.query, rows: p.limit, page: p.page })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: r.osti_id, title: r.title, url: `https://www.osti.gov/biblio/${String(r.osti_id)}`, description: r.description, creator: words(r.authors), published: r.publication_date,
+    })),
+  },
+  {
+    id: "usgs_publications", name: "US Geological Survey publications", homepage: "https://pubs.usgs.gov", docs: "https://pubs.usgs.gov/documentation/web_service_documentation",
+    categories: ["documents","education"], contentType: "document", healthQuery: "earthquake",
+    licenseNote: "United States government publications about the earth.", rateLimit: "No published quota.",
+    url: (p) => `https://pubs.usgs.gov/pubs-services/publication?${q({ q: p.query, page_size: p.limit, page_number: p.page })}`,
+    hits: (d) => rows(at(d, "records")).map((r) => ({
+      id: r.indexId, title: r.title, url: `https://pubs.usgs.gov/publication/${String(r.indexId)}`, description: r.docAbstract, published: String(r.publicationYear ?? ""),
+    })),
+  },
+  {
+    id: "packagist", name: "Packagist", homepage: "https://packagist.org", docs: "https://packagist.org/apidoc",
+    categories: ["education","data"], contentType: "article", healthQuery: "accessibility",
+    licenseNote: "Open-source PHP packages; each states its own licence.", rateLimit: "No published quota.",
+    url: (p) => `https://packagist.org/search.json?${q({ q: p.query, per_page: p.limit, page: p.page })}`,
+    hits: (d) => rows(at(d, "results")).map((r) => ({ id: r.name, title: r.name, url: r.url, description: r.description })),
+  },
+  {
+    id: "rubygems", name: "RubyGems", homepage: "https://rubygems.org", docs: "https://guides.rubygems.org/rubygems-org-api/",
+    categories: ["education","data"], contentType: "article", healthQuery: "accessibility",
+    licenseNote: "Open-source Ruby packages; each states its own licence.", rateLimit: "No published quota.",
+    url: (p) => `https://rubygems.org/api/v1/search.json?${q({ query: p.query, page: p.page })}`,
+    hits: (d) => rows(d).map((r) => ({ id: r.name, title: r.name, url: r.project_uri, description: r.info, creator: r.authors })),
+  },
+  {
+    id: "nuget", name: "NuGet", homepage: "https://www.nuget.org", docs: "https://learn.microsoft.com/nuget/api/search-query-service-resource",
+    categories: ["education","data"], contentType: "article", healthQuery: "accessibility",
+    licenseNote: ".NET packages; each states its own licence.", rateLimit: "No published quota.",
+    url: (p) => `https://azuresearch-usnc.nuget.org/query?${q({ q: p.query, take: p.limit, skip: offset(p) })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({ id: r.id, title: r.id, url: `https://www.nuget.org/packages/${String(r.id)}`, description: r.description, creator: words(r.authors) })),
+  },
+  {
+    id: "math_stackexchange", name: "Mathematics Stack Exchange", homepage: "https://math.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "prime",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared with Stack Overflow.",
+    url: (p) => stackExchange("math", p),
+    hits: (d) => stackHits(d),
+  },
+  {
+    id: "history_stackexchange", name: "History Stack Exchange", homepage: "https://history.stackexchange.com", docs: "https://api.stackexchange.com/docs",
+    categories: ["education"], contentType: "article", healthQuery: "Phoenicia",
+    licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared with Stack Overflow.",
+    url: (p) => stackExchange("history", p),
+    hits: (d) => stackHits(d),
   },
 ];
 
