@@ -7,6 +7,7 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
+import type { PreviewResult } from "../../../supabase/functions/_shared/externalContent/preview.ts";
 import type { SearchTopic } from "../../../supabase/functions/_shared/externalContent/topics.ts";
 import type {
   AggregateResult, ContentCategory, ExternalContentItem, ProviderHealth, ProviderSummary, UnsupportedProvider,
@@ -36,6 +37,17 @@ async function invoke<T>(body: Record<string, unknown>): Promise<T> {
   if (error) throw error;
   if (data?.error) throw new Error(data.error);
   return data as T;
+}
+
+/** The visitor search: no account, a few results. `limit` is true once the daily ceiling is hit. */
+export async function previewExternalContent(query: string, language: string): Promise<PreviewResult & { limit?: boolean }> {
+  const { data, error } = await supabase.functions.invoke("library-research-assistant", { body: { mode: "content_preview", query, language } });
+  if (error) {
+    if ((error as { context?: { status?: number } }).context?.status === 429) return { items: [], found: 0, limit: true };
+    throw error;
+  }
+  if (data?.error) throw new Error(data.error);
+  return data as PreviewResult;
 }
 
 export function searchExternalContent(request: ExternalSearchRequest): Promise<ExternalSearchResponse> {

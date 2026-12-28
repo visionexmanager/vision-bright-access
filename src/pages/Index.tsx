@@ -35,6 +35,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSound } from "@/contexts/SoundContext";
 import { AnimatedSection, StaggerGrid, StaggerItem } from "@/components/AnimatedSection";
 import { scaleFade } from "@/components/animationVariants";
+import { HomeSearch } from "@/components/HomeSearch";
 import { VisionKidsHomeSection } from "@/components/VisionKidsHomeSection";
 import arcadeHero from "@/features/arcade/assets/visionex-arcade-hero.webp";
 import { ARCADE_GAMES, localizeGame } from "@/features/arcade/catalog";
@@ -44,6 +45,7 @@ import { categoryLabel, difficultyLabel } from "@/features/arcade/labels";
  * Home page information architecture (single source of truth for the page):
  *
  *   1. Hero            — who Visionex is for and the two primary actions.
+ *      Search          — the open sources, with a few results for visitors.
  *   2. Directory       — every public destination, grouped by purpose.
  *   3. How it works    — the four onboarding steps.
  *   4. Spotlights      — Arcade, VisionKids, Career Center (one band each).
@@ -174,6 +176,8 @@ export default function Index() {
           </div>
         </AnimatedSection>
       </section>
+
+      <HomeSearch />
 
       {/* ── 2. Directory — every destination, grouped by purpose ─────────────── */}
       <section className="px-4 pb-20" aria-labelledby="explore-heading">
