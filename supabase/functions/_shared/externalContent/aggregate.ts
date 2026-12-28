@@ -183,7 +183,8 @@ export interface AggregateOptions {
   registry?: readonly ContentProvider[];
   now?: () => number;
   /** Called once per provider that did not answer. Receives codes only. */
-  onProviderError?: (provider: string, code: string) => void;
+  /** `status` is the HTTP status alone: never a URL, a body or a key. */
+  onProviderError?: (provider: string, code: string, status?: number) => void;
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -238,7 +239,7 @@ export async function searchExternalContent(
           continue;
         }
         const code = errorCode(err);
-        options.onProviderError?.(provider.id, code);
+        options.onProviderError?.(provider.id, code, err instanceof ProviderError ? err.status : undefined);
         return { run: { provider: provider.id, state: code, count: 0, latencyMs: now() - began }, items: [] };
       }
     }

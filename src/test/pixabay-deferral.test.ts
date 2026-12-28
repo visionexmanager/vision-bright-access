@@ -65,3 +65,16 @@ describe("the deferred state still works for the next provider that needs it", (
     }
   });
 });
+
+describe("the language Pixabay is asked in", () => {
+  it("is the reader's when Pixabay has it, and English otherwise", async () => {
+    for (const [language, sent] of [["fr", "fr"], ["ar", "en"], ["ur", "en"]]) {
+      const asked: string[] = [];
+      await pixabay.search(
+        { query: "flower", categories: ["images"], language, page: 1, limit: 6 },
+        { fetch: async (url: string) => { asked.push(new URL(url).searchParams.get("lang")!); return new Response('{"hits":[]}'); }, env: withKey("PIXABAY_API_KEY") },
+      );
+      expect(asked, language).toEqual([sent]);
+    }
+  });
+});
