@@ -124,6 +124,7 @@ export function Navbar() {
       links: [
         { to: "/finance", label: t("nav.finance") },
         { to: "/professional-tools", label: t("nav.professionalTools") },
+        { to: "/programs", label: t("nav.programs") },
       ],
     },
     {
@@ -172,6 +173,7 @@ export function Navbar() {
         { to: "/careers", label: t("career.title") },
         { to: "/finance", label: t("nav.finance") },
         { to: "/professional-tools", label: t("nav.professionalTools") },
+        { to: "/programs", label: t("nav.programs") },
       ],
     },
     {

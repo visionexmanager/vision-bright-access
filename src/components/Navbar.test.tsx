@@ -78,7 +78,7 @@ describe("Navbar destinations survive the trim", () => {
     expect(hrefsIn(menu)).toEqual([
       "/kids",
       "/news", "/content",
-      "/finance", "/professional-tools",
+      "/finance", "/professional-tools", "/programs",
       "/community", "/contact-us",
       "/pricing",
     ]);
@@ -93,7 +93,7 @@ describe("Navbar destinations survive the trim", () => {
     const group = (key: string) => hrefsIn(within(menu).getByRole("group", { name: en[key as keyof typeof en] }));
     expect(group("nav.group.learning")).toEqual(["/kids"]);
     expect(group("nav.group.media")).toEqual(["/news", "/content"]);
-    expect(group("nav.group.work")).toEqual(["/finance", "/professional-tools"]);
+    expect(group("nav.group.work")).toEqual(["/finance", "/professional-tools", "/programs"]);
     expect(group("nav.group.community")).toEqual(["/community", "/contact-us"]);
     expect(group("nav.group.account")).toEqual(["/pricing"]);
   });
