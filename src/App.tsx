@@ -821,8 +821,8 @@ function AppRoutes() {
                     <Route path="/academy/library/:resourceId" element={<AuthGuard><AcademyResourceViewer /></AuthGuard>} />
                     <Route path="/academy/scholarships" element={<AuthGuard><AcademyScholarships /></AuthGuard>} />
                     <Route path="/academy/scholarships/:scholarshipId" element={<AuthGuard><AcademyScholarshipDetail /></AuthGuard>} />
-                    <Route path="/academy/universities" element={<AuthGuard><AcademyUniversities /></AuthGuard>} />
-                    <Route path="/academy/universities/:universityId" element={<AuthGuard><AcademyUniversityDetail /></AuthGuard>} />
+                    <Route path="/academy/universities" element={<AcademyUniversities />} />
+                    <Route path="/academy/universities/:universityId" element={<AcademyUniversityDetail />} />
                     <Route path="/academy/search" element={<AuthGuard><AcademyGlobalSearch /></AuthGuard>} />
                     <Route path="/academy/certificates" element={<AuthGuard><AcademyCertificates /></AuthGuard>} />
                     <Route path="/academy/achievements" element={<AuthGuard><AcademyAchievements /></AuthGuard>} />
