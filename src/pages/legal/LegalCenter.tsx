@@ -6,11 +6,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { ArrowRight, Shield, ShoppingBag, Brain, Scale, Lock, Users, FileText, Accessibility, TriangleAlert, Copyright, Coins, ShieldCheck, X } from "lucide-react";
+import { ArrowRight, Shield, ShoppingBag, Brain, Scale, Lock, Users, FileText, Accessibility, TriangleAlert, Copyright, Coins, ShieldCheck, ReceiptText, X } from "lucide-react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Button } from "@/components/ui/button";
 
 /* Lazy-load policy content — only fetched when a user clicks a policy card */
+const RefundPolicy        = lazy(() => import("./RefundPolicy"));
 const PrivacyPolicy       = lazy(() => import("./PrivacyPolicy"));
 const TermsOfUse          = lazy(() => import("./TermsOfUse"));
 const CommunityGuidelines = lazy(() => import("./CommunityGuidelines"));
@@ -25,7 +26,7 @@ const EnforcementAppeals  = lazy(() => import("./EnforcementAppeals"));
 
 type PolicyKey =
   | "privacy" | "terms" | "community" | "accessibility" | "disclaimer"
-  | "marketplace" | "buyer" | "vxcoins" | "ip" | "ai" | "enforcement";
+  | "marketplace" | "buyer" | "vxcoins" | "ip" | "ai" | "enforcement" | "refunds";
 
 const POLICY_COMPONENTS: Record<PolicyKey, React.LazyExoticComponent<() => JSX.Element>> = {
   privacy:       PrivacyPolicy,
@@ -39,11 +40,13 @@ const POLICY_COMPONENTS: Record<PolicyKey, React.LazyExoticComponent<() => JSX.E
   ip:            IntellectualProperty,
   ai:            AIPolicy,
   enforcement:   EnforcementAppeals,
+  refunds:       RefundPolicy,
 };
 
 const CORE_POLICIES: { key: PolicyKey; icon: React.ElementType; labelKey: string; descKey: string }[] = [
   { key: "privacy",       icon: Lock,          labelKey: "footer.link.privacyPolicy",       descKey: "legalCenter.desc.privacy" },
   { key: "terms",         icon: FileText,       labelKey: "footer.link.termsOfUse",          descKey: "legalCenter.desc.terms" },
+  { key: "refunds",       icon: ReceiptText,    labelKey: "footer.link.refundPolicy",        descKey: "legalCenter.desc.refunds" },
   { key: "community",     icon: Users,          labelKey: "footer.link.communityGuidelines", descKey: "legalCenter.desc.community" },
   { key: "accessibility", icon: Accessibility,  labelKey: "footer.link.accessibility",       descKey: "legalCenter.desc.accessibility" },
   { key: "disclaimer",    icon: TriangleAlert,  labelKey: "footer.link.legalDisclaimer",     descKey: "legalCenter.desc.disclaimer" },

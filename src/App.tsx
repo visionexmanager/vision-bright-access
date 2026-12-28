@@ -427,6 +427,8 @@ const LegalCenter = lazyWithRetry(() => import("./pages/legal/LegalCenter"));
 // lands on the policy itself, and a reviewer who has to click through a grid
 // to find it records the app as having no privacy policy.
 const PrivacyPolicy = lazyWithRetry(() => import("./pages/legal/PrivacyPolicy"));
+const TermsOfUse = lazyWithRetry(() => import("./pages/legal/TermsOfUse"));
+const RefundPolicy = lazyWithRetry(() => import("./pages/legal/RefundPolicy"));
 const DataDeletion = lazyWithRetry(() => import("./pages/legal/DataDeletion"));
 
 // Admin pages
@@ -1187,7 +1189,8 @@ function AppRoutes() {
                     <Route path="/legal" element={<LegalCenter />} />
                     <Route path="/privacy-policy"        element={<PrivacyPolicy />} />
                     <Route path="/data-deletion"         element={<DataDeletion />} />
-                    <Route path="/terms-of-use"          element={<Navigate to="/legal" replace />} />
+                    <Route path="/terms-of-use"          element={<TermsOfUse />} />
+                    <Route path="/refund-policy"         element={<RefundPolicy />} />
                     <Route path="/marketplace-policy"    element={<Navigate to="/legal" replace />} />
                     <Route path="/community-guidelines"  element={<Navigate to="/legal" replace />} />
                     <Route path="/accessibility"         element={<Navigate to="/legal" replace />} />
