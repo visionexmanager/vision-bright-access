@@ -207,7 +207,8 @@ async function save(api, book) {
   author ??= (await api("library_authors", { method: "POST", body: JSON.stringify({ name: book.author, slug: authorSlug }) }))[0];
   const [category] = await api(`library_categories?slug=eq.${book.category}&select=id`);
   let [row] = await api(`library_books?slug=eq.${encodeURIComponent(slug)}&select=id,library_chapters(count)`);
-  if (row?.library_chapters?.[0]?.count > 0) return "already there";
+  const have = row?.library_chapters?.[0]?.count ?? 0;
+  if (have >= book.chapters.length) return "already there";
   row ??= (await api("library_books", {
     method: "POST",
     body: JSON.stringify({
@@ -216,14 +217,17 @@ async function save(api, book) {
       reading_time_minutes: Math.round(book.chars / (book.language === "ar" ? 900 : 1100)),
     }),
   }))[0];
-  await api("library_chapters", {
-    method: "POST",
-    body: JSON.stringify(book.chapters.map((c, i) => ({
-      book_id: row.id, chapter_number: i + 1, order_index: i, title: c.title.slice(0, 200), content_text: c.content_text,
-    }))),
-  });
-  await api(`library_books?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ publish_status: "published" }) });
-  return "added";
+  // A half-written draft is rewritten whole. Small batches: a long book in one
+  // insert runs into the database's statement timeout.
+  if (have) await api(`library_chapters?book_id=eq.${row.id}`, { method: "DELETE" });
+  const chapters = book.chapters.map((c, i) => ({
+    book_id: row.id, chapter_number: i + 1, order_index: i, title: c.title.slice(0, 200), content_text: c.content_text,
+  }));
+  for (let i = 0; i < chapters.length; i += 8) {
+    await api("library_chapters", { method: "POST", body: JSON.stringify(chapters.slice(i, i + 8)) });
+  }
+  // Publishing is guarded to owners and admins, so the importer leaves a draft.
+  return "added as draft";
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
