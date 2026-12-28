@@ -267,6 +267,8 @@ const LibraryCertificateVerify = lazyWithRetry(() => import("./pages/library/Lib
 const Content = lazyWithRetry(() => import("./pages/Content"));
 const ContactUs = lazyWithRetry(() => import("./pages/ContactUs"));
 const VisionexVoice = lazyWithRetry(() => import("./pages/VisionexVoice"));
+const Programs = lazyWithRetry(() => import("./pages/Programs"));
+const VisionexReader = lazyWithRetry(() => import("./pages/VisionexReader"));
 const Leaderboard = lazyWithRetry(() => import("./pages/Leaderboard"));
 const Profile = lazyWithRetry(() => import("./pages/Profile"));
 const ProductDetail = lazyWithRetry(() => import("./pages/ProductDetail"));
@@ -934,6 +936,8 @@ function AppRoutes() {
                     <Route path="/content" element={<Content />} />
                     <Route path="/contact-us" element={<ContactUs />} />
                     <Route path="/voice" element={<VisionexVoice />} />
+                    <Route path="/programs" element={<Programs />} />
+                    <Route path="/programs/reader" element={<VisionexReader />} />
                     <Route path="/contact" element={<Navigate to="/contact-us" replace />} />
                     <Route path="/leaderboard" element={<Leaderboard />} />
                     <Route path="/profile" element={<Profile />} />

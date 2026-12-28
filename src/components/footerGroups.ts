@@ -36,6 +36,7 @@ export const FOOTER_GROUPS = [
       { to: "/careers", labelKey: "career.title" },
       { to: "/finance", labelKey: "footer.link.finance" },
       { to: "/professional-tools", labelKey: "footer.link.professionalTools" },
+      { to: "/programs", labelKey: "nav.programs" },
     ],
   },
   {

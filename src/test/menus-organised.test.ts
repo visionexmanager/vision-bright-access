@@ -66,7 +66,7 @@ describe("the site's menus", () => {
   it("groups the footer by purpose", () => {
     expect(group("learning")).toEqual(["/academy", "/kids"]);
     expect(group("media")).toEqual(["/news", "/content", "/games"]);
-    expect(group("work")).toEqual(["/careers", "/finance", "/professional-tools"]);
+    expect(group("work")).toEqual(["/careers", "/finance", "/professional-tools", "/programs"]);
     expect(group("learning")).not.toContain("/news");
   });
 
