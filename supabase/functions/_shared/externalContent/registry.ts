@@ -20,7 +20,8 @@ import { rijksmuseum } from "./providers/rijksmuseum.ts";
 import { humanitarianDataExchange, openCanada } from "./providers/data.ts";
 import { internetArchive, nasa } from "./providers/archives.ts";
 import { openverse } from "./providers/openverse.ts";
-import { wikibooks, wikimediaCommons, wikipedia, wikisource, wikiversity } from "./providers/wikimedia.ts";
+import { wikibooks, wikimediaCommons, wikipedia, wikiquote, wikisource, wikiversity, wikivoyage, wiktionary } from "./providers/wikimedia.ts";
+import { openSourceProviders } from "./providers/openMore.ts";
 import type { ContentProvider, GetEnv, ProviderStatus, ProviderSummary, UnsupportedProvider } from "./types.ts";
 
 export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
@@ -56,6 +57,10 @@ export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
   radioBrowser,
   humanitarianDataExchange,
   openCanada,
+  wikiquote,
+  wiktionary,
+  wikivoyage,
+  ...openSourceProviders,
   // Need a server secret — dormant until it is set.
   youtube,
   vimeo,
