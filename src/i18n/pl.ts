@@ -2962,7 +2962,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "Ostatnia aktualizacja: grudzień 2026",
   "legal.refunds.intro": "Ta polityka dotyczy zakupów cyfrowych opłaconych pieniędzmi na rzecz VISIONEX WORLD LLC przez Visionex.",
   "legal.refunds.window.title": "Zwrot w ciągu 14 dni",
-  "legal.refunds.window.body": "Możesz poprosić o pełny zwrot w ciągu 14 dni od daty zakupu. Nie musisz podawać powodu.",
+  "legal.refunds.window.body": "W ciągu 14 dni od zakupu możesz poprosić o pełny zwrot bez podawania powodu, o ile plan, licencja lub kod aktywacyjny nie zostały aktywowane. Po aktywacji zwrot przysługuje w tym samym okresie 14 dni, jeśli występuje problem techniczny, którego nie udało nam się rozwiązać.",
   "legal.refunds.how.title": "Jak złożyć wniosek",
   "legal.refunds.how.body": "Napisz na hello@visionex.app z adresu użytego przy zakupie, podając datę i kupiony produkt.",
   "legal.refunds.scope.title": "Co obejmuje",

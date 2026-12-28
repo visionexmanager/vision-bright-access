@@ -2986,7 +2986,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "آخر تحديث: كانون الأول 2026",
   "legal.refunds.intro": "تنطبق هذه السياسة على المشتريات الرقمية المدفوعة بالمال من شركة VISIONEX WORLD LLC عبر Visionex.",
   "legal.refunds.window.title": "استرجاع خلال 14 يوماً",
-  "legal.refunds.window.body": "يمكنك طلب استرجاع كامل المبلغ خلال 14 يوماً من تاريخ الشراء، دون الحاجة إلى ذكر السبب.",
+  "legal.refunds.window.body": "خلال 14 يوماً من تاريخ الشراء يمكنك طلب استرجاع كامل المبلغ دون ذكر السبب، طالما أن الخطة أو الرخصة أو رمز التفعيل لم يُفعَّل. بعد التفعيل، يمكن استرجاع المبلغ خلال المدة نفسها إذا وُجدت مشكلة تقنية لم نتمكن من حلها.",
   "legal.refunds.how.title": "كيف تطلب",
   "legal.refunds.how.body": "راسلنا على hello@visionex.app من البريد الذي اشتريت به، واذكر تاريخ الشراء وما اشتريته.",
   "legal.refunds.scope.title": "ماذا تشمل",

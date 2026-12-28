@@ -2953,7 +2953,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "최종 업데이트: 2026년 12월",
   "legal.refunds.intro": "이 정책은 Visionex를 통해 VISIONEX WORLD LLC에 금액을 지불한 디지털 구매에 적용됩니다.",
   "legal.refunds.window.title": "14일 환불",
-  "legal.refunds.window.body": "구매일로부터 14일 이내에 전액 환불을 요청할 수 있습니다. 사유를 밝히지 않아도 됩니다.",
+  "legal.refunds.window.body": "구매 후 14일 이내에, 플랜, 라이선스 또는 활성화 코드를 아직 활성화하지 않았다면 사유 없이 전액 환불을 요청할 수 있습니다. 활성화한 뒤에는 당사가 해결하지 못한 기술적 문제가 있는 경우 같은 14일 이내에 환불받을 수 있습니다.",
   "legal.refunds.how.title": "신청 방법",
   "legal.refunds.how.body": "구매할 때 사용한 이메일 주소에서 hello@visionex.app으로 구매일과 구매 내역을 보내 주세요.",
   "legal.refunds.scope.title": "적용 대상",

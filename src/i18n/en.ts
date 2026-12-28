@@ -2962,7 +2962,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "Last updated: December 2026",
   "legal.refunds.intro": "This policy applies to digital purchases made with money from VISIONEX WORLD LLC through Visionex.",
   "legal.refunds.window.title": "14-day refund",
-  "legal.refunds.window.body": "You may ask for a full refund within 14 days of the date of your purchase. You do not need to give a reason.",
+  "legal.refunds.window.body": "Within 14 days of your purchase you may ask for a full refund without giving a reason, as long as the plan, licence or activation code has not been activated. After activation, a refund is available within the same 14 days if there is a technical problem that we could not solve.",
   "legal.refunds.how.title": "How to ask",
   "legal.refunds.how.body": "Email hello@visionex.app from the address you used to buy, and include the date of the purchase and what you bought.",
   "legal.refunds.scope.title": "What it covers",

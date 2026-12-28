@@ -2948,7 +2948,7 @@ export const translationsPart: Record<string, string> = {
   "legal.refunds.updated": "अंतिम अद्यतन: दिसंबर 2026",
   "legal.refunds.intro": "यह नीति Visionex के माध्यम से VISIONEX WORLD LLC से पैसे देकर की गई डिजिटल खरीद पर लागू होती है।",
   "legal.refunds.window.title": "14 दिन की धनवापसी",
-  "legal.refunds.window.body": "आप खरीद की तारीख से 14 दिनों के भीतर पूरी धनवापसी माँग सकते हैं। कोई कारण बताना ज़रूरी नहीं है।",
+  "legal.refunds.window.body": "खरीद के 14 दिनों के भीतर आप बिना कारण बताए पूरी धनवापसी माँग सकते हैं, बशर्ते प्लान, लाइसेंस या एक्टिवेशन कोड सक्रिय न किया गया हो। सक्रिय करने के बाद, यदि कोई ऐसी तकनीकी समस्या है जिसे हम हल नहीं कर सके, तो उन्हीं 14 दिनों के भीतर धनवापसी मिलती है।",
   "legal.refunds.how.title": "अनुरोध कैसे करें",
   "legal.refunds.how.body": "जिस ईमेल से खरीदा था उसी से hello@visionex.app पर लिखें और खरीद की तारीख तथा खरीदी गई वस्तु बताएँ।",
   "legal.refunds.scope.title": "इसमें क्या शामिल है",

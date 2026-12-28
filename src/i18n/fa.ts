@@ -2953,7 +2953,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "آخرین به‌روزرسانی: دسامبر ۲۰۲۶",
   "legal.refunds.intro": "این سیاست برای خریدهای دیجیتالی است که با پول و از طریق Visionex از VISIONEX WORLD LLC انجام می‌شود.",
   "legal.refunds.window.title": "بازپرداخت ۱۴ روزه",
-  "legal.refunds.window.body": "می‌توانید تا ۱۴ روز پس از تاریخ خرید، بازپرداخت کامل درخواست کنید. لازم نیست دلیلی بیاورید.",
+  "legal.refunds.window.body": "تا ۱۴ روز پس از خرید می‌توانید بدون ذکر دلیل بازپرداخت کامل درخواست کنید، به شرط اینکه طرح، مجوز یا کد فعال‌سازی فعال نشده باشد. پس از فعال‌سازی، اگر مشکلی فنی وجود داشته باشد که نتوانسته‌ایم حل کنیم، در همان ۱۴ روز بازپرداخت امکان‌پذیر است.",
   "legal.refunds.how.title": "نحوه درخواست",
   "legal.refunds.how.body": "از همان نشانی که با آن خرید کرده‌اید به hello@visionex.app ایمیل بزنید و تاریخ خرید و آنچه خریده‌اید را بنویسید.",
   "legal.refunds.scope.title": "موارد مشمول",

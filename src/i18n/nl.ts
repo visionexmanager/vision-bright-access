@@ -2962,7 +2962,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "Laatst bijgewerkt: december 2026",
   "legal.refunds.intro": "Dit beleid geldt voor digitale aankopen die u via Visionex met geld betaalt aan VISIONEX WORLD LLC.",
   "legal.refunds.window.title": "14 dagen terugbetaling",
-  "legal.refunds.window.body": "U kunt binnen 14 dagen na de aankoopdatum het volledige bedrag terugvragen. U hoeft geen reden op te geven.",
+  "legal.refunds.window.body": "Binnen 14 dagen na uw aankoop kunt u zonder opgaaf van reden het volledige bedrag terugvragen, zolang het abonnement, de licentie of de activeringscode niet is geactiveerd. Na activering is terugbetaling binnen dezelfde 14 dagen mogelijk bij een technisch probleem dat wij niet konden oplossen.",
   "legal.refunds.how.title": "Zo vraagt u het aan",
   "legal.refunds.how.body": "Mail hello@visionex.app vanaf het adres waarmee u kocht en vermeld de aankoopdatum en wat u kocht.",
   "legal.refunds.scope.title": "Wat eronder valt",

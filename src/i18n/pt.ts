@@ -2962,7 +2962,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "Última atualização: dezembro de 2026",
   "legal.refunds.intro": "Esta política aplica-se a compras digitais pagas em dinheiro à VISIONEX WORLD LLC através da Visionex.",
   "legal.refunds.window.title": "Reembolso em 14 dias",
-  "legal.refunds.window.body": "Pode pedir o reembolso total no prazo de 14 dias a contar da data da compra. Não precisa de indicar um motivo.",
+  "legal.refunds.window.body": "No prazo de 14 dias após a compra pode pedir o reembolso total sem indicar motivo, desde que o plano, a licença ou o código de ativação não tenha sido ativado. Após a ativação, há reembolso dentro dos mesmos 14 dias se existir um problema técnico que não conseguimos resolver.",
   "legal.refunds.how.title": "Como pedir",
   "legal.refunds.how.body": "Escreva para hello@visionex.app a partir do endereço usado na compra, indicando a data e o que comprou.",
   "legal.refunds.scope.title": "O que está abrangido",

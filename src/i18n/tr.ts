@@ -2962,7 +2962,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "Son güncelleme: Aralık 2026",
   "legal.refunds.intro": "Bu politika, Visionex üzerinden VISIONEX WORLD LLC'ye para ödeyerek yapılan dijital satın alımlar için geçerlidir.",
   "legal.refunds.window.title": "14 gün içinde iade",
-  "legal.refunds.window.body": "Satın alma tarihinden itibaren 14 gün içinde tam iade isteyebilirsiniz. Neden belirtmeniz gerekmez.",
+  "legal.refunds.window.body": "Satın almadan sonraki 14 gün içinde, plan, lisans veya etkinleştirme kodu etkinleştirilmediği sürece neden belirtmeden tam iade isteyebilirsiniz. Etkinleştirmeden sonra, çözemediğimiz teknik bir sorun varsa aynı 14 gün içinde iade yapılır.",
   "legal.refunds.how.title": "Nasıl başvurulur",
   "legal.refunds.how.body": "Satın alırken kullandığınız adresten hello@visionex.app adresine tarih ve satın aldığınız ürünü yazın.",
   "legal.refunds.scope.title": "Kapsam",

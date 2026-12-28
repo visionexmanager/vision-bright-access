@@ -2953,7 +2953,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "Terakhir diperbarui: Desember 2026",
   "legal.refunds.intro": "Kebijakan ini berlaku untuk pembelian digital yang dibayar dengan uang kepada VISIONEX WORLD LLC melalui Visionex.",
   "legal.refunds.window.title": "Pengembalian dana 14 hari",
-  "legal.refunds.window.body": "Anda dapat meminta pengembalian dana penuh dalam 14 hari sejak tanggal pembelian. Anda tidak perlu memberi alasan.",
+  "legal.refunds.window.body": "Dalam 14 hari sejak pembelian, Anda dapat meminta pengembalian dana penuh tanpa memberi alasan, selama paket, lisensi, atau kode aktivasi belum diaktifkan. Setelah diaktifkan, dana dapat dikembalikan dalam 14 hari yang sama jika ada masalah teknis yang tidak dapat kami selesaikan.",
   "legal.refunds.how.title": "Cara mengajukan",
   "legal.refunds.how.body": "Kirim email ke hello@visionex.app dari alamat yang dipakai saat membeli, sertakan tanggal dan barang yang dibeli.",
   "legal.refunds.scope.title": "Yang dicakup",

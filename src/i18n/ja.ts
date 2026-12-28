@@ -2953,7 +2953,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "最終更新：2026年12月",
   "legal.refunds.intro": "このポリシーは、Visionex を通じて VISIONEX WORLD LLC に代金を支払ったデジタル商品の購入に適用されます。",
   "legal.refunds.window.title": "14日間の返金",
-  "legal.refunds.window.body": "購入日から14日以内であれば、全額の返金を請求できます。理由は必要ありません。",
+  "legal.refunds.window.body": "購入から14日以内で、プラン、ライセンス、アクティベーションコードをまだ有効化していない場合は、理由を問わず全額返金を請求できます。有効化した後は、当社で解決できなかった技術的な問題がある場合に、同じ14日以内に返金を受けられます。",
   "legal.refunds.how.title": "申請方法",
   "legal.refunds.how.body": "購入に使ったメールアドレスから hello@visionex.app へ、購入日と購入内容を書いてお送りください。",
   "legal.refunds.scope.title": "対象",

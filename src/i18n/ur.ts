@@ -2953,7 +2953,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "آخری تازہ کاری: دسمبر 2026",
   "legal.refunds.intro": "یہ پالیسی Visionex کے ذریعے VISIONEX WORLD LLC کو رقم دے کر کی گئی ڈیجیٹل خریداری پر لاگو ہوتی ہے۔",
   "legal.refunds.window.title": "14 دن میں رقم واپسی",
-  "legal.refunds.window.body": "آپ خریداری کی تاریخ سے 14 دن کے اندر پوری رقم واپس مانگ سکتے ہیں۔ وجہ بتانا ضروری نہیں۔",
+  "legal.refunds.window.body": "خریداری کے 14 دن کے اندر آپ وجہ بتائے بغیر پوری رقم واپس مانگ سکتے ہیں، بشرطیکہ پلان، لائسنس یا ایکٹیویشن کوڈ فعال نہ کیا گیا ہو۔ فعال کرنے کے بعد، اگر کوئی ایسا تکنیکی مسئلہ ہو جسے ہم حل نہ کر سکے تو انہی 14 دنوں میں رقم واپس ملتی ہے۔",
   "legal.refunds.how.title": "درخواست کیسے کریں",
   "legal.refunds.how.body": "جس ای میل سے خریدا تھا اسی سے hello@visionex.app پر لکھیں اور خریداری کی تاریخ اور خریدی گئی چیز بتائیں۔",
   "legal.refunds.scope.title": "کیا شامل ہے",

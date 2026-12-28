@@ -2953,7 +2953,7 @@ export const translations: Record<string, string> = {
   "legal.refunds.updated": "Cập nhật lần cuối: tháng 12 năm 2026",
   "legal.refunds.intro": "Chính sách này áp dụng cho các giao dịch mua sản phẩm số trả bằng tiền cho VISIONEX WORLD LLC qua Visionex.",
   "legal.refunds.window.title": "Hoàn tiền trong 14 ngày",
-  "legal.refunds.window.body": "Bạn có thể yêu cầu hoàn toàn bộ tiền trong vòng 14 ngày kể từ ngày mua. Bạn không cần nêu lý do.",
+  "legal.refunds.window.body": "Trong vòng 14 ngày kể từ khi mua, bạn có thể yêu cầu hoàn toàn bộ tiền mà không cần nêu lý do, miễn là gói, giấy phép hoặc mã kích hoạt chưa được kích hoạt. Sau khi kích hoạt, bạn được hoàn tiền trong cùng 14 ngày nếu có lỗi kỹ thuật mà chúng tôi không khắc phục được.",
   "legal.refunds.how.title": "Cách yêu cầu",
   "legal.refunds.how.body": "Gửi email đến hello@visionex.app từ địa chỉ đã dùng để mua, ghi ngày mua và sản phẩm đã mua.",
   "legal.refunds.scope.title": "Phạm vi áp dụng",
