@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Link } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,13 +16,14 @@ import {
 import { ArrowLeft, Landmark, Plus, Trash2 } from "lucide-react";
 import { TagInput } from "@/components/academy/ui/TagInput";
 import {
-  getAllUniversitiesLocal, createUniversityLocal, deleteUniversityLocal,
-} from "@/lib/academy/universityLocalStore";
+  useUniversities, universitiesKey, createUniversity, deleteUniversity,
+} from "@/services/academy/universities";
 import { useLanguage } from "@/contexts/LanguageContext";
 
 export default function AdminUniversities() {
   const { t } = useLanguage();
-  const [universities, setUniversities] = useState(getAllUniversitiesLocal());
+  const queryClient = useQueryClient();
+  const { data: universities = [] } = useUniversities();
   const [open, setOpen] = useState(false);
 
   const [name, setName] = useState("");
@@ -32,19 +35,25 @@ export default function AdminUniversities() {
   const [programs, setPrograms] = useState<string[]>([]);
   const [degreesOffered, setDegreesOffered] = useState<string[]>([]);
 
-  const reload = () => setUniversities(getAllUniversitiesLocal());
+  const reload = () => queryClient.invalidateQueries({ queryKey: universitiesKey });
+  const fail = (error: unknown) => toast.error((error as { message?: string }).message ?? String(error));
 
   const resetForm = () => {
     setName(""); setCountry(""); setCity(""); setDescription(""); setWebsiteUrl("");
     setRankingGlobal(""); setPrograms([]); setDegreesOffered([]);
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!name.trim()) return;
-    createUniversityLocal({
+    try {
+      await createUniversity({
       name, country, city: city || null, description: description || null, website_url: websiteUrl || null,
       ranking_global: rankingGlobal ? Number(rankingGlobal) : null, programs, degrees_offered: degreesOffered,
-    });
+      });
+    } catch (error) {
+      fail(error);
+      return;
+    }
     resetForm();
     setOpen(false);
     reload();
@@ -103,7 +112,7 @@ export default function AdminUniversities() {
                     <TableCell>{u.country}</TableCell>
                     <TableCell>{u.ranking_global ?? "—"}</TableCell>
                     <TableCell>
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-destructive" onClick={() => { deleteUniversityLocal(u.id); reload(); }} aria-label={t("admin.universities.delete")}>
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-destructive" onClick={() => { deleteUniversity(u.id).then(reload, fail); }} aria-label={t("admin.universities.delete")}>
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
                     </TableCell>

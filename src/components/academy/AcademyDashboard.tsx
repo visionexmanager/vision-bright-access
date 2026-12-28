@@ -17,7 +17,7 @@ import { useCourseCatalog, useCourseCategories } from "@/hooks/academy/useCourse
 import { supabase } from "@/integrations/supabase/client";
 import { getAllResourcesLocal } from "@/lib/academy/libraryLocalStore";
 import { getAllScholarshipsLocal } from "@/lib/academy/scholarshipLocalStore";
-import { getAllUniversitiesLocal } from "@/lib/academy/universityLocalStore";
+import { useUniversities } from "@/services/academy/universities";
 import { getMyCertificates } from "@/lib/academy/certificateLocalStore";
 import { useAcademyChat } from "@/hooks/academy/useAcademyChat";
 import { usePoints } from "@/hooks/usePoints";
@@ -265,7 +265,7 @@ export function AcademyDashboard({ profile }: AcademyDashboardProps) {
   });
   const libraryResourceCount = useMemo(() => getAllResourcesLocal().length, []);
   const scholarshipCount = useMemo(() => getAllScholarshipsLocal().length, []);
-  const universityCount = useMemo(() => getAllUniversitiesLocal().length, []);
+  const universityCount = useUniversities().data?.length ?? 0;
   const certificateCount = useMemo(() => getMyCertificates(profile.user_id).length, [profile.user_id]);
 
   const lastActiveLabel = useMemo(() => {

@@ -14,7 +14,8 @@ import { queryKeys } from "@/lib/api/queryKeys";
 import type { AcademyLessonRow } from "@/lib/types/academy-lms";
 import type { AcademyCourseRow } from "@/lib/types/academy-modules";
 import { getSavedScholarshipIds, getScholarshipByIdLocal, toggleSavedScholarshipLocal } from "@/lib/academy/scholarshipLocalStore";
-import { getFavoriteUniversityIds, getUniversityByIdLocal, toggleFavoriteUniversityLocal } from "@/lib/academy/universityLocalStore";
+import { getFavoriteUniversityIds, pickUniversities, toggleFavoriteUniversityLocal } from "@/lib/academy/universityLocalStore";
+import { useUniversities } from "@/services/academy/universities";
 
 type Tab = "notes" | "bookmarks" | "scholarships" | "universities";
 
@@ -68,10 +69,11 @@ export default function AcademySaved() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [user, refreshKey]
   );
+  const { data: universities = [] } = useUniversities();
   const favoriteUniversities = useMemo(
-    () => (user ? getFavoriteUniversityIds(user.id).map(getUniversityByIdLocal).filter((u): u is NonNullable<typeof u> => u !== null) : []),
+    () => (user ? pickUniversities(universities, getFavoriteUniversityIds(user.id)) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user, refreshKey]
+    [user, refreshKey, universities]
   );
 
   if (!user) {
