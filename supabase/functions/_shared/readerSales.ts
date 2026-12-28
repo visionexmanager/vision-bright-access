@@ -9,7 +9,7 @@ import { READER_KEYS, READER_TEXT } from "./readerSalesStrings.ts";
  * only the owner is offered it: nobody is sold what they
  * cannot download.
  */
-export const READER_URL = "https://github.com/visionexmanager/vision-bright-access/releases/download/reader-v1.0.0/VisionexReaderSetup-1.0.0.exe";
+export const READER_URL: string = "https://github.com/visionexmanager/vision-bright-access/releases/download/reader-v1.0.0/VisionexReaderSetup-1.0.0.exe";
 
 export const readerOnSale = (): boolean => READER_URL !== "";
 
