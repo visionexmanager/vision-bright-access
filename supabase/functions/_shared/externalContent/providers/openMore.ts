@@ -90,6 +90,13 @@ const stackHits = (d: unknown): Hit[] => rows(at(d, "items")).map((r) => ({
   creator: at(r, "owner", "display_name"), tags: r.tags, license: { name: "CC BY-SA 4.0", url: "https://creativecommons.org/licenses/by-sa/4.0/" },
 }));
 
+const mediaWiki = (api: string, p: SearchParams) =>
+  `${api}?${q({ action: "query", list: "search", srsearch: p.query, srlimit: p.limit, sroffset: offset(p), format: "json" })}`;
+// /?curid= is the one page address every MediaWiki install answers, whatever its URL layout.
+const mediaWikiHits = (home: string, d: unknown): Hit[] => rows(at(d, "query", "search")).map((r) => ({
+  id: r.pageid, title: r.title, url: `${home}/index.php?curid=${String(r.pageid)}`, description: r.snippet,
+}));
+
 export const OPEN_SOURCES: readonly Source[] = [
   {
     id: "wikidata", name: "Wikidata", homepage: "https://www.wikidata.org", docs: "https://www.wikidata.org/w/api.php",
@@ -759,6 +766,171 @@ export const OPEN_SOURCES: readonly Source[] = [
     licenseNote: "Questions and answers under CC BY-SA 4.0; credit the author and link the question.", rateLimit: "300 requests a day without a key, shared with Stack Overflow.",
     url: (p) => stackExchange("gis", p),
     hits: (d) => stackHits(d),
+  },
+  {
+    id: "media_ccc", name: "media.ccc.de talks", homepage: "https://media.ccc.de", docs: "https://api.media.ccc.de",
+    categories: ["video","education"], contentType: "video", healthQuery: "linux",
+    licenseNote: "Recorded conference talks; each states its licence, mostly Creative Commons.", rateLimit: "No published quota.",
+    onePage: true,
+    url: (p) => `https://api.media.ccc.de/public/events/search?${q({ q: p.query })}`,
+    hits: (d) => rows(at(d, "events")).map((r) => ({
+      id: r.guid, title: r.title, url: r.frontend_link, description: r.description, creator: words(r.persons), published: r.date,
+      thumbnail: r.thumb_url, language: String(r.original_language ?? ""),
+    })),
+  },
+  {
+    id: "mixcloud", name: "Mixcloud", homepage: "https://www.mixcloud.com", docs: "https://www.mixcloud.com/developers/",
+    categories: ["audio"], contentType: "audio", healthQuery: "jazz",
+    licenseNote: "Radio shows and mixes played on Mixcloud; they stay the property of their authors.", rateLimit: "No published quota.",
+    url: (p) => `https://api.mixcloud.com/search/?${q({ q: p.query, type: "cloudcast", limit: p.limit, offset: offset(p) })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.key, title: r.name, url: r.url, creator: at(r, "user", "name"), published: r.created_time, thumbnail: at(r, "pictures", "medium"),
+    })),
+  },
+  {
+    id: "audius", name: "Audius", homepage: "https://audius.co", docs: "https://docs.audius.org",
+    categories: ["audio"], contentType: "audio", healthQuery: "jazz",
+    licenseNote: "Music published by its artists on Audius; rights stay with them.", rateLimit: "No published quota.",
+    url: (p) => `https://api.audius.co/v1/tracks/search?${q({ query: p.query, app_name: "visionex", limit: p.limit, offset: offset(p) })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.id, title: r.title, url: `https://audius.co${String(r.permalink)}`, creator: at(r, "user", "name"), published: r.release_date,
+      thumbnail: at(r, "artwork", "480x480"), tags: [r.genre],
+    })),
+  },
+  {
+    id: "mp3quran_reciters", name: "MP3Quran reciters", homepage: "https://mp3quran.net", docs: "https://mp3quran.net/eng/api",
+    categories: ["audio"], contentType: "audio", healthQuery: "الأخضر",
+    licenseNote: "Quran recitations; the link plays Al-Fatiha by that reciter. Search by the reciter's Arabic name.", rateLimit: "No published quota.",
+    matches: true,
+    url: (p) => "https://mp3quran.net/api/v3/reciters?language=ar",
+    hits: (d) => rows(at(d, "reciters")).map((r) => {
+      const moshaf = rows(r.moshaf)[0];
+      return { id: r.id, title: r.name, url: moshaf ? `${String(moshaf.server)}001.mp3` : null, description: moshaf?.name, language: "ar" };
+    }),
+  },
+  {
+    id: "mp3quran_radios", name: "MP3Quran radios", homepage: "https://mp3quran.net", docs: "https://mp3quran.net/eng/api",
+    categories: ["audio"], contentType: "audio", healthQuery: "إبراهيم",
+    licenseNote: "Live Quran radio streams. Search by the station's Arabic name.", rateLimit: "No published quota.",
+    matches: true,
+    url: (p) => "https://mp3quran.net/api/v3/radios?language=ar",
+    hits: (d) => rows(at(d, "radios")).map((r) => ({ id: r.id, title: r.name, url: r.url, language: "ar" })),
+  },
+  {
+    id: "open_textbooks", name: "Open Textbook Library", homepage: "https://open.umn.edu/opentextbooks", docs: "https://open.umn.edu/opentextbooks",
+    categories: ["books","education"], contentType: "book", healthQuery: "algebra",
+    licenseNote: "University textbooks under open licences; each states its own.", rateLimit: "No published quota.",
+    url: (p) => `https://open.umn.edu/opentextbooks/textbooks.json?${q({ q: p.query, page: p.page })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.id, title: r.title, url: r.url, description: r.description, published: String(r.copyright_year ?? ""),
+      license: r.license ? { name: String(r.license), url: null } : null,
+    })),
+  },
+  {
+    id: "tvmaze_people", name: "TVmaze people", homepage: "https://www.tvmaze.com", docs: "https://www.tvmaze.com/api",
+    categories: ["video"], contentType: "article", healthQuery: "fairuz",
+    licenseNote: "People of television, CC BY-SA 4.0.", rateLimit: "20 requests in 10 seconds.",
+    onePage: true,
+    url: (p) => `https://api.tvmaze.com/search/people?${q({ q: p.query })}`,
+    hits: (d) => rows(d).map((r) => ({
+      id: at(r, "person", "id"), title: at(r, "person", "name"), url: at(r, "person", "url"), description: at(r, "person", "country", "name"),
+      thumbnail: at(r, "person", "image", "medium"),
+    })),
+  },
+  {
+    id: "minneapolis_art", name: "Minneapolis Institute of Art", homepage: "https://collections.artsmia.org", docs: "https://github.com/artsmia/collection-elasticsearch",
+    categories: ["images"], contentType: "article", healthQuery: "cat",
+    licenseNote: "Collection records; reuse of each image follows the museum's statement on its page.", rateLimit: "No published quota.",
+    url: (p) => `https://search.artsmia.org/${encodeURIComponent(p.query)}?${q({ size: p.limit, from: offset(p) })}`,
+    hits: (d) => rows(at(d, "hits", "hits")).map((r) => ({
+      id: at(r, "_source", "id"), title: at(r, "_source", "title"), url: `https://collections.artsmia.org/art/${String(at(r, "_source", "id") ?? "").split("/").pop()}`,
+      description: at(r, "_source", "medium"), creator: at(r, "_source", "artist"), published: at(r, "_source", "dated"),
+    })),
+  },
+  {
+    id: "whitney", name: "Whitney Museum", homepage: "https://whitney.org", docs: "https://whitney.org/about/website/api",
+    categories: ["images"], contentType: "article", healthQuery: "cat",
+    licenseNote: "Records of American art; reuse of images follows the museum's terms.", rateLimit: "No published quota.",
+    url: (p) => `https://whitney.org/api/artworks?${q({ "q[title_cont]": p.query, "page[number]": p.page, "page[size]": p.limit })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({
+      id: r.id, title: at(r, "attributes", "title"), url: `https://whitney.org/collection/works/${String(r.id)}`,
+      creator: at(r, "attributes", "display_artist_text"), published: at(r, "attributes", "display_date"), description: at(r, "attributes", "medium"),
+    })),
+  },
+  {
+    id: "nhm_london", name: "Natural History Museum data", homepage: "https://data.nhm.ac.uk", docs: "https://data.nhm.ac.uk/about/download",
+    categories: ["data","education"], contentType: "dataset", healthQuery: "insects",
+    licenseNote: "Scientific datasets of the Natural History Museum, London; each states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://data.nhm.ac.uk/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, url: `https://data.nhm.ac.uk/dataset/${String(r.name)}`, description: r.notes, creator: r.author,
+    })),
+  },
+  {
+    id: "musicbrainz", name: "MusicBrainz", homepage: "https://musicbrainz.org", docs: "https://musicbrainz.org/doc/MusicBrainz_API",
+    categories: ["audio","data"], contentType: "article", healthQuery: "Fairuz",
+    licenseNote: "Open music encyclopedia; core data is CC0.", rateLimit: "One request a second.",
+    minIntervalMs: 1100,
+    url: (p) => `https://musicbrainz.org/ws/2/artist/?${q({ query: p.query, fmt: "json", limit: p.limit, offset: offset(p) })}`,
+    hits: (d) => rows(at(d, "artists")).map((r) => ({
+      id: r.id, title: r.name, url: `https://musicbrainz.org/artist/${String(r.id)}`, description: [r.type, r.country, r.disambiguation].filter(Boolean).join(", "), license: CC0,
+    })),
+  },
+  {
+    id: "vikidia", name: "Vikidia children's encyclopedia", homepage: "https://en.vikidia.org", docs: "https://en.vikidia.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "moon",
+    licenseNote: "Encyclopedia written for children, CC BY-SA 3.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://en.vikidia.org/w/api.php", p),
+    hits: (d) => mediaWikiHits("https://en.vikidia.org", d),
+  },
+  {
+    id: "simple_wikipedia", name: "Simple English Wikipedia", homepage: "https://simple.wikipedia.org", docs: "https://simple.wikipedia.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "moon",
+    licenseNote: "Wikipedia in easy English, CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://simple.wikipedia.org/w/api.php", p),
+    hits: (d) => mediaWikiHits("https://simple.wikipedia.org", d),
+  },
+  {
+    id: "wikispecies", name: "Wikispecies", homepage: "https://species.wikimedia.org", docs: "https://species.wikimedia.org/w/api.php",
+    categories: ["education","data"], contentType: "article", healthQuery: "Cedrus",
+    licenseNote: "Directory of living species, CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://species.wikimedia.org/w/api.php", p),
+    hits: (d) => mediaWikiHits("https://species.wikimedia.org", d),
+  },
+  {
+    id: "wikinews", name: "Wikinews", homepage: "https://en.wikinews.org", docs: "https://en.wikinews.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "moon",
+    licenseNote: "News articles written by volunteers, CC BY.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://en.wikinews.org/w/api.php", p),
+    hits: (d) => mediaWikiHits("https://en.wikinews.org", d),
+  },
+  {
+    id: "appropedia", name: "Appropedia", homepage: "https://www.appropedia.org", docs: "https://www.appropedia.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "water",
+    licenseNote: "Practical knowledge on sustainable living, CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://www.appropedia.org/w/api.php", p),
+    hits: (d) => mediaWikiHits("https://www.appropedia.org", d),
+  },
+  {
+    id: "rosetta_code", name: "Rosetta Code", homepage: "https://rosettacode.org", docs: "https://rosettacode.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "sort",
+    licenseNote: "The same programming tasks solved in many languages, GFDL.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://rosettacode.org/w/api.php", p),
+    hits: (d) => mediaWikiHits("https://rosettacode.org", d),
+  },
+  {
+    id: "strategy_wiki", name: "StrategyWiki game guides", homepage: "https://strategywiki.org", docs: "https://strategywiki.org/w/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "chess",
+    licenseNote: "Video game guides, CC BY-SA 4.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://strategywiki.org/w/api.php", p),
+    hits: (d) => mediaWikiHits("https://strategywiki.org", d),
+  },
+  {
+    id: "openwetware", name: "OpenWetWare", homepage: "https://openwetware.org", docs: "https://openwetware.org/mediawiki/api.php",
+    categories: ["education"], contentType: "article", healthQuery: "dna",
+    licenseNote: "Biology laboratory notes and protocols, CC BY-SA 3.0.", rateLimit: "No published quota.",
+    url: (p) => mediaWiki("https://openwetware.org/mediawiki/api.php", p),
+    hits: (d) => mediaWikiHits("https://openwetware.org/mediawiki", d),
   },
 ];
 
