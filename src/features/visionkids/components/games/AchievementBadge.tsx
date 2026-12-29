@@ -1,13 +1,12 @@
-import * as Icons from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Award } from "lucide-react";
+import { KIDS_ACHIEVEMENT_ICONS } from "./achievementIcons";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { Achievement } from "@/features/visionkids/types/stories.types";
 
 function resolveIcon(name: string | null): LucideIcon {
   if (!name) return Award;
-  const icon = (Icons as unknown as Record<string, LucideIcon>)[name];
-  return icon ?? Award;
+  return KIDS_ACHIEVEMENT_ICONS[name] ?? Award;
 }
 
 interface AchievementBadgeProps {

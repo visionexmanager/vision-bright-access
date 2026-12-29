@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import * as Icons from "lucide-react";
+import { Library } from "lucide-react";
+import { CATEGORY_ICONS } from "./categoryIcons";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { LibraryCategoryRow } from "@/lib/types/library-book";
 
@@ -16,7 +17,7 @@ export function RelatedCategories({ categories }: RelatedCategoriesProps) {
       <h2 id="related-categories-heading" className="mb-3 text-sm font-semibold">{t("library.categoryDetails.relatedCategories")}</h2>
       <div className="flex flex-wrap gap-2" role="list">
         {categories.map((category) => {
-          const Icon = (category.icon && (Icons as unknown as Record<string, Icons.LucideIcon>)[category.icon]) || Icons.Library;
+          const Icon = (category.icon && CATEGORY_ICONS[category.icon]) || Library;
           return (
             <Link
               key={category.id}
