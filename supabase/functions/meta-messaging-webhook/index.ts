@@ -88,6 +88,7 @@ import { installUsageMetering } from "../_shared/usageMeter.ts";
 import { isAuthorized, requireActiveSubscription } from "../_shared/subscriptionGate.ts";
 import { deliverMetaAsset } from "../_shared/messaging/metaDelivery.ts";
 import { attachExternalFile, findExternalLinks } from "../_shared/whatsappExternalFiles.ts";
+import { findSourceLinks, formatSourceLinks, parseSourcesRequest } from "../_shared/whatsappSourceSearch.ts";
 import { deliveryFallbackText } from "../_shared/whatsappAssetDelivery.ts";
 import { parseAssetRequest, parseImageRequest } from "../_shared/whatsappImageRequest.ts";
 import { translateWithChain } from "../_shared/whatsappQueryTranslate.ts";
@@ -551,6 +552,22 @@ Deno.serve(async (req) => {
       // Once a human owns the conversation the assistant stops answering, so
       // the customer is not talking to both at once.
       if (conversation.control === "human" || conversation.escalated) continue;
+
+      // Sources about a subject: the same search and answer as on WhatsApp.
+      {
+        const sources = parseSourcesRequest(incoming.text);
+        if (sources) {
+          const links = await findSourceLinks(
+            { query: sources.query, language },
+            { fetch: (url, init) => fetch(url, init), env: (name) => Deno.env.get(name), translate: translateWithChain },
+          );
+          console.log(`[meta-messaging] external_sources outcome=${links.length > 0 ? "link" : "none"} count=${links.length}`);
+          if (links.length > 0) {
+            await reply(formatSourceLinks(links), "reply");
+            continue;
+          }
+        }
+      }
 
       // ── A picture, a recording, a film or a paper that already exists ─────
       //

@@ -421,6 +421,7 @@ import {
   searchMedia,
 } from "../_shared/whatsappFreeMedia.ts";
 import { attachExternalFile, findExternalLinks, parseFileWish } from "../_shared/whatsappExternalFiles.ts";
+import { findSourceLinks, formatSourceLinks, parseSourcesRequest } from "../_shared/whatsappSourceSearch.ts";
 import {
   type Capability,
   type CatalogNode,
@@ -7517,6 +7518,25 @@ Deno.serve(async (req) => {
           }
         }
         if (!bazaarFellThrough) continue;
+      }
+
+      // ── Sources about a subject ──────────────────────────────────────────
+      //
+      // "Sources about ...": links from the open sources of the subject's topic.
+      // When none answers, the message carries on to the assistant.
+      const sourcesRequest = aiFocused || humanOwnsThis || !featureOn("services.media")
+        ? null
+        : parseSourcesRequest(questionText);
+      if (sourcesRequest) {
+        const links = await findSourceLinks(
+          { query: sourcesRequest.query, language: answerLanguage },
+          { fetch: (url, init) => fetch(url, init), env: (name) => Deno.env.get(name), translate: translateWithChain },
+        );
+        log("external_sources", { outcome: links.length > 0 ? "link" : "none", count: links.length });
+        if (links.length > 0) {
+          await reply(formatSourceLinks(links), "reply");
+          continue;
+        }
       }
 
       // ── Answered locally, before any provider ───────────────────────────
