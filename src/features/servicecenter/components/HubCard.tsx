@@ -1,7 +1,8 @@
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSound } from "@/contexts/SoundContext";
 import { Card, CardContent } from "@/components/ui/card";
-import * as Icons from "lucide-react";
+import { Layers } from "lucide-react";
+import { SERVICE_ICONS } from "./icons";
 import { HUB_ACCENT_CLASSES } from "../hubs";
 import { pick } from "./localized";
 import type { HubDefinition } from "../types";
@@ -24,7 +25,7 @@ export function HubCard({ hub, count, completed = 0, active, onSelect }: HubCard
   const { playSound } = useSound();
 
   const accent = HUB_ACCENT_CLASSES[hub.accent];
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[hub.icon] ?? Icons.Layers;
+  const Icon = SERVICE_ICONS[hub.icon] ?? Layers;
   const percent = count === 0 ? 0 : Math.round((completed / count) * 100);
 
   return (
