@@ -37,7 +37,7 @@ const TIMEOUT_MS = 45_000;
 // Bytez, FAL, RunPod, Luma, ElevenLabs) are never called in this mode — a pull
 // request runs it; the full sweep is a deliberate dispatch with scope "all".
 const LIVE_ONLY = args.includes("--live-only");
-const LIVE_PROVIDERS = new Set(["openai", "gemini", "groq", "cerebras", "mistral"]);
+const LIVE_PROVIDERS = new Set(["openai", "gemini", "groq", "cerebras", "cloudflare", "mistral"]);
 const PAUSED = (() => {
   const src = readFileSync(new URL("../../supabase/functions/_shared/aiProvider.ts", import.meta.url), "utf8");
   const block = src.slice(src.indexOf("export const PAUSED_MODELS"), src.indexOf("]);", src.indexOf("export const PAUSED_MODELS")));
@@ -315,6 +315,18 @@ async function cerebras(key) {
   });
 }
 
+async function cloudflare(key) {
+  const account = env("CLOUDFLARE_ACCOUNT_ID");
+  if (!account) { inventory.cloudflare = { account_id: "absent" }; return; }
+  const model = "@cf/openai/gpt-oss-120b";
+  await openAICompatible("cloudflare", `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1`, key, {
+    chat: [model],
+    tool: [model],
+    vision: [],
+    extra: { [model]: { max_tokens: 700, reasoning_effort: "low" } },
+  });
+}
+
 async function mistral(key) {
   const base = "https://api.mistral.ai/v1";
   const listing = await listIds(`${base}/models`, bearer(key));
@@ -403,6 +415,7 @@ const PROVIDERS = [
   ["gemini", "GEMINI_API_KEY", gemini],
   ["groq", "GROQ_API_KEY", groq],
   ["cerebras", "CEREBRAS_API_KEY", cerebras],
+  ["cloudflare", "CLOUDFLARE_AI_TOKEN", cloudflare],
   ["mistral", "MISTRAL_API_KEY", mistral],
   ["nvidia_nim", "NVIDIA_NIM_API_KEY", nvidiaNim],
   ["openrouter", "OPENROUTER_API_KEY", openrouter],
