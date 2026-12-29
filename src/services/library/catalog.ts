@@ -269,7 +269,8 @@ export async function fetchCatalog(filters: LibraryCatalogFilters = {}): Promise
  * totalPages, kept separate from fetchCatalog so a plain listing query
  * never pays for a count it doesn't need. */
 export async function fetchCatalogCount(filters: LibraryCatalogFilters = {}): Promise<number> {
-  const select = `id, ${buildEmbeds(filters, false).join(", ")}`;
+  // Joined as one list: with no embed filter, "id, " is a PostgREST parse error.
+  const select = ["id", ...buildEmbeds(filters, false)].join(", ");
   let query = supabase.from("library_books").select(select, { count: "exact", head: true }).eq("publish_status", "published");
 
   if (filters.categorySlug) query = query.eq("library_categories.slug", filters.categorySlug);
