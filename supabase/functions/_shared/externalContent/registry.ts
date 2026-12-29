@@ -22,6 +22,7 @@ import { internetArchive, nasa } from "./providers/archives.ts";
 import { openverse } from "./providers/openverse.ts";
 import { wikibooks, wikimediaCommons, wikipedia, wikiquote, wikisource, wikiversity, wikivoyage, wiktionary } from "./providers/wikimedia.ts";
 import { openSourceProviders } from "./providers/openMore.ts";
+import { extraSourceProviders } from "./providers/openExtra.ts";
 import type { ContentProvider, GetEnv, ProviderStatus, ProviderSummary, UnsupportedProvider } from "./types.ts";
 
 export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
@@ -61,6 +62,7 @@ export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
   wiktionary,
   wikivoyage,
   ...openSourceProviders,
+  ...extraSourceProviders,
   // Need a server secret — dormant until it is set.
   youtube,
   vimeo,
