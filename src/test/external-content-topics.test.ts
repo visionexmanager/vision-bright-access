@@ -20,7 +20,7 @@ describe("external search topics", () => {
   });
 
   it("asks a number of sources that can answer in time", () => {
-    for (const language of ["en", "ar", "fa", "de"]) {
+    for (const language of ["en", "ar", "bn", "de", "es", "fa", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr", "ur", "vi", "zh"]) {
       for (const topic of [undefined, ...SEARCH_TOPICS]) {
         const chosen = selectProviders(normalizeSearchInput({ query: "water", language, topic })!, everyKey);
         expect(chosen.length, `${topic} ${language}`).toBeGreaterThan(0);

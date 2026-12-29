@@ -21,8 +21,25 @@ export const CORE_SOURCES = ids(`
 
 /** Added to a general search for a reader of that language. */
 export const LANGUAGE_SOURCES: Record<string, readonly string[]> = {
-  ar: ids("quran mp3quran_reciters marefa arabic_archive_books open_library_arabic world_bank_arabic"), de: ids("klexikon"), fa: ids("ganjoor"), fr: ids("vikidia"),
-  hi: ids("bharatpedia"), zh: ids("ctext"),
+  ar: ids("quran mp3quran_reciters marefa arabic_archive_books open_library_arabic world_bank_arabic"),
+  bn: ids("bn_archive_books bn_archive_audio bn_open_library"),
+  de: ids("de_archive_books de_archive_audio de_open_library klexikon zum_unterrichten openlegaldata_de"),
+  es: ids("es_archive_books es_archive_audio es_open_library ecured es_recetas"),
+  fa: ids("fa_archive_books fa_archive_audio fa_open_library ganjoor"),
+  fr: ids("fr_archive_books fr_archive_audio fr_open_library vikidia fr_recettes"),
+  hi: ids("hi_archive_books hi_archive_audio hi_open_library bharatpedia"),
+  id: ids("id_archive_books id_archive_audio id_open_library"),
+  it: ids("it_archive_books it_archive_audio it_open_library"),
+  ja: ids("ja_archive_books ja_archive_audio ja_open_library"),
+  ko: ids("ko_archive_books ko_archive_audio ko_open_library"),
+  nl: ids("nl_archive_books nl_archive_audio nl_open_library"),
+  pl: ids("pl_archive_books pl_archive_audio pl_open_library"),
+  pt: ids("pt_archive_books pt_archive_audio pt_open_library"),
+  ru: ids("ru_archive_books ru_archive_audio ru_open_library"),
+  tr: ids("tr_archive_books tr_archive_audio tr_open_library"),
+  ur: ids("ur_archive_books ur_archive_audio ur_open_library"),
+  vi: ids("vi_archive_books vi_archive_audio vi_open_library"),
+  zh: ids("zh_archive_books zh_archive_audio zh_open_library ctext"),
 };
 
 export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
@@ -63,6 +80,7 @@ export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
     internet_archive wikibooks energypedia
   `),
   food: ids(`
+    kochwiki fr_recettes es_recetas
     cooking_stackexchange wikibooks wikipedia europe_pmc openfda wikimedia_commons wikibooks_cookbook arabic_cookbook
     archive_cookbooks open_food_facts
   `),
