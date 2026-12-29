@@ -155,6 +155,7 @@ export function FeedPost({ post, onReact, onToggleBookmark, onAddComment, onVote
           type="button"
           onClick={() => onToggleBookmark(post.id)}
           aria-pressed={post.bookmarked}
+          aria-label={t("library.common.save")}
           className={`ms-auto flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${post.bookmarked ? "text-primary" : "text-muted-foreground hover:bg-muted"}`}
         >
           <Bookmark className={`h-3.5 w-3.5 ${post.bookmarked ? "fill-primary" : ""}`} aria-hidden="true" />

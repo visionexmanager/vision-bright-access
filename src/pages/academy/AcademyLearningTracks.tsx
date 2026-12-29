@@ -96,7 +96,7 @@ export default function AcademyLearningTracks() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={Route}
             title="مسارات التعلّم"
             description="اختر مساراً متكاملاً يناسب مستواك: مبتدئ، متوسط، أو متقدّم"

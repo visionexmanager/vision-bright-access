@@ -5,6 +5,8 @@ interface AcademySectionHeaderProps {
   icon: LucideIcon;
   iconClassName?: string;
   title: string;
+  /** 1 when this header is the page title: a screen reader jumps to it with the 1 key. */
+  headingLevel?: 1 | 2;
   description?: string;
   /** Optional trailing element (e.g. a "See all" link/button, a badge). */
   action?: ReactNode;
@@ -19,7 +21,10 @@ export function AcademySectionHeader({
   description,
   action,
   headingId,
+  headingLevel = 2,
 }: AcademySectionHeaderProps) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
+
   return (
     <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
       <div className="flex items-center gap-4">
@@ -27,9 +32,9 @@ export function AcademySectionHeader({
           <Icon className="w-5 h-5" />
         </div>
         <div>
-          <h2 id={headingId} className="text-xl font-black text-foreground tracking-tight">
+          <Heading id={headingId} className="text-xl font-black text-foreground tracking-tight">
             {title}
-          </h2>
+          </Heading>
           {description && (
             <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
           )}

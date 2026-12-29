@@ -48,7 +48,7 @@ export default function AcademyLeaderboard() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={Crown}
             title="لوحة المتصدرين"
             description="ترتيبك بين المتعلّمين حسب XP"

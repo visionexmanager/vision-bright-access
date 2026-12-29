@@ -30,7 +30,7 @@ export default function AcademyNotifications() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={Bell}
             title="الإشعارات"
             description="كل إشعاراتك في الأكاديمية وVisionEx في مكان واحد"

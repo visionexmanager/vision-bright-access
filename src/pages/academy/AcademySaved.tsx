@@ -97,7 +97,7 @@ export default function AcademySaved() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={Bookmark}
             title="محفوظاتي"
             description="ملاحظاتك، إشاراتك المرجعية، والمنح والجامعات المحفوظة — كلها في مكان واحد"

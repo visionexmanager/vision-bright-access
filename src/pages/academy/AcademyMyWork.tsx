@@ -56,7 +56,7 @@ export default function AcademyMyWork() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={ClipboardList}
             title="أعمالي"
             description="نتائج اختباراتك وواجباتك ومشاريعك عبر كل الدورات"

@@ -38,7 +38,7 @@ export default function AcademyMissions() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={Target}
             title="المهام"
             description="مهام يومية وأسبوعية وشهرية تمنحك XP إضافية عند إكمالها"

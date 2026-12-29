@@ -88,7 +88,7 @@ export default function AcademyAchievements() {
             </Link>
           </Button>
           <div className="flex items-start justify-between gap-4 flex-wrap">
-            <AcademySectionHeader
+            <AcademySectionHeader headingLevel={1}
               icon={Trophy}
               title="إنجازاتي"
               description="مستواك، شاراتك، مجموعاتك، وتتابع تعلّمك — كل ما أنجزته في الأكاديمية"

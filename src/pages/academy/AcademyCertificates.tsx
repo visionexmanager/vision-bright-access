@@ -30,7 +30,7 @@ export default function AcademyCertificates() {
           <Button variant="ghost" size="sm" asChild className="mb-4 gap-1 rounded-xl">
             <Link to="/academy"><ArrowLeft className="w-4 h-4" aria-hidden="true" />العودة إلى الأكاديمية</Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={Award}
             title="شهاداتي"
             description={`${certificates.length} شهادة`}

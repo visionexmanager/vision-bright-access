@@ -45,7 +45,7 @@ export default function AcademyMyCourses() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={BookOpen}
             title="دوراتي"
             description="الدورات الحالية والمكتملة في مكان واحد"
