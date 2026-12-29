@@ -24,6 +24,7 @@ import { wikibooks, wikimediaCommons, wikipedia, wikiquote, wikisource, wikivers
 import { openSourceProviders } from "./providers/openMore.ts";
 import { extraSourceProviders } from "./providers/openExtra.ts";
 import { arabicEducationFoodProviders } from "./providers/openArabic.ts";
+import { languageProviders } from "./providers/openLanguages.ts";
 import type { ContentProvider, GetEnv, ProviderStatus, ProviderSummary, UnsupportedProvider } from "./types.ts";
 
 export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
@@ -65,6 +66,7 @@ export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
   ...openSourceProviders,
   ...extraSourceProviders,
   ...arabicEducationFoodProviders,
+  ...languageProviders,
   // Need a server secret — dormant until it is set.
   youtube,
   vimeo,
