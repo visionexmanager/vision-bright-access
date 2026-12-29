@@ -1,14 +1,13 @@
-import * as Icons from "lucide-react";
-import { Bell, CheckCheck } from "lucide-react";
+import { AlertTriangle, Award, Bell, CheckCheck, CheckCircle2, FileText, Info, Mail, MessageCircle, Trophy, XCircle, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useDocumentHead } from "@/hooks/useDocumentHead";
 import { useMyNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from "@/features/visionkids/hooks/social/useNotifications";
 import type { KidsNotificationType } from "@/features/visionkids/types/social.types";
 
-const TYPE_ICONS: Record<KidsNotificationType, keyof typeof Icons> = {
-  info: "Info", warning: "AlertTriangle", success: "CheckCircle2", error: "XCircle",
-  achievement: "Award", message: "MessageCircle", invite: "Mail", challenge: "Trophy", weekly_report: "FileText",
+const TYPE_ICONS: Record<KidsNotificationType, LucideIcon> = {
+  info: Info, warning: AlertTriangle, success: CheckCircle2, error: XCircle,
+  achievement: Award, message: MessageCircle, invite: Mail, challenge: Trophy, weekly_report: FileText,
 };
 
 export default function Notifications() {
@@ -39,7 +38,7 @@ export default function Notifications() {
       ) : (
         <div className="mt-6 flex flex-col gap-2">
           {notifications.map((n) => {
-            const Icon = (Icons[TYPE_ICONS[n.type]] as Icons.LucideIcon) ?? Icons.Bell;
+            const Icon = TYPE_ICONS[n.type] ?? Bell;
             return (
               <button
                 key={n.id}

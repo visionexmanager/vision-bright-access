@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import * as Icons from "lucide-react";
+import { Library } from "lucide-react";
+import { CATEGORY_ICONS } from "./categoryIcons";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -16,7 +17,7 @@ function hasStats(category: CategoryCardProps["category"]): category is LibraryC
 
 export function CategoryCard({ category, subcategoryCount }: CategoryCardProps) {
   const { t, lang } = useLanguage();
-  const Icon = (category.icon && (Icons as unknown as Record<string, Icons.LucideIcon>)[category.icon]) || Icons.Library;
+  const Icon = (category.icon && CATEGORY_ICONS[category.icon]) || Library;
 
   return (
     <Link to={`/library/categories/${category.slug}`} className="block h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl">
