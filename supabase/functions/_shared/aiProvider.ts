@@ -34,7 +34,7 @@ import {
 import { meterSseStream, type StreamUsageSeen } from "./streamUsage.ts";
 import { emitUsage } from "./usageSink.ts";
 
-export type AIProvider = "openai" | "anthropic" | "gemini" | "groq" | "cerebras" | "mistral" | "openrouter";
+export type AIProvider = "openai" | "anthropic" | "gemini" | "groq" | "cerebras" | "cloudflare" | "mistral" | "openrouter";
 
 /**
  * Providers that serve nothing until the registry switches them on. A target
@@ -76,6 +76,7 @@ const CREDENTIAL_ENV: Readonly<Record<AIProvider, string>> = {
   gemini: "GEMINI_API_KEY",
   groq: "GROQ_API_KEY",
   cerebras: "CEREBRAS_API_KEY",
+  cloudflare: "CLOUDFLARE_AI_TOKEN",
   mistral: "MISTRAL_API_KEY",
   openrouter: "OPENROUTER_API_KEY",
 };
@@ -105,6 +106,8 @@ function hasCredentialSafe(provider: AIProvider): boolean {
 
 /** Whether this runtime holds the provider's credential. Never reads its value out. */
 export function providerHasCredential(provider: AIProvider): boolean {
+  // Workers AI is addressed by account, so the token alone reaches nothing.
+  if (provider === "cloudflare" && !Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim()) return false;
   return !!Deno.env.get(CREDENTIAL_ENV[provider])?.trim();
 }
 
@@ -169,7 +172,7 @@ interface OpenAICompatibleConfig {
   headers?: Record<string, string>;
 }
 
-const OPENAI_COMPATIBLE: Record<"openai" | "groq" | "cerebras" | "mistral" | "openrouter", OpenAICompatibleConfig> = {
+const OPENAI_COMPATIBLE: Record<"openai" | "groq" | "cerebras" | "cloudflare" | "mistral" | "openrouter", OpenAICompatibleConfig> = {
   openai: {
     label: "OpenAI",
     envKey: "OPENAI_API_KEY",
@@ -186,6 +189,16 @@ const OPENAI_COMPATIBLE: Record<"openai" | "groq" | "cerebras" | "mistral" | "op
     label: "Cerebras",
     envKey: "CEREBRAS_API_KEY",
     chatUrl: "https://api.cerebras.ai/v1/chat/completions",
+  },
+  // Workers AI: 10,000 Neurons a day free (about 150 short answers of
+  // gpt-oss-120b), and Cloudflare does not train on what is sent. A backup
+  // behind the other free providers, served only when both secrets are set.
+  cloudflare: {
+    label: "Cloudflare",
+    envKey: "CLOUDFLARE_AI_TOKEN",
+    get chatUrl() {
+      return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(Deno.env.get("CLOUDFLARE_ACCOUNT_ID")?.trim() ?? "")}/ai/v1/chat/completions`;
+    },
   },
   mistral: {
     label: "Mistral",
@@ -265,6 +278,9 @@ export function completionBudget(provider: AIProvider, model: string, limit: num
   }
   if (provider === "cerebras" && CEREBRAS_REASONING_MODELS.has(model)) {
     return { max_completion_tokens: limit + GROQ_REASONING_HEADROOM, reasoning_effort: "low" };
+  }
+  if (provider === "cloudflare" && model === "@cf/openai/gpt-oss-120b") {
+    return { max_tokens: limit + GROQ_REASONING_HEADROOM, reasoning_effort: "low" };
   }
   return { max_tokens: limit };
 }
@@ -628,7 +644,7 @@ export function orderTargets(
   for (const t of all) {
     if (pausedReason(t) || parkedProviderReason(t.provider) || switchedOff(t)) continue;
     // A provider with no key is not a failed attempt, it is no attempt.
-    if (t.provider === "cerebras" && !hasCredentialSafe("cerebras")) continue;
+    if ((t.provider === "cerebras" || t.provider === "cloudflare") && !hasCredentialSafe(t.provider)) continue;
     const verdict = registryVerdictOf(t, kind);
     if (verdict === "excluded") continue;
     const until = cooldownUntil.get(targetKey(t)) ?? 0;
