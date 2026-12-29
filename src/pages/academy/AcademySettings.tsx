@@ -65,7 +65,7 @@ export default function AcademySettings() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={Settings}
             title="الإعدادات"
             description="حسابك، إمكانية الوصول، والخصوصية"

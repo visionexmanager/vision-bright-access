@@ -52,7 +52,7 @@ export default function AcademyCourseCatalog() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={LayoutGrid}
             title="استكشف الدورات"
             description={`${results.length} دورة متاحة`}

@@ -98,7 +98,7 @@ export default function AcademyStudyPlanner() {
               العودة إلى الأكاديمية
             </Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={CalendarDays}
             title="خطة الدراسة"
             description="أهدافك الأسبوعية واليومية، وتقويم نشاطك التعليمي"

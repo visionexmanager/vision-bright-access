@@ -449,7 +449,7 @@ export default function AcademyCourseEditor() {
 
         {/* Course meta */}
         <div className="bg-card p-6 md:p-8 rounded-3xl border border-border shadow-sm space-y-5">
-          <AcademySectionHeader icon={BookOpen} title="تفاصيل الدورة" headingId="course-meta-heading" />
+          <AcademySectionHeader headingLevel={1} icon={BookOpen} title="تفاصيل الدورة" headingId="course-meta-heading" />
           <div>
             <label htmlFor="course-title" className="text-sm font-bold text-foreground">عنوان الدورة</label>
             <Input id="course-title" value={title} onChange={(e) => setTitle(e.target.value)} className="rounded-xl mt-1.5" />

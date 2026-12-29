@@ -168,7 +168,7 @@ export default function AcademyInstructorDashboard() {
   return (
     <Layout>
       <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6 font-sans text-start">
-        <AcademySectionHeader
+        <AcademySectionHeader headingLevel={1}
           icon={LayoutDashboard}
           title={`لوحة المدرّس — ${instructor.name}`}
           description="إدارة دوراتك وطلابك وأداءك في مكان واحد"

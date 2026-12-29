@@ -58,7 +58,7 @@ export default function AcademyScholarships() {
           <Button variant="ghost" size="sm" asChild className="mb-4 gap-1 rounded-xl">
             <Link to="/academy"><ArrowLeft className="w-4 h-4" aria-hidden="true" />العودة إلى الأكاديمية</Link>
           </Button>
-          <AcademySectionHeader
+          <AcademySectionHeader headingLevel={1}
             icon={GraduationCap}
             title="مركز المنح الدراسية"
             description={`${results.length} منحة متاحة`}
