@@ -78,6 +78,19 @@ function wiki(
   };
 }
 
+function ckanPortal(id: string, name: string, homepage: string, api: string, language: string, word: string): Source {
+  return {
+    id, name, homepage, docs: "https://docs.ckan.org/en/latest/api/",
+    categories: ["data"], contentType: "dataset", healthQuery: word,
+    licenseNote: "Open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `${api}/api/3/action/package_search?${q({ q: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "result", "results")).map((r) => ({
+      id: r.id, title: r.title, language, description: r.notes,
+      url: `${api}/dataset/${encodeURIComponent(String(r.name))}`,
+    })),
+  };
+}
+
 export const LANGUAGE_PROVIDER_SOURCES: readonly Source[] = [
   ...LANGUAGES.flatMap(([code, english, own, spellings, marc, word]) => [
     archive(code, english, own, spellings, word, "books"),
@@ -150,6 +163,41 @@ export const LANGUAGE_PROVIDER_SOURCES: readonly Source[] = [
       const titles = Array.isArray(r.title) ? (r.title as unknown[]) : [r.title];
       const title = titles.find((t) => (t as Row | undefined)?._lang === "es") ?? titles[0];
       return { id: r._about, title: typeof title === "string" ? title : (title as Row | undefined)?._value, url: String(r._about ?? "").replace(/^http:/, "https:"), language: "es" };
+    }),
+  },
+  ckanPortal("izmir_open_data", "İzmir Açık Veri (Türkiye)", "https://acikveri.bizizmir.com", "https://acikveri.bizizmir.com", "tr", "su"),
+  ckanPortal("konya_open_data", "Konya Açık Veri (Türkiye)", "https://acikveri.konya.bel.tr", "https://acikveri.konya.bel.tr", "tr", "su"),
+  ckanPortal("open_development_mekong", "Open Development Mekong", "https://data.opendevelopmentmekong.net", "https://data.opendevelopmentmekong.net", "vi", "water"),
+  ckanPortal("opendata_pakistan", "Open Data Pakistan", "https://opendata.com.pk", "https://opendata.com.pk", "ur", "education"),
+  {
+    id: "trdizin", name: "TR Dizin (Türkiye)", homepage: "https://search.trdizin.gov.tr", docs: "https://search.trdizin.gov.tr",
+    categories: ["documents"], contentType: "document", healthQuery: "tarih",
+    licenseNote: "Turkish academic index run by TÜBİTAK; each article states its own rights.", rateLimit: "No published quota.",
+    url: (p) => `https://search.trdizin.gov.tr/api/defaultSearch/publication/?${q({ q: p.query, order: "relevance-DESC", page: p.page, limit: p.limit })}`,
+    // It answers ten records whatever the limit.
+    hits: (d, p) => rows(at(d, "hits", "hits")).slice(0, p.limit).map((r) => ({
+      id: r._id, title: at(r, "_source", "abstracts", 0, "title"), description: at(r, "_source", "abstracts", 0, "abstract"),
+      creator: at(r, "_source", "authors", 0, "inPublicationName"), url: `https://search.trdizin.gov.tr/tr/yayin/detay/${encodeURIComponent(String(r._id))}`,
+    })),
+  },
+  {
+    id: "sejm_eli", name: "Akty prawne (Sejm)", homepage: "https://api.sejm.gov.pl", docs: "https://api.sejm.gov.pl/eli_pl.html",
+    categories: ["documents"], contentType: "document", healthQuery: "woda",
+    licenseNote: "Polish legal acts; official texts.", rateLimit: "No published quota.",
+    url: (p) => `https://api.sejm.gov.pl/eli/acts/search?${q({ title: p.query, limit: p.limit, offset: offset(p) })}`,
+    hits: (d) => rows(at(d, "items")).map((r) => ({ id: r.ELI ?? r.address, title: r.title, language: "pl", url: `https://api.sejm.gov.pl/eli/acts/${String(r.ELI ?? "")}` })),
+  },
+  {
+    id: "sbn_opac", name: "OPAC SBN (Italia)", homepage: "https://opac.sbn.it", docs: "https://opac.sbn.it",
+    categories: ["books"], contentType: "book", healthQuery: "storia",
+    licenseNote: "Italy's national library catalogue; a record is not a copy of the book.", rateLimit: "No published quota.",
+    url: (p) => `https://opac.sbn.it/opacmobilegw/search.json?${q({ any: p.query, rows: p.limit, start: offset(p) })}`,
+    hits: (d) => rows(at(d, "briefRecords")).map((r) => {
+      const code = String(r.codiceIdentificativo ?? "");
+      return {
+        id: code, title: r.titolo, creator: r.autorePrincipale, language: "it",
+        url: code ? `https://opac.sbn.it/bid/${code.replace(/^IT\\ICCU\\/, "").replace(/\\/g, "")}` : null,
+      };
     }),
   },
 ];
