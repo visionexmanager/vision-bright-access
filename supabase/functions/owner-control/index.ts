@@ -16,6 +16,8 @@ import { decideUnlessContentApproval } from "../_shared/content/proposalRules.ts
 import { normalizePhone } from "../_shared/ownerControl.ts";
 import { installChatAttemptRecording } from "../_shared/chatRecorder.ts";
 import { installUsageMetering } from "../_shared/usageMeter.ts";
+import { sendOwnerReply } from "../_shared/ownerReply.ts";
+import { ownerReplyTransport } from "../_shared/ownerReplyTransport.ts";
 
 installUsageMetering("owner-control");
 
@@ -27,6 +29,9 @@ type Action =
   | "transition_escalation"
   | "mark_viewed"
   | "set_conversation_control"
+  // The inbox: the owner answering a customer, and the day's numbers.
+  | "send_reply"
+  | "inbox_stats"
   // Phase 7. Content proposals are administrative decisions like any other, so
   // they arrive through this function and inherit its admin check rather than
   // getting an endpoint — and an authorization story — of their own.
@@ -194,9 +199,68 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
+      case "send_reply": {
+        const result = await sendOwnerReply(service, ownerReplyTransport(service),
+          { channel: body.channel, conversationId: body.conversation_id, text: body.text });
+
+        if (!result.ok) return json(result, result.reason === "invalid" ? 400 : 409);
+
+        // Who and when, never what was said.
+        await service.from("audit_logs").insert({
+          actor_id: user.id,
+          action: "owner_reply_sent",
+          entity_type: `${body.channel === "whatsapp" ? "whatsapp" : "meta"}_conversation`,
+          entity_id: null,
+          metadata: { via: "admin_ui" },
+        });
+        return json(result);
+      }
+
+      case "inbox_stats": {
+        const day = new Date().toISOString().slice(0, 10);
+        const since = `${day}T00:00:00Z`;
+        const [whatsapp, meta, usage] = await Promise.all([
+          service.from("whatsapp_messages").select("conversation_id")
+            .eq("direction", "inbound").gte("created_at", since).limit(5000),
+          service.from("meta_messages").select("conversation_id")
+            .eq("direction", "inbound").gte("created_at", since).limit(5000),
+          service.from("whatsapp_usage").select("metered_count").eq("usage_date", day).limit(5000),
+        ]);
+        if (whatsapp.error || meta.error || usage.error) {
+          return json({ error: "The numbers could not be read" }, 500);
+        }
+        const inbound = [...(whatsapp.data ?? []), ...(meta.data ?? [])] as { conversation_id: string }[];
+        return json({
+          ok: true,
+          people: new Set(inbound.map((m) => m.conversation_id)).size,
+          messages: inbound.length,
+          paid: ((usage.data ?? []) as { metered_count: number }[])
+            .reduce((sum, row) => sum + row.metered_count, 0),
+        });
+      }
+
       case "set_conversation_control": {
         const phone = typeof body.wa_phone === "string" ? body.wa_phone : "";
         const control = body.control === "human" ? "human" : "ai";
+
+        // Messenger and Instagram threads are addressed by row id.
+        const metaId = typeof body.conversation_id === "string" ? body.conversation_id : "";
+        if (metaId) {
+          const { error } = await service
+            .from("meta_conversations")
+            .update({ control, ...(control === "ai" ? { escalated: false, escalated_at: null } : {}) })
+            .eq("id", metaId);
+          if (error) return json({ error: "Control could not be changed" }, 500);
+          await service.from("audit_logs").insert({
+            actor_id: user.id,
+            action: `conversation_control_${control}`,
+            entity_type: "meta_conversation",
+            entity_id: null,
+            metadata: { via: "admin_ui" },
+          });
+          return json({ ok: true, control });
+        }
+
         if (!phone) return json({ error: "wa_phone is required" }, 400);
 
         // ── Handing a conversation back has to actually hand it back ──────
