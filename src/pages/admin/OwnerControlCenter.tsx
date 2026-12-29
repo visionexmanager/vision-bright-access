@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { AILearningPanel } from "./AILearningPanel";
+import { OwnerInbox } from "./OwnerInbox";
 import { toast } from "@/hooks/use-toast";
 import {
   useOwnerControl,
@@ -682,54 +683,7 @@ export default function OwnerControlCenter() {
           )}
         </section>
 
-        {/* ── Human-controlled conversations ──────────────────────────── */}
-        <section aria-labelledby="owner-control-state-heading" className="mb-8">
-          <h2 id="owner-control-state-heading" className="mb-3 text-xl font-bold">{t("owner.conversations")}</h2>
-          {control.conversations.length === 0 ? (
-            <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">{t("owner.noConversations")}</p>
-          ) : (
-            <Card><CardContent className="p-0">
-              <Table>
-                <caption className="sr-only">{t("owner.conversationsCaption")}</caption>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead scope="col">{t("owner.conversation")}</TableHead>
-                    <TableHead scope="col">{t("owner.controlState")}</TableHead>
-                    <TableHead scope="col">{t("owner.lastMessage")}</TableHead>
-                    <TableHead scope="col">{t("admin.common.actions")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {control.conversations.map((conversation) => (
-                    <TableRow key={conversation.id}>
-                      {/* Never render a full phone number in a list a browser
-                          may cache or a screen may be shared from. */}
-                      <TableCell className="font-mono">•••{conversation.wa_phone.slice(-4)}</TableCell>
-                      <TableCell>
-                        {t(conversation.control === "human" ? "owner.humanControlled" : "owner.aiControlled")}
-                      </TableCell>
-                      <TableCell>{new Date(conversation.last_message_at).toLocaleString()}</TableCell>
-                      <TableCell>
-                        <Button
-                          size="sm" variant="outline"
-                          onClick={async () => {
-                            const next = conversation.control === "human" ? "ai" : "human";
-                            const result = await control.setConversationControl(conversation.wa_phone, next);
-                            announce(result.ok
-                              ? t(next === "human" ? "owner.nowHumanControlled" : "owner.aiResumed")
-                              : t("owner.transitionRefused"));
-                          }}
-                        >
-                          {t(conversation.control === "human" ? "owner.returnToAi" : "owner.takeOver")}
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent></Card>
-          )}
-        </section>
+        <OwnerInbox announce={announce} />
 
         {/* ── Agent activity ──────────────────────────────────────────── */}
         <section aria-labelledby="owner-activity-heading" className="mb-8">
