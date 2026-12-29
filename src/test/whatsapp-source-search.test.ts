@@ -37,7 +37,7 @@ describe("the answer", () => {
   it("searches the topic with the translated words and names each source", async () => {
     const search = vi.fn(async () => found([item("Diabetes", "https://example.org/a"), item("Plain http", "http://example.org/b")]));
     const links = await findSourceLinks({ query: "السكري", language: "ar" }, { fetch, env: () => undefined, search, translate: async () => "diabetes" });
-    expect(search.mock.calls[0]).toMatchObject([{ query: "diabetes", topic: "health" }]);
+    expect(search.mock.calls.map((c) => (c as unknown[])[0])).toMatchObject([{ query: "السكري", topic: "health" }, { query: "diabetes", topic: "health" }]);
     expect(formatSourceLinks(links)).toBe("Diabetes — PubMed\nhttps://example.org/a");
   });
 
@@ -45,6 +45,13 @@ describe("the answer", () => {
     const search = vi.fn(async (input: { query: string }) => found(input.query === "السكري" ? [item("س", "https://example.org/c")] : []));
     const links = await findSourceLinks({ query: "السكري", language: "ar" }, { fetch, env: () => undefined, search, translate: async () => "diabetes" });
     expect(links).toHaveLength(1);
+  });
+
+  it("puts the results in the reader's script first", async () => {
+    const search = vi.fn(async (input: { query: string }) => found(input.query === "السكري"
+      ? [item("مرض السكري", "https://example.org/ar")] : [item("Diabetes", "https://example.org/en")]));
+    const links = await findSourceLinks({ query: "السكري", language: "ar" }, { fetch, env: () => undefined, search, translate: async () => "diabetes" });
+    expect(links.map((l) => l.url)).toEqual(["https://example.org/ar", "https://example.org/en"]);
   });
 
   it("is wired into both chat webhooks", () => {

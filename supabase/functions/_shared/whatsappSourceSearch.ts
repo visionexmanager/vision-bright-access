@@ -17,14 +17,14 @@ const MAX_LINKS = 5;
 const TOPIC_WORDS: ReadonlyArray<readonly [SearchTopic, string, string]> = [
   ["ai", "ai|artificial intelligence|machine learning|neural network|llm", "ذكاء اصطناعي|الذكاء الاصطناعي|تعلم الآلة"],
   ["repair", "repair|fix|fridge|washer|washing machine|boiler|engine|car|wiring|manual", "تصليح|صيانة|غسالة|براد|ثلاجة|مكيف|موتور|سيارة|كهربا"],
-  ["food", "food|recipe|recipes|cooking|cook|meal|kitchen", "أكل|طبخ|طبخة|وصفة|وصفات|طعام|مأكولات"],
+  ["food", "food|recipe|recipes|cooking|cook|meal|kitchen|bread|chicken", "أكل|طبخ|طبخة|وصفة|وصفات|طعام|مأكولات|خبز|حلويات|دجاج"],
   ["health", "health|medicine|drug|disease|diabetes|cancer|symptom|symptoms|treatment|doctor|pain|pregnancy", "صحة|دوا|دواء|أدوية|مرض|امراض|أمراض|سكري|سرطان|علاج|أعراض|دكتور|طبيب|وجع|حمل"],
   ["computers", "computer|software|programming|code|linux|windows|android|app|apps|python|javascript|server", "كمبيوتر|حاسوب|برمجة|برنامج|برامج|تطبيق|تطبيقات|لينكس|أندرويد"],
   ["data", "data|statistics|dataset|datasets|grant|grants|funding|scholarship|scholarships", "بيانات|إحصاء|احصاءات|إحصاءات|منحة|منح|تمويل"],
   ["games", "game|games|gaming", "لعبة|ألعاب|العاب"],
   ["languages", "language|languages|grammar|word|words|dictionary|translation", "لغة|لغات|قواعد|كلمة|قاموس|معنى"],
   ["arts", "art|painting|museum|sculpture|heritage", "فن|فنون|رسم|لوحة|متحف|تراث"],
-  ["books", "book|books|novel|poem|poetry|story|stories|literature", "كتاب|كتب|رواية|شعر|قصيدة|قصة|قصص|أدب"],
+  ["books", "book|books|novel|poem|poetry|story|stories|literature|lesson|lessons|education|school|course", "كتاب|كتب|رواية|شعر|قصيدة|قصة|قصص|أدب|دروس|درس|تعليم|مدرسة|منهج|دورة"],
   ["media", "music|song|songs|podcast|radio|film|films|series", "موسيقى|أغنية|اغاني|أغاني|راديو|بودكاست|فيلم|أفلام|مسلسل"],
   ["science", "science|physics|chemistry|biology|space|research|math|animal|plant", "علوم|علم|فيزياء|كيمياء|أحياء|فضاء|رياضيات|حيوان|نبات|أبحاث"],
 ];
@@ -84,16 +84,17 @@ export async function findSourceLinks(params: { query: string; language: string 
       return [];
     }
   };
-  // Most catalogues are searched in English; the reader's own words are the fallback.
-  if (deps.translate && NON_LATIN.test(params.query)) {
-    let english: string | null = null;
-    try { english = await deps.translate(params.query); } catch { english = null; }
-    if (english && !NON_LATIN.test(english)) {
-      const links = await run(english.slice(0, 80));
-      if (links.length) return links;
-    }
-  }
-  return run(params.query);
+  if (!deps.translate || !NON_LATIN.test(params.query)) return run(params.query);
+  // Most catalogues are searched in English, and the sources in the reader's
+  // language only understand the reader's words: ask both ways.
+  const english = await deps.translate(params.query).catch(() => null);
+  const [own, translated] = await Promise.all([
+    run(params.query),
+    english && !NON_LATIN.test(english) ? run(english.slice(0, 80)) : Promise.resolve([] as SourceLink[]),
+  ]);
+  const inOwnScript = own.filter((l) => NON_LATIN.test(l.title));
+  const merged = [...inOwnScript.slice(0, 3), ...translated, ...inOwnScript.slice(3), ...own];
+  return [...new Map(merged.map((l) => [l.url, l])).values()].slice(0, MAX_LINKS);
 }
 
 export const formatSourceLinks = (links: readonly SourceLink[]): string =>

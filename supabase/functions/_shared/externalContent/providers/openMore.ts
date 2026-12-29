@@ -41,6 +41,8 @@ export interface Source {
   hits: (data: unknown, p: SearchParams) => Hit[];
   /** Set for a source whose search answers only with ids: the address of their records. */
   then?: (data: unknown) => string | null;
+  /** Set for a source that only some searches should reach. */
+  when?: (p: SearchParams) => boolean;
   /** Set for a source that answers in XML. */
   text?: boolean;
   /** Set for a source that only lists everything: results are filtered by the words. */
@@ -1293,6 +1295,7 @@ export const toProvider = (source: Source): ContentProvider => ({
   healthQuery: source.healthQuery,
   async search(params, ctx) {
     if (source.onePage && params.page > 1) return [];
+    if (source.when && !source.when(params)) return [];
     const url = source.url(params);
     const init = source.body
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(source.body(params)) }
