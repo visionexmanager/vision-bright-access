@@ -99,6 +99,59 @@ export const LANGUAGE_PROVIDER_SOURCES: readonly Source[] = [
       url: r.slug ? `https://de.openlegaldata.io/case/${encodeURIComponent(String(r.slug))}/` : null, description: r.snippet,
     })),
   },
+  wiki("banglapedia", "বাংলাপিডিয়া (Banglapedia)", "https://bn.banglapedia.org", "https://bn.banglapedia.org/api.php", "ঢাকা"),
+  {
+    id: "cinii", name: "CiNii Research", homepage: "https://cir.nii.ac.jp", docs: "https://support.nii.ac.jp/en/cir/r_opensearch",
+    categories: ["documents"], contentType: "document", healthQuery: "歴史",
+    licenseNote: "Japanese research records; each work states its own rights.", rateLimit: "No published quota.",
+    url: (p) => `https://cir.nii.ac.jp/opensearch/all?${q({ format: "json", q: p.query, count: p.limit, start: offset(p) + 1 })}`,
+    hits: (d) => rows(at(d, "items")).map((r) => ({ id: at(r, "link", "@id"), title: r.title, creator: first(r["dc:creator"]), url: at(r, "link", "@id") })),
+  },
+  {
+    id: "tweede_kamer", name: "Tweede Kamer (Netherlands)", homepage: "https://opendata.tweedekamer.nl", docs: "https://opendata.tweedekamer.nl/documentatie/odata-api",
+    categories: ["documents"], contentType: "document", healthQuery: "water",
+    licenseNote: "Dutch parliamentary documents, open data.", rateLimit: "No published quota.",
+    url: (p) => `https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document?${q({ $filter: `contains(Onderwerp,'${p.query.replace(/'/g, "''")}') and Verwijderd eq false`, $top: p.limit, $skip: offset(p) })}`,
+    hits: (d) => rows(at(d, "value")).map((r) => ({
+      id: r.DocumentNummer, title: r.Onderwerp, language: "nl",
+      url: `https://www.tweedekamer.nl/kamerstukken/detail?id=${encodeURIComponent(String(r.DocumentNummer))}&did=${encodeURIComponent(String(r.DocumentNummer))}`,
+    })),
+  },
+  {
+    id: "camara_br", name: "Câmara dos Deputados (Brazil)", homepage: "https://dadosabertos.camara.leg.br", docs: "https://dadosabertos.camara.leg.br/swagger/api.html",
+    categories: ["documents"], contentType: "document", healthQuery: "água",
+    licenseNote: "Brazilian bills, open data.", rateLimit: "No published quota.",
+    url: (p) => `https://dadosabertos.camara.leg.br/api/v2/proposicoes?${q({ keywords: p.query, itens: p.limit, pagina: p.page })}`,
+    hits: (d) => rows(at(d, "dados")).map((r) => ({
+      id: r.id, title: `${String(r.siglaTipo)} ${String(r.numero)}/${String(r.ano)}`, description: r.ementa, language: "pt",
+      url: `https://www.camara.leg.br/propostas-legislativas/${encodeURIComponent(String(r.id))}`,
+    })),
+  },
+  {
+    id: "ibge_news", name: "Agência IBGE Notícias", homepage: "https://agenciadenoticias.ibge.gov.br", docs: "https://servicodados.ibge.gov.br/api/docs/noticias?versao=3",
+    categories: ["documents"], contentType: "article", healthQuery: "água",
+    licenseNote: "Brazil's statistics institute; news and releases.", rateLimit: "No published quota.",
+    url: (p) => `https://servicodados.ibge.gov.br/api/v3/noticias?${q({ busca: p.query, qtd: p.limit, page: p.page })}`,
+    hits: (d) => rows(at(d, "items")).map((r) => ({ id: r.id, title: r.titulo, description: r.introducao, url: String(r.link ?? "").replace(/^http:/, "https:"), language: "pt" })),
+  },
+  {
+    id: "dados_gov_pt", name: "dados.gov.pt (Portugal)", homepage: "https://dados.gov.pt", docs: "https://dados.gov.pt/pt/docapi/",
+    categories: ["data"], contentType: "dataset", healthQuery: "água",
+    licenseNote: "Open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://dados.gov.pt/api/1/datasets/?${q({ q: p.query, page_size: p.limit, page: p.page })}`,
+    hits: (d) => rows(at(d, "data")).map((r) => ({ id: r.id, title: r.title, url: r.page, description: r.description, language: "pt" })),
+  },
+  {
+    id: "datos_gob_es", name: "datos.gob.es (Spain)", homepage: "https://datos.gob.es", docs: "https://datos.gob.es/es/apidata",
+    categories: ["data"], contentType: "dataset", healthQuery: "agua",
+    licenseNote: "Open data; each dataset states its licence.", rateLimit: "No published quota.",
+    url: (p) => `https://datos.gob.es/apidata/catalog/dataset/title/${encodeURIComponent(p.query)}?${q({ _pageSize: p.limit, _page: p.page - 1 })}`,
+    hits: (d) => rows(at(d, "result", "items")).map((r) => {
+      const titles = Array.isArray(r.title) ? (r.title as unknown[]) : [r.title];
+      const title = titles.find((t) => (t as Row | undefined)?._lang === "es") ?? titles[0];
+      return { id: r._about, title: typeof title === "string" ? title : (title as Row | undefined)?._value, url: String(r._about ?? "").replace(/^http:/, "https:"), language: "es" };
+    }),
+  },
 ];
 
 export const languageProviders: readonly ContentProvider[] = LANGUAGE_PROVIDER_SOURCES.map(toProvider);

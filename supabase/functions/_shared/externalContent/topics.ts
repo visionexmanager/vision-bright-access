@@ -21,25 +21,25 @@ export const CORE_SOURCES = ids(`
 
 /** Added to a general search for a reader of that language. */
 export const LANGUAGE_SOURCES: Record<string, readonly string[]> = {
-  ar: ids("quran mp3quran_reciters marefa arabic_archive_books open_library_arabic world_bank_arabic"),
-  bn: ids("bn_archive_books bn_archive_audio bn_open_library"),
-  de: ids("de_archive_books de_archive_audio de_open_library klexikon zum_unterrichten openlegaldata_de"),
-  es: ids("es_archive_books es_archive_audio es_open_library ecured es_recetas"),
-  fa: ids("fa_archive_books fa_archive_audio fa_open_library ganjoor"),
-  fr: ids("fr_archive_books fr_archive_audio fr_open_library vikidia fr_recettes"),
-  hi: ids("hi_archive_books hi_archive_audio hi_open_library bharatpedia"),
-  id: ids("id_archive_books id_archive_audio id_open_library"),
-  it: ids("it_archive_books it_archive_audio it_open_library"),
-  ja: ids("ja_archive_books ja_archive_audio ja_open_library"),
-  ko: ids("ko_archive_books ko_archive_audio ko_open_library"),
-  nl: ids("nl_archive_books nl_archive_audio nl_open_library"),
-  pl: ids("pl_archive_books pl_archive_audio pl_open_library"),
-  pt: ids("pt_archive_books pt_archive_audio pt_open_library"),
-  ru: ids("ru_archive_books ru_archive_audio ru_open_library"),
-  tr: ids("tr_archive_books tr_archive_audio tr_open_library"),
-  ur: ids("ur_archive_books ur_archive_audio ur_open_library"),
-  vi: ids("vi_archive_books vi_archive_audio vi_open_library"),
-  zh: ids("zh_archive_books zh_archive_audio zh_open_library ctext"),
+  ar: ids("quran mp3quran_reciters marefa arabic_archive_books open_library_arabic world_bank_arabic wikisource"),
+  bn: ids("bn_archive_books bn_archive_audio bn_open_library banglapedia wikisource"),
+  de: ids("de_archive_books de_archive_audio de_open_library klexikon zum_unterrichten openlegaldata_de wikisource"),
+  es: ids("es_archive_books es_archive_audio es_open_library ecured wikisource vikidia datos_gob_es"),
+  fa: ids("fa_archive_books fa_archive_audio fa_open_library ganjoor wikisource"),
+  fr: ids("fr_archive_books fr_archive_audio fr_open_library vikidia fr_recettes wikisource data_gouv_fr"),
+  hi: ids("hi_archive_books hi_archive_audio hi_open_library bharatpedia wikisource"),
+  id: ids("id_archive_books id_archive_audio id_open_library wikisource"),
+  it: ids("it_archive_books it_archive_audio it_open_library wikisource vikidia dati_gov_it"),
+  ja: ids("ja_archive_books ja_archive_audio ja_open_library wikisource cinii data_go_jp"),
+  ko: ids("ko_archive_books ko_archive_audio ko_open_library wikisource"),
+  nl: ids("nl_archive_books nl_archive_audio nl_open_library wikisource tweede_kamer data_overheid_nl"),
+  pl: ids("pl_archive_books pl_archive_audio pl_open_library wikisource dane_gov_pl"),
+  pt: ids("pt_archive_books pt_archive_audio pt_open_library wikisource vikidia camara_br ibge_news"),
+  ru: ids("ru_archive_books ru_archive_audio ru_open_library wikisource vikidia"),
+  tr: ids("tr_archive_books tr_archive_audio tr_open_library wikisource"),
+  ur: ids("ur_archive_books ur_archive_audio ur_open_library wikisource"),
+  vi: ids("vi_archive_books vi_archive_audio vi_open_library wikisource"),
+  zh: ids("zh_archive_books zh_archive_audio zh_open_library ctext wikisource"),
 };
 
 export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
@@ -89,7 +89,7 @@ export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
     mygene
   `),
   data: ids(`
-    hdx open_canada data_europa data_gov_uk data_gouv_fr govdata_de dati_gov_it data_overheid_nl data_go_jp dane_gov_pl
+    hdx open_canada data_europa data_gov_uk data_gouv_fr govdata_de dati_gov_it data_overheid_nl data_go_jp dane_gov_pl datos_gob_es dados_gov_pt
     data_gov_ie opendata_swiss data_gov_ua data_gov_il data_gov_lv podatki_si open_africa data_nsw data_qld data_lu
     data_qa data_bh opendatasoft_hub grants_gov nsf_awards worldbank who_gho zenodo figshare ror nominatim federal_register eric bdtd
     theses_fr world_bank_arabic
