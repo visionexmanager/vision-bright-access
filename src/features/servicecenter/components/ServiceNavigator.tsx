@@ -3,7 +3,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useSound } from "@/contexts/SoundContext";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import * as Icons from "lucide-react";
+import { Circle, Compass } from "lucide-react";
+import { SERVICE_ICONS } from "./icons";
 import { INTENTS } from "../hubs";
 import { REASON_LABEL, findServices } from "../navigatorEngine";
 import { pick } from "./localized";
@@ -18,7 +19,7 @@ const LEVELS: { id: Difficulty; key: string }[] = [
 ];
 
 function IntentIcon({ name }: { name: string }) {
-  const Icon = (Icons as unknown as Record<string, Icons.LucideIcon>)[name] ?? Icons.Circle;
+  const Icon = SERVICE_ICONS[name] ?? Circle;
   return <Icon className="h-5 w-5" aria-hidden="true" />;
 }
 
@@ -60,7 +61,7 @@ export function ServiceNavigator({ completedSlugs = [] }: { completedSlugs?: str
     >
       <div className="flex items-start gap-3">
         <span className="mt-0.5 rounded-lg bg-primary/10 p-2 text-primary" aria-hidden="true">
-          <Icons.Compass className="h-5 w-5" />
+          <Compass className="h-5 w-5" />
         </span>
         <div>
           <h2 id={`${uid}-heading`} className="text-xl font-bold text-foreground">
