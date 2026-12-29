@@ -10,7 +10,7 @@ import type { ContentCategory, ContentLicense, ContentProvider, ContentType, Ext
 type Row = Record<string, unknown>;
 
 /** What one result needs; the rest is filled by makeItem. */
-interface Hit {
+export interface Hit {
   id: unknown;
   title: unknown;
   url: unknown;
@@ -24,7 +24,7 @@ interface Hit {
   tags?: unknown;
 }
 
-interface Source {
+export interface Source {
   id: string;
   name: string;
   homepage: string;
@@ -39,6 +39,8 @@ interface Source {
   /** Set for a source whose search is a JSON POST. */
   body?: (p: SearchParams) => Record<string, unknown>;
   hits: (data: unknown, p: SearchParams) => Hit[];
+  /** Set for a source whose search answers only with ids: the address of their records. */
+  then?: (data: unknown) => string | null;
   /** Set for a source that answers in XML. */
   text?: boolean;
   /** Set for a source that only lists everything: results are filtered by the words. */
@@ -1277,7 +1279,7 @@ export const OPEN_SOURCES: readonly Source[] = [
   },
 ];
 
-export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map((source) => ({
+export const toProvider = (source: Source): ContentProvider => ({
   id: source.id,
   name: source.name,
   homepage: source.homepage,
@@ -1295,11 +1297,19 @@ export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map(
     const init = source.body
       ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(source.body(params)) }
       : undefined;
-    const items = parseSource(source, source.text ? await getText(ctx, url) : await getJson(ctx, url, init), params);
+    let data: unknown = source.text ? await getText(ctx, url) : await getJson(ctx, url, init);
+    if (source.then) {
+      const next = source.then(data);
+      if (!next) return [];
+      data = await getJson(ctx, next);
+    }
+    const items = parseSource(source, data, params);
     if (!source.matches) return items.slice(0, params.limit);
     const needle = params.query.trim().toLowerCase();
     return items
       .filter((item) => `${item.title} ${item.description ?? ""} ${item.tags.join(" ")}`.toLowerCase().includes(needle))
       .slice(offset(params), offset(params) + params.limit);
   },
-}));
+});
+
+export const openSourceProviders: readonly ContentProvider[] = OPEN_SOURCES.map(toProvider);
