@@ -21,23 +21,23 @@ export const CORE_SOURCES = ids(`
 
 /** Added to a general search for a reader of that language. */
 export const LANGUAGE_SOURCES: Record<string, readonly string[]> = {
-  ar: ids("quran mp3quran_reciters"), de: ids("klexikon"), fa: ids("ganjoor"), fr: ids("vikidia"),
+  ar: ids("quran mp3quran_reciters marefa arabic_archive_books open_library_arabic world_bank_arabic"), de: ids("klexikon"), fa: ids("ganjoor"), fr: ids("vikidia"),
   hi: ids("bharatpedia"), zh: ids("ctext"),
 };
 
 export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
   books: ids(`
     open_library gutenberg standard_ebooks openstax open_textbooks wikibooks wikisource storyweaver google_books nb_no
-    libris dnb poetrydb ganjoor ctext quran imslp viaf internet_archive ncbi_bookshelf dracor econbiz
+    libris dnb poetrydb ganjoor ctext quran imslp viaf internet_archive ncbi_bookshelf dracor econbiz arabic_archive_books open_library_arabic libretexts phet marefa
   `),
   languages: ids(`
     wiktionary free_dictionary datamuse tatoeba english_learners vikidia klexikon simple_wikipedia wikipedia wikiquote
-    global_voices wikinews bharatpedia ganjoor ctext quran wikidata
+    global_voices wikinews marefa bharatpedia ganjoor ctext quran wikidata
   `),
   media: ids(`
     internet_archive dailymotion sepiasearch media_ccc tvmaze tvmaze_people youtube vimeo apple_podcasts gpodder fyyd
     podcast_index radio_browser mixcloud audius ccmixter jamendo freesound musicbrainz mp3quran_reciters mp3quran_radios
-    wikimedia_commons openverse
+    wikimedia_commons openverse arabic_archive_audio
   `),
   arts: ids(`
     met_museum artic cleveland_museum rijksmuseum vam minneapolis_art whitney smithsonian europeana dpla digitalnz
@@ -46,7 +46,7 @@ export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
   science: ids(`
     openalex arxiv europe_pmc crossref doaj plos zenodo figshare hal core cern_open_data nasa nasa_ntrs osti
     usgs_publications zbmath oeis pubchem chembl uniprot pdbe ols gbif inaturalist worms wikispecies eol pleiades
-    nhm_london spaceflight_news inspire_hep openaire catalogue_of_life itis math_stackexchange physics_stackexchange geography_stackexchange history_stackexchange nobel
+    nhm_london spaceflight_news inspire_hep openaire catalogue_of_life itis phet math_stackexchange physics_stackexchange geography_stackexchange history_stackexchange nobel
   `),
   computers: ids(`
     stack_overflow superuser_stackexchange askubuntu_stackexchange apple_stackexchange android_stackexchange
@@ -62,7 +62,10 @@ export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
     diy_stackexchange electronics_stackexchange mechanics_stackexchange notice_facile freecad_wiki appropedia
     internet_archive wikibooks energypedia
   `),
-  food: ids(`cooking_stackexchange wikibooks wikipedia europe_pmc openfda wikimedia_commons`),
+  food: ids(`
+    cooking_stackexchange wikibooks wikipedia europe_pmc openfda wikimedia_commons wikibooks_cookbook arabic_cookbook
+    archive_cookbooks open_food_facts
+  `),
   health: ids(`
     medlineplus openfda dailymed clinicaltrials europe_pmc wikem who_gho ols eric wellcome pubmed nih_reporter reactome
     mygene
@@ -71,7 +74,7 @@ export const TOPIC_SOURCES: Record<SearchTopic, readonly string[]> = {
     hdx open_canada data_europa data_gov_uk data_gouv_fr govdata_de dati_gov_it data_overheid_nl data_go_jp dane_gov_pl
     data_gov_ie opendata_swiss data_gov_ua data_gov_il data_gov_lv podatki_si open_africa data_nsw data_qld data_lu
     data_qa data_bh opendatasoft_hub grants_gov nsf_awards worldbank who_gho zenodo figshare ror nominatim federal_register eric bdtd
-    theses_fr
+    theses_fr world_bank_arabic
   `),
   games: ids(`freetogame cheapshark open5e strategy_wiki`),
 };

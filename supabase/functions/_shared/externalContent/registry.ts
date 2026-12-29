@@ -23,6 +23,7 @@ import { openverse } from "./providers/openverse.ts";
 import { wikibooks, wikimediaCommons, wikipedia, wikiquote, wikisource, wikiversity, wikivoyage, wiktionary } from "./providers/wikimedia.ts";
 import { openSourceProviders } from "./providers/openMore.ts";
 import { extraSourceProviders } from "./providers/openExtra.ts";
+import { arabicEducationFoodProviders } from "./providers/openArabic.ts";
 import type { ContentProvider, GetEnv, ProviderStatus, ProviderSummary, UnsupportedProvider } from "./types.ts";
 
 export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
@@ -63,6 +64,7 @@ export const CONTENT_PROVIDERS: readonly ContentProvider[] = [
   wikivoyage,
   ...openSourceProviders,
   ...extraSourceProviders,
+  ...arabicEducationFoodProviders,
   // Need a server secret — dormant until it is set.
   youtube,
   vimeo,
@@ -133,8 +135,6 @@ export const UNSUPPORTED_PROVIDERS: readonly UnsupportedProvider[] = [
     reason: "Search needs an account token (HTTP 401 without one, 2026-12-28)." },
   { id: "themealdb", name: "TheMealDB and TheCocktailDB", homepage: "https://www.themealdb.com", categories: ["data"], status: "unsupported",
     reason: "The free key is for development and teaching; a public site needs a paid supporter key." },
-  { id: "open_food_facts", name: "Open Food Facts", homepage: "https://world.openfoodfacts.org", categories: ["data"], status: "unsupported",
-    reason: "Its search answered HTTP 503, asking for an account, on 2026-12-28." },
   { id: "rest_countries", name: "REST Countries", homepage: "https://restcountries.com", categories: ["data"], status: "unsupported",
     reason: "The free version was retired; it answered a deprecation notice on 2026-12-28." },
   { id: "deezer", name: "Deezer", homepage: "https://www.deezer.com", categories: ["audio"], status: "unsupported",
