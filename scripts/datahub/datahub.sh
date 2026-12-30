@@ -253,7 +253,11 @@ install_dataset() {
   fi
 
   # Same bytes as the active version: nothing to switch, nothing to keep.
-  if [ -f "$base/current/MANIFEST.json" ] && grep -q "\"sha256\": \"$actual\"" "$base/current/MANIFEST.json"; then
+  # The same way of unpacking too, and a file with something in it: an empty or still-packed install is redone.
+  declared="$archive"
+  if [ -f "$base/current/MANIFEST.json" ] && grep -q "\"sha256\": \"$actual\"" "$base/current/MANIFEST.json" \
+    && grep -q "\"archive\": \"$declared\"" "$base/current/MANIFEST.json" \
+    && [ -n "$(find "$base/current/" -type f -size +0 ! -name MANIFEST.json -print -quit)" ]; then
     say "unchanged: $name is already at this content; no new version"
     return 0
   fi
@@ -305,7 +309,7 @@ install_dataset() {
   [ ! -e "$dest" ] || rm -rf "$dest"
   mv "$work/extract" "$dest"
   cat > "$dest/MANIFEST.json" <<EOF
-{ "dataset": "$name", "group": "$group", "version": "$version", "source_host": "$(echo "$url" | awk -F/ '{print $3}')", "sha256": "$actual",
+{ "dataset": "$name", "group": "$group", "version": "$version", "source_host": "$(echo "$url" | awk -F/ '{print $3}')", "sha256": "$actual", "archive": "$declared",
   "payload_bytes": $(stat -c %s "$work/payload"), "extracted_bytes": $got, "installed_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)" }
 EOF
   ln -sfn "versions/$version" "$base/current.new"
@@ -344,7 +348,7 @@ update_all() {
     case "$group" in '' | '#'*) continue ;; esac
     if out=$( ( DATASET_GROUP="$group" VALIDATE_NONEMPTY="$validate" install_dataset "$name" "$version" "$url" "-" "$mb" "${archive:-auto}" ) 2>&1 ); then
       printf '%s
-' "$out" >> "$log"; ok=$((ok + 1)); say "ok   $name $(printf '%s\n' "$out" | sed -n 's/^active:.*(\(.*\))$/\1/p')"
+' "$out" >> "$log"; ok=$((ok + 1));       say "ok   $name $(sed -n 's/.*"extracted_bytes": \([0-9]*\).*/\1 bytes/p' "$DATA_DIR/datasets/$group/$name/current/MANIFEST.json")"
     else
       printf '%s
 ' "$out" >> "$log"; bad=$((bad + 1))
