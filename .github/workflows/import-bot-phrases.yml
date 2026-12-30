@@ -1,0 +1,31 @@
+name: Import bot phrases
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: import-bot-phrases
+  cancel-in-progress: false
+
+jobs:
+  massive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Download MASSIVE 1.1
+        run: |
+          mkdir -p "$RUNNER_TEMP/massive"
+          curl -fsSL https://amazon-massive-nlu-dataset.s3.amazonaws.com/amazon-massive-dataset-1.1.tar.gz \
+            | tar -xz -C "$RUNNER_TEMP/massive"
+      - name: Load the twenty languages
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/import-massive.mjs "$RUNNER_TEMP/massive/1.1/data"
