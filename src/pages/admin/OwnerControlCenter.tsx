@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import { AILearningPanel } from "./AILearningPanel";
 import { OwnerInbox } from "./OwnerInbox";
 import { toast } from "@/hooks/use-toast";
@@ -290,6 +291,14 @@ export default function OwnerControlCenter() {
         {/* Every change is announced, whether it came from a button here or a
             refresh. aria-atomic so the sentence is read whole. */}
         <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
+
+        {/* The site's own install button lives in the footer, which the app does
+            not draw, so the home screen carries it. */}
+        {view === null && (
+          <div className="mb-4">
+            <InstallAppButton />
+          </div>
+        )}
 
         {view === null && (
         <nav aria-labelledby="owner-control-heading" className="mb-6">
