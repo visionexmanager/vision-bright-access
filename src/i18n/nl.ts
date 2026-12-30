@@ -3739,7 +3739,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "Vandaag: {people} mensen schreven, {messages} berichten, {paid} betaalde verzoeken.",
   "inbox.loadFailed": "De gesprekken konden niet worden geladen.",
   "inbox.reply": "Je antwoord",
-  "inbox.replyHint": "Met verzenden neem je het gesprek over; de assistent zwijgt tot je het teruggeeft.",
+  "inbox.replyHint": "Je antwoord wordt verzonden en de assistent blijft antwoorden.",
   "inbox.send": "Antwoord verzenden",
   "owner.conversations": "Gesprekken",
   "owner.conversationsCaption": "Conversiecontrole-status",

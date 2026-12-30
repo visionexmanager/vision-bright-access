@@ -3739,7 +3739,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "Bugün: {people} kişi yazdı, {messages} mesaj, {paid} ücretli istek.",
   "inbox.loadFailed": "Konuşmalar yüklenemedi.",
   "inbox.reply": "Yanıtınız",
-  "inbox.replyHint": "Gönderdiğinizde konuşmayı devralırsınız; geri verene kadar asistan susar.",
+  "inbox.replyHint": "Yanıtınız gönderilir ve asistan yanıtlamaya devam eder.",
   "inbox.send": "Yanıtı gönder",
   "owner.conversations": "Konuşmalar",
   "owner.conversationsCaption": "Görüşme kontrol durumu",

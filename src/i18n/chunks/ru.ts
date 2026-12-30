@@ -3725,7 +3725,7 @@ export const translationsPart: Record<string, string> = {
   "inbox.today": "Сегодня: написали {people} чел., сообщений: {messages}, платных запросов: {paid}.",
   "inbox.loadFailed": "Не удалось загрузить разговоры.",
   "inbox.reply": "Ваш ответ",
-  "inbox.replyHint": "Отправляя, вы берёте разговор на себя, и ассистент молчит, пока вы его не вернёте.",
+  "inbox.replyHint": "Ваш ответ отправляется, а ассистент продолжает отвечать.",
   "inbox.send": "Отправить ответ",
   "owner.conversations": "Беседы",
   "owner.conversationsCaption": "Состояние контроля диалога",

@@ -3763,7 +3763,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "اليوم: {people} أشخاص حكوا، {messages} رسالة، {paid} طلب مدفوع.",
   "inbox.loadFailed": "ما قدرنا نحمّل المحادثات.",
   "inbox.reply": "ردّك",
-  "inbox.replyHint": "لما تبعت بتستلم المحادثة، والمساعد بيسكت لحد ما ترجّعها إله.",
+  "inbox.replyHint": "ردك بينبعت، والمساعد بيضل شغال.",
   "inbox.send": "إرسال الرد",
   "owner.conversations": "المحادثات",
   "owner.conversationsCaption": "حالة التحكم بالمحادثات",

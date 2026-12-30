@@ -3730,7 +3730,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "Hari ini: {people} orang menulis, {messages} pesan, {paid} permintaan berbayar.",
   "inbox.loadFailed": "Percakapan tidak dapat dimuat.",
   "inbox.reply": "Balasan Anda",
-  "inbox.replyHint": "Mengirim berarti mengambil alih percakapan, dan asisten diam sampai Anda mengembalikannya.",
+  "inbox.replyHint": "Balasan Anda terkirim, dan asisten tetap menjawab.",
   "inbox.send": "Kirim balasan",
   "owner.conversations": "Percakapan",
   "owner.conversationsCaption": "Status kontrol percakapan",

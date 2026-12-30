@@ -3730,7 +3730,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "오늘: {people}명이 작성, 메시지 {messages}개, 유료 요청 {paid}개.",
   "inbox.loadFailed": "대화를 불러올 수 없습니다.",
   "inbox.reply": "내 답장",
-  "inbox.replyHint": "보내면 대화를 직접 맡게 되며, 되돌려 주기 전까지 도우미는 응답하지 않습니다.",
+  "inbox.replyHint": "답장이 전송되며 도우미는 계속 응답합니다.",
   "inbox.send": "답장 보내기",
   "owner.conversations": "대화",
   "owner.conversationsCaption": "대화 제어 상태",

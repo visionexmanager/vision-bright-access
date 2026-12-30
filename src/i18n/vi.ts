@@ -3730,7 +3730,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "Hôm nay: {people} người nhắn, {messages} tin nhắn, {paid} yêu cầu trả phí.",
   "inbox.loadFailed": "Không tải được các cuộc trò chuyện.",
   "inbox.reply": "Câu trả lời của bạn",
-  "inbox.replyHint": "Khi gửi, bạn tiếp quản cuộc trò chuyện và trợ lý im lặng cho đến khi bạn trả lại.",
+  "inbox.replyHint": "Câu trả lời của bạn được gửi đi và trợ lý vẫn tiếp tục trả lời.",
   "inbox.send": "Gửi trả lời",
   "owner.conversations": "Cuộc trò chuyện",
   "owner.conversationsCaption": "Trạng thái điều khiển cuộc trò chuyện",

@@ -3730,7 +3730,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "今天：{people}人发来消息，共{messages}条，付费请求{paid}次。",
   "inbox.loadFailed": "无法加载对话。",
   "inbox.reply": "你的回复",
-  "inbox.replyHint": "发送后即由你接管对话，在你交还之前助手保持沉默。",
+  "inbox.replyHint": "你的回复会发送出去，助手仍会继续回答。",
   "inbox.send": "发送回复",
   "owner.conversations": "对话",
   "owner.conversationsCaption": "对话控制状态",

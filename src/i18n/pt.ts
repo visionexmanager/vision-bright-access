@@ -3739,7 +3739,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "Hoje: {people} pessoas escreveram, {messages} mensagens, {paid} pedidos pagos.",
   "inbox.loadFailed": "Não foi possível carregar as conversas.",
   "inbox.reply": "Sua resposta",
-  "inbox.replyHint": "Ao enviar, você assume a conversa e o assistente fica em silêncio até devolvê-la.",
+  "inbox.replyHint": "Sua resposta é enviada e o assistente continua respondendo.",
   "inbox.send": "Enviar resposta",
   "owner.conversations": "Conversas",
   "owner.conversationsCaption": "Estado do controle da conversa",

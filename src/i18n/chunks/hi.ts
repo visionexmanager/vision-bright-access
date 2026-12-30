@@ -3725,7 +3725,7 @@ export const translationsPart: Record<string, string> = {
   "inbox.today": "आज: {people} लोगों ने लिखा, {messages} संदेश, {paid} सशुल्क अनुरोध।",
   "inbox.loadFailed": "बातचीत लोड नहीं हो सकीं।",
   "inbox.reply": "आपका जवाब",
-  "inbox.replyHint": "भेजते ही बातचीत आपके हाथ में आ जाती है, और लौटाने तक सहायक चुप रहता है।",
+  "inbox.replyHint": "आपका जवाब भेज दिया जाता है, और सहायक जवाब देता रहता है।",
   "inbox.send": "जवाब भेजें",
   "owner.conversations": "कन्वर्सेशन",
   "owner.conversationsCaption": "कन्वरसेशन कंट्रोल स्थिति",

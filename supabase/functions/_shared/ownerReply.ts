@@ -1,8 +1,9 @@
 // The owner answering a customer from the Control Centre.
 //
 // Sends first and records only what the platform accepted, so the screen never
-// shows the owner a message the customer did not get. A successful reply takes
-// the conversation over: the assistant must not answer on top of a person.
+// shows the owner a message the customer did not get. A reply does not silence
+// the assistant (the owner's decision): it keeps answering unless the owner
+// takes the conversation over with that button.
 //
 // The recipient always comes from the stored conversation, never from the
 // request, so this cannot be used to message an arbitrary number.
@@ -90,11 +91,7 @@ export async function sendOwnerReply(
     sent_by: "owner",
   });
   await db.from(conversations)
-    .update({
-      control: "human",
-      last_message_at: at,
-      ...(whatsapp ? { control_changed_at: at, control_changed_by: "admin_ui" } : {}),
-    })
+    .update({ last_message_at: at })
     .eq("id", conversationId);
 
   // The message is already with the customer: a failed insert is reported, not
