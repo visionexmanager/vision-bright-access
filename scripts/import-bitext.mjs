@@ -25,6 +25,16 @@ const PROVIDERS = [
   ["https://api.groq.com/openai/v1/chat/completions", process.env.GROQ_API_KEY, "openai/gpt-oss-20b"],
 ].filter(([, apiKey]) => apiKey);
 
+/** Rows already loaded for a language, so a run that was cut off carries on. */
+async function loaded(locale) {
+  const res = await fetch(`${table}?select=id&source=eq.bitext&locale=eq.${locale}`, {
+    method: "HEAD",
+    headers: { ...headers, Prefer: "count=exact" },
+  });
+  if (!res.ok) throw new Error(`bot_phrases request failed: HTTP ${res.status}`);
+  return Number(res.headers.get("content-range")?.split("/")[1] ?? 0);
+}
+
 /** RFC 4180: quoted fields may hold commas, quotes and newlines. */
 function parseCsv(text) {
   const rows = [];
@@ -107,6 +117,11 @@ await store("en", rowsFor("en", sample));
 console.log(`en: ${sample.length}`);
 const short = [];
 for (const [locale, language] of Object.entries(LANGUAGES)) {
+  const have = await loaded(locale);
+  if (have >= sample.length * 0.9) {
+    console.log(`${locale}: ${have} already there`);
+    continue;
+  }
   const done = [];
   for (let i = 0; i < sample.length; i += BATCH) {
     const part = sample.slice(i, i + BATCH);
