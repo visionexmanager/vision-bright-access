@@ -2,6 +2,12 @@ name: Import bot phrases
 
 on:
   workflow_dispatch:
+    inputs:
+      set:
+        description: Which phrases to load. Reloading one doubles its rows until vacuum.
+        type: choice
+        options: [massive, bitext]
+        default: bitext
 
 permissions:
   contents: read
@@ -12,6 +18,7 @@ concurrency:
 
 jobs:
   massive:
+    if: inputs.set == 'massive'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,3 +36,25 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/import-massive.mjs "$RUNNER_TEMP/massive/1.1/data"
+
+  bitext:
+    if: inputs.set == 'bitext'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Download the Bitext questions
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bitext.csv" \
+            https://huggingface.co/datasets/bitext/Bitext-customer-support-llm-chatbot-training-dataset/resolve/main/Bitext_Sample_Customer_Support_Training_Dataset_27K_responses-v11.csv
+      - name: Translate and load
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: node scripts/import-bitext.mjs "$RUNNER_TEMP/bitext.csv"
