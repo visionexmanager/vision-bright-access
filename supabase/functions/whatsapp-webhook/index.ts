@@ -617,6 +617,7 @@ installChatAttemptRecording();
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 import { noticeReasonFor, voiceToText } from "../_shared/whatsappVoiceTurn.ts";
 import { chainProvider, councilMembers } from "../_shared/whatsappAskProvider.ts";
+import { matchPhrases, phraseCategory, phraseDirective } from "../_shared/whatsappPhrases.ts";
 import { COUNCIL_ASK_TIMEOUT_MS, councilProvider, isHardQuestion } from "../_shared/whatsappCouncil.ts";
 import { withTranslations } from "../_shared/whatsappNewsTranslate.ts";
 import { translateLocally } from "../_shared/whatsappLocalTranslate.ts";
@@ -7621,6 +7622,12 @@ Deno.serve(async (req) => {
         });
       }
 
+      // What the phrase base knows about these words: a label without a model
+      // call, and a hint for the one that answers.
+      const phraseMatches = await matchPhrases(() =>
+        db.rpc("match_bot_phrase", { p_locale: answerLanguage, p_text: questionText }));
+      category ??= phraseCategory(phraseMatches);
+
       if (!category) {
         // A label, on a clock. Classification does not gate the reply — an
         // unclassified message is a normal state — so a provider that hangs
@@ -8035,6 +8042,7 @@ Deno.serve(async (req) => {
             // does not, and a model handed both will prefer the prose.
             HANDLER_AUTHORITY_DIRECTIVE,
             knowledgeDirective(passages),
+            phraseDirective(phraseMatches),
             verbosityDirective(existing?.verbosity as string | null),
             // A spoken question gets one voice note, so the answer is written to fit it.
             spokenInput ? SPOKEN_ANSWER_DIRECTIVE : null,
