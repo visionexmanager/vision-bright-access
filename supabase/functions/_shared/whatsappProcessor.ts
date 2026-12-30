@@ -790,7 +790,7 @@ export async function overpassViaProcessor(
 
 /** Sentences with a word, searched on the server. Empty on any failure. */
 export async function examplesViaProcessor(
-  request: { lang: string; term: string },
+  request: { lang: string; term: string; to?: string },
   options: { read?: EnvReader; fetchImpl?: typeof fetch } = {},
 ): Promise<string[]> {
   const config = processorConfig(options.read ?? denoEnv);

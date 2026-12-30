@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { exampleRequest, examplesDirective } from "../../supabase/functions/_shared/whatsappExamples.ts";
+import { exampleRequest, examplesDirective, translationLanguage } from "../../supabase/functions/_shared/whatsappExamples.ts";
 import { checkExampleRequest, findExamples } from "../../services/media-processor/src/examples.mjs";
 
 describe("a request for example sentences", () => {
@@ -41,7 +41,31 @@ describe("a request for example sentences", () => {
   });
 });
 
+describe("which translation to show", () => {
+  it("uses the person's language, else English", () => {
+    expect(translationLanguage({ term: "cat", lang: "eng" }, "ar")).toBe("ara");
+    expect(translationLanguage({ term: "maison", lang: "fra" }, "fr")).toBe("eng");
+    expect(translationLanguage({ term: "cat", lang: "eng" }, "en")).toBeUndefined();
+  });
+});
+
 describe("the search on the server", () => {
+  it.skipIf(process.platform === "win32")("pairs a sentence with its translation, in both directions", async () => {
+    const root = mkdtempSync(join(tmpdir(), "hub-"));
+    const put = (name: string, content: string) => {
+      const base = join(root, "datasets", "education", name);
+      mkdirSync(join(base, "versions", "v1"), { recursive: true });
+      writeFileSync(join(base, "versions", "v1", name), content);
+      writeFileSync(join(base, "versions", "v1", "MANIFEST.json"), "{}");
+      symlinkSync(join("versions", "v1"), join(base, "current"));
+    };
+    put("tatoeba-ara-sentences", "7\tara\tهذا كتاب جديد.\n");
+    put("tatoeba-eng-sentences", "9\teng\tThis is a new book.\n");
+    put("tatoeba-ara-eng-links", "7\t9\n");
+    expect(await findExamples(root, { lang: "eng", term: "book", to: "ara" })).toEqual(["This is a new book. = هذا كتاب جديد."]);
+    expect(await findExamples(root, { lang: "ara", term: "كتاب", to: "eng" })).toEqual(["هذا كتاب جديد. = This is a new book."]);
+  });
+
   it("refuses a language or word it does not take", () => {
     expect(checkExampleRequest({ lang: "../x", term: "word" })).toBe("bad_language");
     expect(checkExampleRequest({ lang: "eng", term: "a" })).toBe("bad_term");

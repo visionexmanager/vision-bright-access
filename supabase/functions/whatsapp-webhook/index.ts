@@ -618,7 +618,7 @@ installChatAttemptRecording();
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 import { noticeReasonFor, voiceToText } from "../_shared/whatsappVoiceTurn.ts";
 import { chainProvider, councilMembers } from "../_shared/whatsappAskProvider.ts";
-import { exampleRequest, examplesDirective } from "../_shared/whatsappExamples.ts";
+import { exampleRequest, examplesDirective, translationLanguage } from "../_shared/whatsappExamples.ts";
 import { matchPhrases, phraseCategory, phraseDirective } from "../_shared/whatsappPhrases.ts";
 import { COUNCIL_ASK_TIMEOUT_MS, councilProvider, isHardQuestion } from "../_shared/whatsappCouncil.ts";
 import { withTranslations } from "../_shared/whatsappNewsTranslate.ts";
@@ -8027,7 +8027,7 @@ Deno.serve(async (req) => {
 
       // "Sentences with the word X": real ones, from the files on the server.
       const wanted = exampleRequest(questionText, answerIn);
-      const examples = wanted ? await examplesViaProcessor(wanted) : [];
+      const examples = wanted ? await examplesViaProcessor({ ...wanted, to: translationLanguage(wanted, answerIn) }) : [];
 
       const asked = await askAssistant(
         {
