@@ -18,8 +18,9 @@
 // so a test can drive the whole ask with a function of its own.
 
 import { collectStream } from "./whatsapp.ts";
-import { streamChatCompletionWithFallback } from "./aiProvider.ts";
-import { getAssistant } from "./assistants.ts";
+import { orderTargets, streamChatCompletionWithFallback, type ProviderTarget } from "./aiProvider.ts";
+import { COUNCIL_TARGETS, getAssistant } from "./assistants.ts";
+import { COUNCIL_SIZE } from "./whatsappCouncil.ts";
 import type { AskProvider, AskRequest, AskResult } from "./whatsappAsk.ts";
 
 /** The assistant this channel answers as. Registered in `assistants.ts`. */
@@ -46,4 +47,21 @@ export function chainProvider(assistantId = WHATSAPP_ASSISTANT_ID): AskProvider 
 
     return { text: await collectStream(result), provider, model };
   };
+}
+
+/** One provider per seat, those in good standing first. */
+export function councilMembers(): AskProvider[] {
+  const seats = new Map<string, ProviderTarget>();
+  for (const target of orderTargets(COUNCIL_TARGETS, "chat", "stream")) {
+    if (!seats.has(target.provider)) seats.set(target.provider, target);
+  }
+  return [...seats.values()].slice(0, COUNCIL_SIZE).map((target) => async (request: AskRequest) => {
+    const { result, provider, model } = await streamChatCompletionWithFallback({
+      targets: [target],
+      system: request.system,
+      messages: request.messages.map((turn) => ({ role: turn.role, content: turn.content })),
+      maxTokens: request.maxTokens,
+    });
+    return { text: await collectStream(result), provider, model };
+  });
 }

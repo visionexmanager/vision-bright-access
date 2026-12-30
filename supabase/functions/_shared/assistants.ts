@@ -54,6 +54,9 @@ const CEREBRAS = { provider: "cerebras", model: "gpt-oss-120b" } as const;
 // The last free step before the paid one. Dropped while its secrets are unset.
 const CLOUDFLARE = { provider: "cloudflare", model: "@cf/openai/gpt-oss-120b" } as const;
 
+/** Who may sit on the council (whatsappCouncil.ts): free providers only, never the paid last resort. */
+export const COUNCIL_TARGETS = [GEMINI, CEREBRAS, MISTRAL, GROQ, CLOUDFLARE];
+
 // Safety-sensitive domains keep the strongest established model first. Fast
 // operational work goes to Groq; multilingual and writing work goes to Mistral;
 // education, research, and long-context reasoning go to Gemini.
