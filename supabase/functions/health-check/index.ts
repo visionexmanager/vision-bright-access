@@ -8,7 +8,7 @@
  *   { ok, timestamp, components: { [name]: { ok, status, detail, state? } } }
  */
 
-import { overpassViaProcessor, probeProcessor, processorAvailable } from "../_shared/whatsappProcessor.ts";
+import { overpassViaProcessor, probeProcessor, processorAvailable, reverseViaProcessor } from "../_shared/whatsappProcessor.ts";
 import { PAUSED_MODELS } from "../_shared/aiProvider.ts";
 import { PARKED_PROVIDERS } from "../_shared/providerState.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -864,6 +864,15 @@ Deno.serve(async (req: Request) => {
     : { ok: false, status: "warning", detail: "Overpass via the Visionex server did not answer — the processor may need action=deploy." };
   results.map_overpass_relay = relayProbe;
 
+  // The same for naming a pin: Nominatim and Photon refuse this runtime too.
+  const reverseRelayed = processorAvailable()
+    ? await reverseViaProcessor(MAP_PROBE.lat, MAP_PROBE.lon, "en")
+    : null;
+  const reverseRelayProbe: ComponentStatus = reverseRelayed
+    ? { ok: true, status: "ok", detail: `Reverse lookup via the Visionex server answered (${reverseRelayed.provider}).` }
+    : { ok: false, status: "warning", detail: "Reverse lookup via the Visionex server did not answer — the processor may need action=deploy." };
+  results.map_reverse_relay = reverseRelayProbe;
+
   // The media processor itself, with the token the functions hold: what conversion of a picture, a recording or a
   // video (and OCR) depends on. A state and the target names it converts to; never the token or the address.
   const processor = await probeProcessor();
@@ -891,7 +900,8 @@ Deno.serve(async (req: Request) => {
     const inGroup = MAP_SERVICES
       .map((service, i) => ({ service: { label: service.label, group: service.group }, probe: mapProbes[i] }))
       .filter(({ service }) => service.group === group)
-      .concat(group === "nearby" ? [{ service: { label: "Overpass via Visionex server", group }, probe: relayProbe }] : []);
+      .concat(group === "nearby" ? [{ service: { label: "Overpass via Visionex server", group }, probe: relayProbe }] : [])
+      .concat(group === "reverse" ? [{ service: { label: "Reverse lookup via Visionex server", group }, probe: reverseRelayProbe }] : []);
     const up = inGroup.filter(({ probe }) => probe.ok).map(({ service }) => service.label);
 
     results[`map_${group}_lookup`] = up.length > 0
