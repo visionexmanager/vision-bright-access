@@ -204,7 +204,7 @@ EOF
 # ── install: versioned, verified, atomic ─────────────────────────────────────
 install_dataset() {
   name="${1:-}"; version="${2:-}"; url="${3:-}"; sha="${4:-}"; extract_mb="${5:-}"; archive="${6:-auto}"
-  [ -n "$name" ] && [ -n "$version" ] && [ -n "$url" ] && [ -n "$extract_mb" ] || die "usage: install NAME VERSION URL SHA256|- EXTRACT_MB [zip|tar.gz|gz|raw]"
+  [ -n "$name" ] && [ -n "$version" ] && [ -n "$url" ] && [ -n "$extract_mb" ] || die "usage: install NAME VERSION URL SHA256|- EXTRACT_MB [zip|tar.gz|gz|bz2|raw]"
   [[ "$name" =~ ^[a-z0-9_-]{1,40}$ ]] || die "bad dataset name"
   [[ "$version" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || die "bad version"
   [[ "$url" == https://* ]] || die "the source must be an https URL"
@@ -277,6 +277,7 @@ install_dataset() {
       if tar -tzf "$work/payload" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then die "archive has an unsafe path; refused"; fi
       tar -xzf "$work/payload" -C "$work/extract" --no-same-owner --no-same-permissions ;;
     gz)  gunzip -c "$work/payload" > "$work/extract/$name" ;;
+    bz2) bunzip2 -c "$work/payload" > "$work/extract/$name" ;;
     raw) cp "$work/payload" "$work/extract/$name" ;;
     *)   die "unknown archive type" ;;
   esac
@@ -315,7 +316,7 @@ sync_conf() {
   tmpc="$DATA_DIR/config/datasets.conf.new"
   printf '%s' "$DATASETS_CONF_B64" | base64 -d > "$tmpc" 2>/dev/null || { rm -f "$tmpc"; die "the dataset list could not be decoded"; }
   # Every non-comment line must have exactly six fields and an https source.
-  line_ok='^[a-z0-9_-]+[|][a-z0-9_-]+[|]https://[^|[:space:]]+[|][0-9]+[|](zip|tar[.]gz|gz|raw|auto)[|][A-Za-z0-9._-]+$'
+  line_ok='^[a-z0-9_-]+[|][a-z0-9_-]+[|]https://[^|[:space:]]+[|][0-9]+[|](zip|tar[.]gz|gz|bz2|raw|auto)[|][A-Za-z0-9._-]+$'
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in '' | '#'* | ' '*'#'*) continue ;; esac
     [[ "$line" =~ $line_ok ]] || { rm -f "$tmpc"; die "the dataset list has a malformed line; the previous list stays"; }
@@ -336,7 +337,7 @@ update_all() {
     case "$group" in '' | '#'*) continue ;; esac
     if out=$( ( DATASET_GROUP="$group" VALIDATE_NONEMPTY="$validate" install_dataset "$name" "$version" "$url" "-" "$mb" "${archive:-auto}" ) 2>&1 ); then
       printf '%s
-' "$out" >> "$log"; ok=$((ok + 1)); say "ok   $name"
+' "$out" >> "$log"; ok=$((ok + 1)); say "ok   $name $(printf '%s\n' "$out" | sed -n 's/^active:.*(\(.*\))$/\1/p')"
     else
       printf '%s
 ' "$out" >> "$log"; bad=$((bad + 1))
