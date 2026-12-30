@@ -1,11 +1,14 @@
 import { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdmin } from "@/hooks/useAdmin";
+import { useOwnerAppManifest } from "@/hooks/useOwnerAppManifest";
 
 export function AdminRoute({ children }: { children: ReactNode }) {
   const { user, loading: authLoading } = useAuth();
   const { isAdmin, loading: adminLoading } = useAdmin();
+  const { pathname } = useLocation();
+  useOwnerAppManifest(isAdmin);
 
   if (authLoading || adminLoading) {
     return (
@@ -15,7 +18,7 @@ export function AdminRoute({ children }: { children: ReactNode }) {
     );
   }
 
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) return <Navigate to={`/login?returnTo=${encodeURIComponent(pathname)}`} replace />;
   if (!isAdmin) return <Navigate to="/" replace />;
 
   return <>{children}</>;

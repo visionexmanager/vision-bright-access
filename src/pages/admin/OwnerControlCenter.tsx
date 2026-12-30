@@ -1,7 +1,6 @@
-import { useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
-import { Layout } from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -57,6 +56,19 @@ const PLATFORMS = [
   "website", "newsletter",
 ] as const;
 
+/** The app's screens. Each one opens on its own; none means the home list. */
+const VIEWS = {
+  inbox: "owner.conversations",
+  escalations: "owner.escalations",
+  approvals: "owner.approvals",
+  content: "content.proposals",
+  activity: "owner.activity",
+  learning: "owner.learning.title",
+  feedback: "owner.feedback",
+  number: "owner.ownerNumber",
+} as const;
+type View = keyof typeof VIEWS;
+
 /** How long a case has been waiting, in words rather than a coloured dot. */
 function waitedFor(iso: string, t: (k: string) => string): string {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -81,8 +93,27 @@ function waitedFor(iso: string, t: (k: string) => string): string {
 export default function OwnerControlCenter() {
   const { t, dir } = useLanguage();
   const control = useOwnerControl();
-  const [openEscalation, setOpenEscalation] = useState<string | null>(null);
-  const [openApproval, setOpenApproval] = useState<string | null>(null);
+  // The screen and the open item live in the address, so the phone's back
+  // button and the VoiceOver back gesture step out of them.
+  const [params, setParams] = useSearchParams();
+  const requested = params.get("view") ?? "";
+  const view = Object.prototype.hasOwnProperty.call(VIEWS, requested) ? (requested as View) : null;
+  const item = params.get("item");
+  const openItem = (id: string | null) => setParams(id ? { view: view ?? "", item: id } : { view: view ?? "" });
+  const openEscalation = view === "escalations" ? item : null;
+  const openApproval = view === "approvals" ? item : null;
+  const openProposal = view === "content" ? item : null;
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const title = t(view ? VIEWS[view] : "owner.title");
+
+  useEffect(() => {
+    document.title = `${title} — Visionex`;
+  }, [title]);
+
+  // A new screen, or an item just closed: start reading from its heading.
+  useEffect(() => {
+    if (!item) titleRef.current?.focus();
+  }, [view, item]);
   const [note, setNote] = useState("");
   const [announcement, setAnnouncement] = useState("");
   const detailRef = useRef<HTMLHeadingElement>(null);
@@ -96,7 +127,6 @@ export default function OwnerControlCenter() {
   const [savingOwnerNumber, setSavingOwnerNumber] = useState(false);
 
   // ── Phase 7 content proposals ──────────────────────────────────────────
-  const [openProposal, setOpenProposal] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [genSection, setGenSection] = useState<string>("products");
   const [genType, setGenType] = useState<string>("post");
@@ -146,7 +176,7 @@ export default function OwnerControlCenter() {
     const result = await control.decideApproval(approval.reference, approve, note || undefined);
     if (result.ok) {
       announce(t(approve ? "owner.approved" : "owner.rejected").replace("{ref}", approval.reference));
-      setOpenApproval(null);
+      openItem(null);
       setNote("");
     } else {
       // A content approval refused here is not a concurrency clash — it is the
@@ -166,7 +196,7 @@ export default function OwnerControlCenter() {
   };
 
   const openEscalationDetail = async (escalation: Escalation) => {
-    setOpenEscalation(escalation.id === openEscalation ? null : escalation.id);
+    openItem(escalation.id);
     if (escalation.state === "WAITING_FOR_OWNER") await control.markViewed(escalation.id);
     focusDetail();
   };
@@ -178,14 +208,11 @@ export default function OwnerControlCenter() {
   const focusProposal = () => requestAnimationFrame(() => proposalDetailRef.current?.focus());
 
   const openProposalDetail = (proposal: ContentProposal) => {
-    const next = proposal.id === openProposal ? null : proposal.id;
-    setOpenProposal(next);
+    openItem(proposal.id);
     // Seed the edit fields from the draft so "edit" starts from what the AI
     // wrote rather than from an empty box.
-    if (next) {
-      setEditHook(proposal.hook);
-      setEditBody(proposal.body);
-    }
+    setEditHook(proposal.hook);
+    setEditBody(proposal.body);
     focusProposal();
   };
 
@@ -206,7 +233,7 @@ export default function OwnerControlCenter() {
     const result = await control.decideProposal(proposal.proposal_ref, approve, note || undefined);
     if (result.ok) {
       announce(t(approve ? "content.approved" : "content.rejected").replace("{ref}", proposal.proposal_ref));
-      setOpenProposal(null);
+      openItem(null);
       setNote("");
     } else {
       announce(t("owner.alreadyDecided").replace("{ref}", proposal.proposal_ref));
@@ -228,7 +255,7 @@ export default function OwnerControlCenter() {
     announce(result.ok
       ? t("content.regenerated").replace("{ref}", result.proposal_ref ?? "")
       : t(`content.refused.${result.reason ?? "unknown"}`));
-    if (result.ok) setOpenProposal(null);
+    if (result.ok) openItem(null);
   };
 
   const handleSchedule = async (proposal: ContentProposal) => {
@@ -239,21 +266,47 @@ export default function OwnerControlCenter() {
       : t("content.scheduleRefused"));
   };
 
+  const backToList = (
+    <Button variant="outline" size="sm" className="mb-3" onClick={() => openItem(null)}>
+      {t("nav.back")}: {title}
+    </Button>
+  );
+  const counts: Partial<Record<View, number>> = {
+    escalations: waiting.length, approvals: pending.length, content: actionableProposals.length,
+  };
+
   return (
-    <Layout>
-      <section className="mx-auto max-w-6xl px-4 py-10" dir={dir} aria-labelledby="owner-control-heading">
+    <main id="main-content" className="min-h-screen">
+      <section className="mx-auto max-w-6xl px-4 py-6" dir={dir} aria-labelledby="owner-control-heading">
         <div className="mb-6 flex items-center gap-3">
           <Button asChild variant="ghost" size="icon">
-            <Link to="/admin" aria-label={t("nav.back")}><ArrowLeft className="h-5 w-5" aria-hidden="true" /></Link>
+            <Link to={view ? "/admin/control-center" : "/admin"} aria-label={t("nav.back")}><ArrowLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" /></Link>
           </Button>
-          <h1 id="owner-control-heading" className="text-3xl font-bold">{t("owner.title")}</h1>
+          <h1 ref={titleRef} tabIndex={-1} id="owner-control-heading" className="text-2xl font-bold">
+            {view && counts[view] !== undefined ? `${title} (${counts[view]})` : title}
+          </h1>
         </div>
 
         {/* Every change is announced, whether it came from a button here or a
             refresh. aria-atomic so the sentence is read whole. */}
         <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</p>
 
+        {view === null && (
+        <nav aria-labelledby="owner-control-heading" className="mb-6">
+          <ul className="space-y-2">
+            {(Object.keys(VIEWS) as View[]).map((key) => (
+              <li key={key}>
+                <Button asChild variant="outline" className="h-auto min-h-12 w-full justify-start whitespace-normal py-3 text-base">
+                  <Link to={`?view=${key}`}>{t(VIEWS[key])}{counts[key] === undefined ? "" : ` (${counts[key]})`}</Link>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        )}
+
         {/* Status is a word, never a coloured pill on its own. */}
+        {view === null && (
         <Card className="mb-6">
           <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
             <span><strong>{t("owner.whatsappStatus")}:</strong>{" "}{t(`owner.wa.${control.whatsappStatus}`)}</span>
@@ -263,11 +316,13 @@ export default function OwnerControlCenter() {
             <Button variant="outline" size="sm" onClick={() => void control.reload()}>{t("owner.refresh")}</Button>
           </CardContent>
         </Card>
+        )}
 
         {/* ── Owner WhatsApp number ───────────────────────────────────────
             Which handset may command the assistant. Until it is set, isOwner()
             matches nobody and every WhatsApp message is treated as a customer
             message — so an empty value is a safe default, not a broken one. */}
+        {view === "number" && (
         <Card className="mb-6">
           <CardContent className="space-y-3 p-4">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -316,16 +371,15 @@ export default function OwnerControlCenter() {
             </div>
           </CardContent>
         </Card>
+        )}
 
         {control.loading && <p role="status">{t("owner.loading")}</p>}
         {control.error && <p role="alert" className="text-destructive">{control.error}</p>}
 
         {/* ── Escalations ─────────────────────────────────────────────── */}
-        <section aria-labelledby="owner-escalations-heading" className="mb-8">
-          <h2 id="owner-escalations-heading" className="mb-3 text-xl font-bold">
-            {t("owner.escalations")} ({waiting.length})
-          </h2>
-          {waiting.length === 0 ? (
+        {view === "escalations" && (
+        <section aria-labelledby="owner-control-heading" className="mb-8">
+          {escalationDetail ? backToList : waiting.length === 0 ? (
             <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">{t("owner.noEscalations")}</p>
           ) : (
             <Card><CardContent className="p-0">
@@ -353,8 +407,6 @@ export default function OwnerControlCenter() {
                         <Button
                           size="sm" variant="outline"
                           onClick={() => void openEscalationDetail(escalation)}
-                          aria-expanded={openEscalation === escalation.id}
-                          aria-controls="owner-escalation-detail"
                         >
                           {t("owner.open")}
                         </Button>
@@ -399,13 +451,12 @@ export default function OwnerControlCenter() {
             </Card>
           )}
         </section>
+        )}
 
         {/* ── Approvals ───────────────────────────────────────────────── */}
-        <section aria-labelledby="owner-approvals-heading" className="mb-8">
-          <h2 id="owner-approvals-heading" className="mb-3 text-xl font-bold">
-            {t("owner.approvals")} ({pending.length})
-          </h2>
-          {pending.length === 0 ? (
+        {view === "approvals" && (
+        <section aria-labelledby="owner-control-heading" className="mb-8">
+          {approvalDetail ? backToList : pending.length === 0 ? (
             <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">{t("owner.noApprovals")}</p>
           ) : (
             <Card><CardContent className="p-0">
@@ -430,9 +481,7 @@ export default function OwnerControlCenter() {
                       <TableCell>
                         <Button
                           size="sm" variant="outline"
-                          onClick={() => { setOpenApproval(approval.id === openApproval ? null : approval.id); focusDetail(); }}
-                          aria-expanded={openApproval === approval.id}
-                          aria-controls="owner-approval-detail"
+                          onClick={() => { openItem(approval.id); focusDetail(); }}
                         >
                           {t("owner.review")}
                         </Button>
@@ -490,20 +539,20 @@ export default function OwnerControlCenter() {
             </Card>
           )}
         </section>
+        )}
 
         {/* ── Content proposals (Phase 7) ─────────────────────────────── */}
-        <section aria-labelledby="owner-content-heading" className="mb-8">
+        {view === "content" && (
+        <section aria-labelledby="owner-control-heading" className="mb-8">
           {/* Counts what the table below actually renders. A heading that says
               0 above a visible, actionable row is worse than useless to someone
               navigating by heading — it invites skipping the section entirely,
               and an approved proposal still waiting to be scheduled lives here. */}
-          <h2 id="owner-content-heading" className="mb-3 text-xl font-bold">
-            {t("content.proposals")} ({actionableProposals.length})
-          </h2>
 
           {/* Generation form. Native selects: they are the most reliably
               announced control in every screen reader, and this page is
               operated without sight. */}
+          {!proposalDetail && (
           <Card className="mb-3">
             <CardContent className="p-4">
               <h3 className="mb-2 text-sm font-bold">{t("content.askAi")}</h3>
@@ -558,7 +607,9 @@ export default function OwnerControlCenter() {
             </CardContent>
           </Card>
 
-          {actionableProposals.length === 0 ? (
+          )}
+
+          {proposalDetail ? backToList : actionableProposals.length === 0 ? (
             <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">{t("content.noProposals")}</p>
           ) : (
             <Card><CardContent className="p-0">
@@ -589,8 +640,6 @@ export default function OwnerControlCenter() {
                         <Button
                           size="sm" variant="outline"
                           onClick={() => openProposalDetail(proposal)}
-                          aria-expanded={openProposal === proposal.id}
-                          aria-controls="owner-proposal-detail"
                         >
                           {t("owner.review")}
                         </Button>
@@ -682,12 +731,19 @@ export default function OwnerControlCenter() {
             </Card>
           )}
         </section>
+        )}
 
-        <OwnerInbox announce={announce} />
+        {view === "inbox" && (
+          <OwnerInbox
+            announce={announce}
+            chatId={item}
+            onOpen={openItem}
+          />
+        )}
 
         {/* ── Agent activity ──────────────────────────────────────────── */}
-        <section aria-labelledby="owner-activity-heading" className="mb-8">
-          <h2 id="owner-activity-heading" className="mb-3 text-xl font-bold">{t("owner.activity")}</h2>
+        {view === "activity" && (
+        <section aria-labelledby="owner-control-heading" className="mb-8">
           <Card><CardContent className="p-0">
             <Table>
               <caption className="sr-only">{t("owner.activityCaption")}</caption>
@@ -710,12 +766,13 @@ export default function OwnerControlCenter() {
             </Table>
           </CardContent></Card>
         </section>
+        )}
 
-        <AILearningPanel />
+        {view === "learning" && <AILearningPanel />}
 
         {/* ── Feedback ────────────────────────────────────────────────── */}
-        <section aria-labelledby="owner-feedback-heading">
-          <h2 id="owner-feedback-heading" className="mb-3 text-xl font-bold">{t("owner.feedback")}</h2>
+        {view === "feedback" && (
+        <section aria-labelledby="owner-control-heading">
           <p className="mb-2 text-xs text-muted-foreground">{t("owner.feedbackNote")}</p>
           <Card><CardContent className="p-0">
             <Table>
@@ -744,7 +801,9 @@ export default function OwnerControlCenter() {
             </p>
           )}
         </section>
+        )}
+
       </section>
-    </Layout>
+    </main>
   );
 }

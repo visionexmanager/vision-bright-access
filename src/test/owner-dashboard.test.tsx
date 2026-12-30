@@ -39,7 +39,18 @@ vi.mock("@/contexts/LanguageContext", () => ({
 
 vi.mock("@/components/Layout", () => ({ Layout: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
-vi.mock("react-router-dom", () => ({ Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a> }));
+// Each screen of the app is chosen by the address.
+const route = vi.hoisted(() => ({ search: "view=escalations" }));
+vi.mock("react-router-dom", async () => {
+  const { useState } = await import("react");
+  return {
+    Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+    useSearchParams: () => {
+      const [search, setSearch] = useState(route.search);
+      return [new URLSearchParams(search), (next: Record<string, string>) => setSearch(new URLSearchParams(next).toString())];
+    },
+  };
+});
 
 const { default: OwnerControlCenter } = await import("@/pages/admin/OwnerControlCenter");
 const { useOwnerControl } = await import("@/hooks/useOwnerControl");
@@ -64,6 +75,7 @@ const approval = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  route.search = "view=escalations";
   tables.support_escalations = [escalation];
   tables.owner_approvals = [approval];
   tables.ai_feedback_events = [{ id: "f-1", event_type: "owner_approval", channel: "admin_ui",
@@ -146,81 +158,77 @@ describe("concurrent approval", () => {
   });
 });
 
+/** Renders the screen at an address. */
+const screenAt = (search: string) => {
+  route.search = search;
+  return render(<OwnerControlCenter />);
+};
+
+const review = async () => {
+  const button = await screen.findByRole("button", { name: "Review" });
+  await act(async () => { button.click(); });
+};
+
 describe("dashboard semantics", () => {
-  it("renders escalations and approvals as tables with column headers", async () => {
-    render(<OwnerControlCenter />);
-    // Wait for a data-dependent node, not the static heading. The heading
-    // renders before the rows load, so asserting on it raced under full-suite
-    // load and passed only when the machine happened to be idle.
-    await screen.findByRole("columnheader", { name: "Customer" });
-
-    expect(screen.getAllByRole("table").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByRole("columnheader", { name: "Reference" }).length).toBeGreaterThan(0);
+  it.each([
+    ["view=escalations", "Customer", "Customer cases waiting for a person"],
+    ["view=approvals", "Reference", "Actions the AI is asking you to authorize"],
+  ])("renders %s as a captioned table with column headers", async (search, header, caption) => {
+    screenAt(search);
+    await screen.findByRole("columnheader", { name: header });
+    expect(screen.getByRole("table", { name: caption })).toBeInTheDocument();
   });
 
-  it("gives every table a caption for context", async () => {
-    render(<OwnerControlCenter />);
-    await screen.findByRole("columnheader", { name: "Customer" });
-
-    // Every table on the page carries a caption, so a screen reader user
-    // landing on one knows what it lists before reading any row.
-    const captions = screen.getAllByRole("table").map(
-      (table) => table.querySelector("caption")?.textContent?.trim() ?? "",
-    );
-    expect(captions.every(Boolean), `a table has no caption: ${JSON.stringify(captions)}`).toBe(true);
-    expect(captions).toContain("Customer cases waiting for a person");
-    expect(captions).toContain("Actions the AI is asking you to authorize");
-  });
-
-  it("states control and status as words, not colour", async () => {
-    render(<OwnerControlCenter />);
+  it("states control as words, not colour", async () => {
+    screenAt("view=inbox");
     expect(await screen.findByText("Human controlled")).toBeInTheDocument();
-    expect(screen.getByText("Waiting for you")).toBeInTheDocument();
+  });
+
+  it("states status as words, not colour", async () => {
+    screenAt("view=escalations");
+    expect(await screen.findByText("Waiting for you")).toBeInTheDocument();
   });
 
   it("frames the AI as proposing and the human as authorizing", async () => {
-    render(<OwnerControlCenter />);
-    const review = await screen.findByRole("button", { name: "Review" });
-    await act(async () => { review.click(); });
-
+    screenAt("view=approvals");
+    await review();
     expect(await screen.findByRole("heading", { name: "The AI proposes this action" })).toBeInTheDocument();
     expect(screen.getByText(/You are authorizing it/)).toBeInTheDocument();
   });
 
   it("keeps internal sourcing detail out of anything customer-facing", async () => {
-    render(<OwnerControlCenter />);
-    const review = await screen.findByRole("button", { name: "Review" });
-    await act(async () => { review.click(); });
-
+    screenAt("view=approvals");
+    await review();
     // Owner-only, behind a disclosure, and clearly labelled as internal.
     const disclosure = screen.getByText("Internal detail (not shown to customers)");
-    expect(disclosure).toBeInTheDocument();
     expect(within(disclosure.closest("details")!).getByText(/source_price_usd/)).toBeInTheDocument();
   });
 
   it("never prints a full phone number", async () => {
-    render(<OwnerControlCenter />);
+    screenAt("view=inbox");
     expect(await screen.findByText("•••0609")).toBeInTheDocument();
     expect(screen.queryByText(/96170750609/)).not.toBeInTheDocument();
   });
 
   it("announces changes through a live region", async () => {
-    render(<OwnerControlCenter />);
+    screenAt("view=escalations");
     await screen.findByRole("heading", { name: /Support escalations/ });
     const status = screen.getAllByRole("status")[0];
     expect(status).toHaveAttribute("aria-live", "polite");
     expect(status).toHaveAttribute("aria-atomic", "true");
   });
 
-  it("links each expander to the region it controls", async () => {
-    render(<OwnerControlCenter />);
+  it("gives an opened case the screen and moves to its heading", async () => {
+    screenAt("view=escalations");
     const open = await screen.findByRole("button", { name: "Open" });
-    expect(open).toHaveAttribute("aria-controls", "owner-escalation-detail");
-    expect(open).toHaveAttribute("aria-expanded", "false");
+    await act(async () => { open.click(); });
+    const heading = await screen.findByRole("heading", { name: "Case detail" });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
   it("never claims WhatsApp is connected when it is not", async () => {
-    render(<OwnerControlCenter />);
+    screenAt("");
     expect(await screen.findByText("Not configured")).toBeInTheDocument();
     expect(screen.queryByText(/^Connected$/)).not.toBeInTheDocument();
   });
