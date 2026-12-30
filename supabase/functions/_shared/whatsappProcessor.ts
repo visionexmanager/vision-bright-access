@@ -787,3 +787,29 @@ export async function overpassViaProcessor(
     clearTimeout(timer);
   }
 }
+
+/** Sentences with a word, searched on the server. Empty on any failure. */
+export async function examplesViaProcessor(
+  request: { lang: string; term: string },
+  options: { read?: EnvReader; fetchImpl?: typeof fetch } = {},
+): Promise<string[]> {
+  const config = processorConfig(options.read ?? denoEnv);
+  if (!config) return [];
+  try {
+    const response = await (options.fetchImpl ?? fetch)(`${config.url}/datahub/examples`, {
+      method: "POST",
+      signal: AbortSignal.timeout(8_000),
+      headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+    if (!response.ok) {
+      console.error(`[whatsapp-examples] search responded ${response.status}`);
+      return [];
+    }
+    const answer = await response.json() as { sentences?: unknown };
+    return Array.isArray(answer.sentences) ? answer.sentences.filter((x): x is string => typeof x === "string").slice(0, 5) : [];
+  } catch {
+    console.error("[whatsapp-examples] search failed");
+    return [];
+  }
+}

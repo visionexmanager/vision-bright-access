@@ -80,7 +80,7 @@ async function findDataset(root, slug) {
 }
 
 /** Validates a caller's path and returns the file to serve, or throws a coded refusal. */
-export async function resolveDatasetFile(root, slug, relPath) {
+export async function resolveDatasetFile(root, slug, relPath, { maxBytes = MAX_FILE_BYTES } = {}) {
   if (typeof relPath !== "string" || relPath.length === 0 || relPath.length > 600 || relPath.includes("\0") || relPath.includes("\\")) {
     throw new DataHubError("bad_path", 400);
   }
@@ -113,7 +113,7 @@ export async function resolveDatasetFile(root, slug, relPath) {
   const info = await stat(here);
   if (!info.isFile()) throw new DataHubError("not_a_file", 404);
   if ((info.mode & 0o111) !== 0) throw new DataHubError("executable_refused", 403);
-  if (info.size > MAX_FILE_BYTES) throw new DataHubError("too_large", 413);
+  if (info.size > maxBytes) throw new DataHubError("too_large", 413);
   const real = await realpath(here);
   if (!(real + sep).startsWith(versionRoot + sep) && real !== versionRoot) throw new DataHubError("outside_dataset", 403);
   return { path: real, size: info.size, type: TYPES[ext] ?? "text/plain; charset=utf-8", dataset };

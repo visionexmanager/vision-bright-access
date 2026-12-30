@@ -35,6 +35,7 @@
 import { createServer } from "node:http";
 import { checkOverpassQuery, relayOverpass } from "./overpass.mjs";
 import { checkReverseRequest, relayReverse } from "./reverse-geocode.mjs";
+import { checkExampleRequest, findExamples } from "./examples.mjs";
 import { readSlideshowRequest, renderSlideshow, MAX_SCENES } from "./slideshow.mjs";
 import {
   MAX_CLIPS,
@@ -2243,6 +2244,35 @@ async function handleReverseGeocode(req, res, correlation) {
   return send(res, 200, { ok: true, ...answer });
 }
 
+async function handleExamples(req, res, correlation) {
+  const startedAt = Date.now();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_OVERPASS_BODY) return send(res, 413, { ok: false, reason: "body_too_large" });
+    chunks.push(chunk);
+  }
+  let request;
+  try {
+    request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return send(res, 400, { ok: false, reason: "bad_json" });
+  }
+  const refused = checkExampleRequest(request);
+  if (refused) return send(res, 422, { ok: false, reason: refused });
+  try {
+    const sentences = await findExamples(DATAHUB_DIR, request);
+    // A count and a language, never the word: it is what somebody typed.
+    log("examples", { correlation, language: request.lang, count: sentences.length, ms: Date.now() - startedAt });
+    return send(res, 200, { ok: true, sentences });
+  } catch (error) {
+    if (!(error instanceof DataHubError)) throw error;
+    log("datahub_refused", { correlation, reason: error.code });
+    return send(res, error.status, { ok: false, reason: error.code });
+  }
+}
+
 const server = createServer(async (req, res) => {
   const correlation = randomUUID().replace(/-/g, "").slice(0, 16);
   const url = new URL(req.url ?? "/", "http://internal");
@@ -2400,6 +2430,11 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && url.pathname === "/reverse-geocode") {
       return await handleReverseGeocode(req, res, correlation);
+    }
+
+    // Example sentences from the Data Hub: a language and a word, never a path.
+    if (req.method === "POST" && url.pathname === "/datahub/examples") {
+      return await handleExamples(req, res, correlation);
     }
 
     // The Data Hub: read-only, authenticated, never a filesystem path from the caller.
