@@ -275,9 +275,15 @@ install_dataset() {
       fi ;;
     tar.gz)
       if tar -tzf "$work/payload" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then die "archive has an unsafe path; refused"; fi
-      tar -xzf "$work/payload" -C "$work/extract" --no-same-owner --no-same-permissions ;;
-    gz)  gunzip -c "$work/payload" > "$work/extract/$name" ;;
-    bz2) bunzip2 -c "$work/payload" > "$work/extract/$name" ;;
+      tar -xzf "$work/payload" -C "$work/extract" --no-same-owner --no-same-permissions || die "could not unpack $name" ;;
+    # "|| die" on each: update-all calls this inside an "if", where "set -e" does not apply.
+    gz)  gunzip -c "$work/payload" > "$work/extract/$name" || die "could not unpack $name" ;;
+    bz2)
+      if command -v bunzip2 >/dev/null 2>&1; then
+        bunzip2 -c "$work/payload" > "$work/extract/$name" || die "could not unpack $name"
+      else
+        python3 -c 'import bz2,shutil,sys;shutil.copyfileobj(bz2.open(sys.argv[1],"rb"),sys.stdout.buffer)' "$work/payload" > "$work/extract/$name" || die "could not unpack $name"
+      fi ;;
     raw) cp "$work/payload" "$work/extract/$name" ;;
     *)   die "unknown archive type" ;;
   esac
@@ -287,7 +293,8 @@ install_dataset() {
     find "$work/extract" -type f -exec chmod a-x {} +
   fi
   got=$(dir_bytes "$work/extract")
-  [ "$got" -gt 0 ] || die "extracted nothing"
+  # An empty directory still measures one block, so look for a file with something in it.
+  [ -n "$(find "$work/extract" -type f -size +0 -print -quit)" ] || die "extracted nothing"
   [ "$got" -le $(( extract_bytes * 2 )) ] || die "extracted size is far above the declared size; refused"
 
   # 5. validate, then record, then switch
