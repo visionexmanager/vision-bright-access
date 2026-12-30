@@ -601,7 +601,8 @@ import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
 import { extractPdfText } from "../_shared/whatsappPdfText.ts";
 import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
 import {
-  audiobookLocally, collectMontageJob, convertMediaLocally, montageLocally, naturalVoiceReady, overpassViaProcessor, processorAvailable, reverseViaProcessor, videoSheetLocally,
+  audiobookLocally, collectMontageJob, convertMediaLocally, montageLocally, naturalVoiceReady, overpassViaProcessor, processorAvailable, reverseViaProcessor,
+  examplesViaProcessor, videoSheetLocally,
 } from "../_shared/whatsappProcessor.ts";
 import { describeClips, picturePorts } from "../_shared/whatsappMontageDescribe.ts";
 import { runMontageTrialTurn } from "../_shared/whatsappMontageTrial.ts";
@@ -617,6 +618,7 @@ installChatAttemptRecording();
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 import { noticeReasonFor, voiceToText } from "../_shared/whatsappVoiceTurn.ts";
 import { chainProvider, councilMembers } from "../_shared/whatsappAskProvider.ts";
+import { exampleRequest, examplesDirective } from "../_shared/whatsappExamples.ts";
 import { matchPhrases, phraseCategory, phraseDirective } from "../_shared/whatsappPhrases.ts";
 import { COUNCIL_ASK_TIMEOUT_MS, councilProvider, isHardQuestion } from "../_shared/whatsappCouncil.ts";
 import { withTranslations } from "../_shared/whatsappNewsTranslate.ts";
@@ -8023,6 +8025,10 @@ Deno.serve(async (req) => {
             })
           : single;
 
+      // "Sentences with the word X": real ones, from the files on the server.
+      const wanted = exampleRequest(questionText, answerIn);
+      const examples = wanted ? await examplesViaProcessor(wanted) : [];
+
       const asked = await askAssistant(
         {
           systemParts: [
@@ -8043,6 +8049,7 @@ Deno.serve(async (req) => {
             HANDLER_AUTHORITY_DIRECTIVE,
             knowledgeDirective(passages),
             phraseDirective(phraseMatches),
+            examplesDirective(wanted, examples),
             verbosityDirective(existing?.verbosity as string | null),
             // A spoken question gets one voice note, so the answer is written to fit it.
             spokenInput ? SPOKEN_ANSWER_DIRECTIVE : null,
