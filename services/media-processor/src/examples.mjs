@@ -23,7 +23,8 @@ const fold = (text) => text.normalize("NFC").replace(/[\u064B-\u0652\u0640]/g, "
 export function checkExampleRequest(body) {
   if (!LANGUAGES.includes(body?.lang)) return "bad_language";
   const term = typeof body.term === "string" ? body.term.trim() : "";
-  if (term.length < 2 || term.length > 40 || /[\t\r\n]/.test(term)) return "bad_term";
+  const shortest = ["jpn", "cmn", "kor"].includes(body.lang) ? 1 : 2;
+  if (term.length < shortest || term.length > 40 || /[\t\r\n]/.test(term)) return "bad_term";
   return null;
 }
 

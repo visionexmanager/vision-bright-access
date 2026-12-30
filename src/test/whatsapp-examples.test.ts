@@ -13,6 +13,21 @@ describe("a request for example sentences", () => {
     ["des phrases avec le mot maison", "fr", "maison", "fra"],
     ["Beispielsätze mit Haus", "de", "Haus", "deu"],
     ["frases con la palabra perro", "es", "perro", "spa"],
+    ["frasi con la parola casa", "it", "casa", "ita"],
+    ["frases com a palavra livro", "pt", "livro", "por"],
+    ["voorbeeldzinnen met het woord huis", "nl", "huis", "nld"],
+    ["zdania ze słowem dom", "pl", "dom", "pol"],
+    ["предложения со словом книга", "ru", "книга", "rus"],
+    ["contoh kalimat dengan kata rumah", "id", "rumah", "ind"],
+    ["đặt câu với từ sách", "vi", "sách", "vie"],
+    ["جمله با کلمه کتاب", "fa", "کتاب", "pes"],
+    ["kitap kelimesiyle cümle kur", "tr", "kitap", "tur"],
+    ["किताब शब्द से वाक्य बनाओ", "hi", "किताब", "hin"],
+    ["বই দিয়ে বাক্য", "bn", "বই", "ben"],
+    ["کتاب سے جملے بنائیں", "ur", "کتاب", "urd"],
+    ["猫を使った例文", "ja", "猫", "jpn"],
+    ["사랑 들어간 예문", "ko", "사랑", "kor"],
+    ["用猫造句", "zh", "猫", "cmn"],
   ])("reads %s", (text, language, term, lang) => {
     expect(exampleRequest(text, language)).toEqual({ term, lang });
   });
@@ -31,6 +46,7 @@ describe("the search on the server", () => {
     expect(checkExampleRequest({ lang: "../x", term: "word" })).toBe("bad_language");
     expect(checkExampleRequest({ lang: "eng", term: "a" })).toBe("bad_term");
     expect(checkExampleRequest({ lang: "eng", term: "word" })).toBeNull();
+    expect(checkExampleRequest({ lang: "cmn", term: "猫" })).toBeNull();
   });
 
   it.skipIf(process.platform === "win32")("finds whole words only", async () => {
