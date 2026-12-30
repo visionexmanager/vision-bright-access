@@ -2,6 +2,12 @@ name: Import bot phrases
 
 on:
   workflow_dispatch:
+    inputs:
+      set:
+        description: Which phrases to load. Reloading one doubles its rows until vacuum.
+        type: choice
+        options: [massive, bitext]
+        default: bitext
 
 permissions:
   contents: read
@@ -12,6 +18,7 @@ concurrency:
 
 jobs:
   massive:
+    if: inputs.set == 'massive'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -31,6 +38,7 @@ jobs:
         run: node scripts/import-massive.mjs "$RUNNER_TEMP/massive/1.1/data"
 
   bitext:
+    if: inputs.set == 'bitext'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
