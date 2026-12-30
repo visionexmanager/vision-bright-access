@@ -399,6 +399,7 @@ import {
 } from "../_shared/whatsappVoiceReply.ts";
 import { recordTtsInBackground } from "../_shared/ttsRecorder.ts";
 import { isRegisteredPhrase, localSpeechResolver } from "../_shared/localAudio.ts";
+import type { AskProvider } from "../_shared/whatsappAsk.ts";
 import type { PhraseContext } from "../_shared/sharedPhrases.ts";
 import { ackFor } from "../_shared/localAck.ts";
 import { speechCacheStore } from "../_shared/whatsappSpeechCache.ts";
@@ -615,7 +616,8 @@ installChatAttemptRecording();
 // the same reason.
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 import { noticeReasonFor, voiceToText } from "../_shared/whatsappVoiceTurn.ts";
-import { chainProvider } from "../_shared/whatsappAskProvider.ts";
+import { chainProvider, councilMembers } from "../_shared/whatsappAskProvider.ts";
+import { COUNCIL_ASK_TIMEOUT_MS, councilProvider, isHardQuestion } from "../_shared/whatsappCouncil.ts";
 import { withTranslations } from "../_shared/whatsappNewsTranslate.ts";
 import { translateLocally } from "../_shared/whatsappLocalTranslate.ts";
 import { summarizeLocally } from "../_shared/whatsappLocalSummarize.ts";
@@ -7961,7 +7963,10 @@ Deno.serve(async (req) => {
       // it" messages read as stuck rather than busy. Filed as canned text so it
       // never returns to the model as a turn, and never spoken — a notification
       // sound saying "hold on" is not worth a voice note.
-      if (shouldAnnounceWork(questionText, limits, spokenInput)) {
+      // The council, for a hard question. The owner's number only until it has
+      // been tried; it takes longer, so it is announced like any long ask.
+      const council = isOwner(incoming.from, configuredOwner) && isHardQuestion(questionText);
+      if (council || shouldAnnounceWork(questionText, limits, spokenInput)) {
         await reply(assistantSays("working", answerLanguage), "unsupported");
       }
 
@@ -8001,6 +8006,16 @@ Deno.serve(async (req) => {
       // "…as a Word file": the one answer is written as a document and sent
       // as a .docx. Not for a spoken question — that answer is a voice note.
       const wantsDocument = !spokenInput && wantsWordDocument(questionText);
+      const withCouncil = (single: AskProvider): AskProvider =>
+        council
+          ? councilProvider({
+              members: councilMembers(),
+              judge: single,
+              fallback: single,
+              note: (count, ms) => log("council", { count, ms }),
+            })
+          : single;
+
       const asked = await askAssistant(
         {
           systemParts: [
@@ -8037,8 +8052,9 @@ Deno.serve(async (req) => {
           summary,
           turns,
           question: questionText,
+          ...(council ? { timeoutMs: COUNCIL_ASK_TIMEOUT_MS } : {}),
         },
-        withLocalChat(chainProvider(), {
+        withCouncil(withLocalChat(chainProvider(), {
           log,
           language: answerIn,
           // The site's own published articles, in the sender's language, for the
@@ -8053,7 +8069,7 @@ Deno.serve(async (req) => {
               .limit(NEWS_LIST_SIZE);
             return readArticles(data).map((article) => ({ ...articleText(article, answerIn), date: article.publishedAt }));
           },
-        }),
+        })),
       );
 
       // Out of AI_PROCESSING on every path out of the ask: a state a sender can
