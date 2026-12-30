@@ -44,13 +44,13 @@ const deps = (sent = true) => ({
 const input = { channel: "whatsapp", conversationId: "c-1", text: " مرحبا " };
 
 describe("sendOwnerReply", () => {
-  it("sends to the stored number, records it as the owner's and takes over", async () => {
+  it("sends to the stored number, records it as the owner's and leaves the assistant on", async () => {
     const { db, inserts, updates } = fakeDb({ wa_phone: "96170000000" }, hoursAgo(1));
     const d = deps();
     expect(await sendOwnerReply(db, d, input)).toEqual({ ok: true, recorded: true });
     expect(d.sendWhatsApp).toHaveBeenCalledWith("96170000000", "مرحبا");
     expect(inserts).toEqual([expect.objectContaining({ direction: "outbound", sent_by: "owner", body: "مرحبا" })]);
-    expect(updates[0]).toMatchObject({ control: "human" });
+    expect(updates[0]).not.toHaveProperty("control");
   });
 
   it.each([hoursAgo(25), null])("refuses outside the 24-hour window (%s)", async (last) => {

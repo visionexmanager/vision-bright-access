@@ -3730,7 +3730,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "آج: {people} لوگوں نے لکھا، {messages} پیغامات، {paid} بامعاوضہ درخواستیں۔",
   "inbox.loadFailed": "گفتگو لوڈ نہیں ہو سکی۔",
   "inbox.reply": "آپ کا جواب",
-  "inbox.replyHint": "بھیجنے سے گفتگو آپ کے ہاتھ میں آ جاتی ہے، اور واپس دینے تک معاون خاموش رہتا ہے۔",
+  "inbox.replyHint": "آپ کا جواب بھیج دیا جاتا ہے، اور معاون جواب دیتا رہتا ہے۔",
   "inbox.send": "جواب بھیجیں",
   "owner.conversations": "مکالمے",
   "owner.conversationsCaption": "کنورسیشن کنٹرول اسٹیٹ",

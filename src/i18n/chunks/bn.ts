@@ -3725,7 +3725,7 @@ export const translationsPart: Record<string, string> = {
   "inbox.today": "আজ: {people} জন লিখেছেন, {messages}টি বার্তা, {paid}টি পেইড অনুরোধ।",
   "inbox.loadFailed": "কথোপকথন লোড করা যায়নি।",
   "inbox.reply": "আপনার উত্তর",
-  "inbox.replyHint": "পাঠালে আপনি কথোপকথনটি নিজের হাতে নেবেন, ফেরত না দেওয়া পর্যন্ত সহকারী চুপ থাকবে।",
+  "inbox.replyHint": "আপনার উত্তর পাঠানো হবে, আর সহকারী উত্তর দিতে থাকবে।",
   "inbox.send": "উত্তর পাঠান",
   "owner.conversations": "কথোপকথন",
   "owner.conversationsCaption": "কথোপকথন নিয়ন্ত্রণের অবস্থা",

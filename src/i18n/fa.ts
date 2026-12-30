@@ -3730,7 +3730,7 @@ export const translations: Record<string, string> = {
   "inbox.today": "امروز: {people} نفر پیام دادند، {messages} پیام، {paid} درخواست پولی.",
   "inbox.loadFailed": "گفتگوها بارگیری نشد.",
   "inbox.reply": "پاسخ شما",
-  "inbox.replyHint": "با ارسال، گفتگو را به دست می‌گیرید و دستیار تا وقتی آن را برگردانید ساکت می‌ماند.",
+  "inbox.replyHint": "پاسخ شما ارسال می‌شود و دستیار همچنان پاسخ می‌دهد.",
   "inbox.send": "ارسال پاسخ",
   "owner.conversations": "گفت‌وگوها",
   "owner.conversationsCaption": "وضعیت کنترل گفتگو",
