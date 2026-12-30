@@ -199,14 +199,15 @@ async function reverseViaNominatim(
   longitude: number,
   language: Language,
 ): Promise<PlaceDescription | null> {
-  const data = await getJson<{
-    address?: Record<string, string>;
-  }>(
+  return placeFromNominatim(await getJson<unknown>(
     `https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}` +
     `&format=jsonv2&zoom=14&addressdetails=1&accept-language=${encodeURIComponent(language)}`,
     REVERSE_TIMEOUT_MS,
-  );
-  const address = data?.address;
+  ));
+}
+
+function placeFromNominatim(data: unknown): PlaceDescription | null {
+  const address = (data as { address?: Record<string, string> } | null)?.address;
   if (!address) return null;
 
   return {
@@ -235,13 +236,15 @@ async function reverseViaPhoton(
   language: Language,
 ): Promise<PlaceDescription | null> {
   const lang = PHOTON_LANGUAGES.has(language) ? language : "en";
-  const data = await getJson<{
-    features?: Array<{ properties?: Record<string, string> }>;
-  }>(
+  return placeFromPhoton(await getJson<unknown>(
     `https://photon.komoot.io/reverse?lat=${latitude}&lon=${longitude}&lang=${lang}`,
     REVERSE_TIMEOUT_MS,
-  );
-  const properties = data?.features?.[0]?.properties;
+  ));
+}
+
+function placeFromPhoton(data: unknown): PlaceDescription | null {
+  const properties = (data as { features?: Array<{ properties?: Record<string, string> }> } | null)
+    ?.features?.[0]?.properties;
   if (!properties) return null;
 
   return {
@@ -252,8 +255,18 @@ async function reverseViaPhoton(
   };
 }
 
+/** A provider's own answer, fetched from somewhere it is not refused. */
+export type ReverseRelay = (
+  latitude: number,
+  longitude: number,
+  language: Language,
+) => Promise<{ provider: string; body: unknown } | null>;
+
 /**
  * Turn coordinates into a place name, in the sender's language.
+ *
+ * With a relay (Visionex's own server), that is asked first: Nominatim and
+ * Photon answer 403 to this runtime's network. The direct chain stays behind it.
  *
  * Three services, in this order, because a pin is the one input on this channel
  * that costs a blind sender no typing and no aiming — and until now a single
@@ -274,7 +287,17 @@ export async function reverseGeocode(
   latitude: number,
   longitude: number,
   language: Language,
+  options: { relay?: ReverseRelay } = {},
 ): Promise<PlaceDescription | null> {
+  const relayed = options.relay
+    ? await options.relay(latitude, longitude, language).catch(() => null)
+    : null;
+  if (relayed) {
+    const place = relayed.provider === "photon"
+      ? placeFromPhoton(relayed.body)
+      : placeFromNominatim(relayed.body);
+    if (place && namesSomewhere(place)) return place;
+  }
   const lookups = [reverseViaBigDataCloud, reverseViaNominatim, reverseViaPhoton];
   for (const lookup of lookups) {
     const place = await lookup(latitude, longitude, language);

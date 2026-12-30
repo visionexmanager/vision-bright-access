@@ -673,14 +673,6 @@ export type OverpassElements = Array<{
 
 const OVERPASS_RELAY_TIMEOUT_MS = 14_000;
 
-/**
- * Ask Overpass through the processing service.
- *
- * overpass-api.de answers 406 to Supabase's network and about a second to an
- * ordinary server, so "what is near me" asks from the VPS. `null` means the
- * relay is not configured or did not answer; the caller then asks Overpass
- * directly and Photon in parallel, exactly as before.
- */
 /** How long a probe may take: ffprobe reads a header, not the whole file. */
 export const PROBE_TIMEOUT_MS = 20_000;
 
@@ -721,6 +713,50 @@ export async function probeMediaLocally(params: {
   }
 }
 
+export async function reverseViaProcessor(
+  latitude: number,
+  longitude: number,
+  language: string,
+  options: { read?: EnvReader; fetchImpl?: typeof fetch } = {},
+): Promise<{ provider: string; body: unknown } | null> {
+  const config = processorConfig(options.read ?? denoEnv);
+  if (!config) return null;
+  const doFetch = options.fetchImpl ?? fetch;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REVERSE_RELAY_TIMEOUT_MS);
+  try {
+    const response = await doFetch(`${config.url}/reverse-geocode`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: { Authorization: `Bearer ${config.token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ latitude, longitude, language }),
+    });
+    if (!response.ok) {
+      console.error(`[whatsapp-geo] reverse relay responded ${response.status}`);
+      return null;
+    }
+    const answer = await response.json() as { ok?: boolean; provider?: string; body?: unknown };
+    return answer?.ok && answer.provider ? { provider: answer.provider, body: answer.body } : null;
+  } catch {
+    // Never the message: it would quote the URL.
+    console.error("[whatsapp-geo] reverse relay failed");
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Two providers at five seconds each, on the far side. */
+const REVERSE_RELAY_TIMEOUT_MS = 11_000;
+
+/**
+ * Ask Overpass through the processing service.
+ *
+ * overpass-api.de answers 406 to Supabase's network and about a second to an
+ * ordinary server, so "what is near me" asks from the VPS. `null` means the
+ * relay is not configured or did not answer; the caller then asks Overpass
+ * directly and Photon in parallel, exactly as before.
+ */
 export async function overpassViaProcessor(
   query: string,
   options: { read?: EnvReader; fetchImpl?: typeof fetch } = {},

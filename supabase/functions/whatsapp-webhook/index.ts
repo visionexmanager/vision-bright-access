@@ -600,7 +600,7 @@ import { extractDocumentText } from "../_shared/whatsappDocumentText.ts";
 import { extractPdfText } from "../_shared/whatsappPdfText.ts";
 import { readOfficeLocally } from "../_shared/whatsappOffice.ts";
 import {
-  audiobookLocally, collectMontageJob, convertMediaLocally, montageLocally, naturalVoiceReady, overpassViaProcessor, processorAvailable, videoSheetLocally,
+  audiobookLocally, collectMontageJob, convertMediaLocally, montageLocally, naturalVoiceReady, overpassViaProcessor, processorAvailable, reverseViaProcessor, videoSheetLocally,
 } from "../_shared/whatsappProcessor.ts";
 import { describeClips, picturePorts } from "../_shared/whatsappMontageDescribe.ts";
 import { runMontageTrialTurn } from "../_shared/whatsappMontageTrial.ts";
@@ -4189,7 +4189,7 @@ Deno.serve(async (req) => {
           // The outside services name the district, which is what a pin is for.
           // The local city index is the last resort, so "the map service isn't
           // responding" is no longer the whole answer.
-          async () => (await reverseGeocode(latitude, longitude, answerLanguage))
+          async () => (await reverseGeocode(latitude, longitude, answerLanguage, { relay: reverseViaProcessor }))
             ?? nearestLocalCity(service(), latitude, longitude, answerLanguage),
         );
 
@@ -6338,7 +6338,7 @@ Deno.serve(async (req) => {
           : await viaCache(
             reverseKey(rememberedLocation.latitude, rememberedLocation.longitude, answerLanguage),
             "reverse",
-            async () => (await reverseGeocode(rememberedLocation.latitude, rememberedLocation.longitude, answerLanguage))
+            async () => (await reverseGeocode(rememberedLocation.latitude, rememberedLocation.longitude, answerLanguage, { relay: reverseViaProcessor }))
               ?? nearestLocalCity(service(), rememberedLocation.latitude, rememberedLocation.longitude, answerLanguage),
           );
         // As with a fresh pin: the coordinates are on file and exact, so an
@@ -6899,7 +6899,7 @@ Deno.serve(async (req) => {
             `${reverseKey(latitude, longitude, answerLanguage)}:city`,
             "reverse",
             async () => (await nearestLocalCity(service(), latitude, longitude, answerLanguage))
-              ?? reverseGeocode(latitude, longitude, answerLanguage),
+              ?? reverseGeocode(latitude, longitude, answerLanguage, { relay: reverseViaProcessor }),
           );
           placeName = place ? shortPlaceLabel(place) : "";
         }

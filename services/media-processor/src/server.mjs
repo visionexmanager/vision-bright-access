@@ -34,6 +34,7 @@
 
 import { createServer } from "node:http";
 import { checkOverpassQuery, relayOverpass } from "./overpass.mjs";
+import { checkReverseRequest, relayReverse } from "./reverse-geocode.mjs";
 import { readSlideshowRequest, renderSlideshow, MAX_SCENES } from "./slideshow.mjs";
 import {
   MAX_CLIPS,
@@ -2212,6 +2213,36 @@ async function handleOverpass(req, res, correlation) {
   return send(res, 200, { ok: true, elements: answer.body.elements });
 }
 
+async function handleReverseGeocode(req, res, correlation) {
+  const startedAt = Date.now();
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_OVERPASS_BODY) {
+      log("reverse_geocode", { correlation, outcome: "body_too_large" });
+      return send(res, 413, { ok: false, reason: "body_too_large" });
+    }
+    chunks.push(chunk);
+  }
+  let request;
+  try {
+    request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return send(res, 400, { ok: false, reason: "bad_json" });
+  }
+  const refused = checkReverseRequest(request);
+  if (refused) {
+    log("reverse_geocode", { correlation, outcome: "refused", reason: refused });
+    return send(res, 422, { ok: false, reason: refused });
+  }
+  const answer = await relayReverse(request);
+  // Who answered, never coordinates or names: both are where somebody is.
+  log("reverse_geocode", { correlation, outcome: answer ? answer.provider : "unavailable", ms: Date.now() - startedAt });
+  if (!answer) return send(res, 502, { ok: false, reason: "reverse_unavailable" });
+  return send(res, 200, { ok: true, ...answer });
+}
+
 const server = createServer(async (req, res) => {
   const correlation = randomUUID().replace(/-/g, "").slice(0, 16);
   const url = new URL(req.url ?? "/", "http://internal");
@@ -2270,6 +2301,7 @@ const server = createServer(async (req, res) => {
         // A deployment rolled back to an image without this route lacks it; Video Studio checks before relying on it.
         slideshow: { max_scenes: MAX_SCENES, max_body_bytes: MAX_SLIDESHOW_BODY_BYTES },
         overpass: true,
+        reverse_geocode: true,
         // A recitation over music; a caller checks before relying on it.
         montage: {
           max_body_bytes: MAX_MONTAGE_BODY_BYTES, max_voice_seconds: MAX_VOICE_SECONDS, outputs: ["mp3", "mp4"],
@@ -2364,6 +2396,10 @@ const server = createServer(async (req, res) => {
 
     if (req.method === "POST" && url.pathname === "/overpass") {
       return await handleOverpass(req, res, correlation);
+    }
+
+    if (req.method === "POST" && url.pathname === "/reverse-geocode") {
+      return await handleReverseGeocode(req, res, correlation);
     }
 
     // The Data Hub: read-only, authenticated, never a filesystem path from the caller.
