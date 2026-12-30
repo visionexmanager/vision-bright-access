@@ -430,3 +430,16 @@ describe("the owner's app opens one screen at a time", () => {
     expect(screen.getByRole("table", { name: en["content.proposalsCaption"] })).toBeTruthy();
   });
 });
+
+describe("installing the owner's app", () => {
+  it("offers the install button on the home screen when the browser allows it", async () => {
+    route.search = "";
+    render(<OwnerControlCenter />);
+    await act(async () => {
+      window.dispatchEvent(Object.assign(new Event("beforeinstallprompt"), {
+        prompt: async () => {}, userChoice: Promise.resolve({ outcome: "dismissed" }),
+      }));
+    });
+    expect(screen.getByRole("button", { name: en["install.app.button"] })).toBeTruthy();
+  });
+});
