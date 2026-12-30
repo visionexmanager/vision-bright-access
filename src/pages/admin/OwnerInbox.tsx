@@ -39,11 +39,15 @@ const REFRESH_MS = 30_000;
  * `owner-control` function. New messages are announced only for the thread that
  * is open, so the screen never talks over somebody who is reading something else.
  */
-export function OwnerInbox({ announce }: { announce: (message: string) => void }) {
+export function OwnerInbox({ announce, chatId, onOpen }: {
+  announce: (message: string) => void;
+  /** The conversation on screen, or null for the list. */
+  chatId: string | null;
+  onOpen: (id: string | null) => void;
+}) {
   const { t } = useLanguage();
   const [threads, setThreads] = useState<Thread[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -51,7 +55,8 @@ export function OwnerInbox({ announce }: { announce: (message: string) => void }
   const headingRef = useRef<HTMLHeadingElement>(null);
   const newestInbound = useRef<string | null>(null);
 
-  const open = threads.find((thread) => thread.id === openId) ?? null;
+  const open = threads.find((thread) => thread.id === chatId) ?? null;
+  const openId = open?.id ?? null;
   const openChannel = open?.channel ?? null;
 
   const loadThreads = useCallback(async () => {
@@ -110,14 +115,16 @@ export function OwnerInbox({ announce }: { announce: (message: string) => void }
     return () => clearInterval(timer);
   }, []);
 
-  const openThread = async (thread: Thread) => {
+  // Runs once the chosen thread is known, whether it was picked here or the
+  // app was reopened on its address.
+  useEffect(() => {
     newestInbound.current = null;
     setMessages([]);
     setDraft("");
-    setOpenId(thread.id);
-    await loadMessages(thread.id, thread.channel);
+    if (!openId || !openChannel) return;
+    void loadMessages(openId, openChannel);
     requestAnimationFrame(() => headingRef.current?.focus());
-  };
+  }, [openId, openChannel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleControl = async (thread: Thread) => {
     const control = thread.control === "human" ? "ai" : "human";
@@ -165,9 +172,8 @@ export function OwnerInbox({ announce }: { announce: (message: string) => void }
       : message.sent_by === "owner" ? "inbox.you" : "inbox.assistant");
 
   return (
-    <section aria-labelledby="owner-control-state-heading" className="mb-8">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="owner-control-state-heading" className="text-xl font-bold">{t("owner.conversations")}</h2>
+    <section aria-labelledby="owner-control-heading" className="mb-8">
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
         <Button size="sm" variant="outline" onClick={() => refresh.current()}>{t("owner.refresh")}</Button>
       </div>
 
@@ -181,17 +187,20 @@ export function OwnerInbox({ announce }: { announce: (message: string) => void }
       )}
       {failed && <p role="alert" className="mb-3 text-sm text-destructive">{t("inbox.loadFailed")}</p>}
 
-      {threads.length === 0 ? (
+      {open ? (
+        <Button variant="outline" size="sm" onClick={() => onOpen(null)}>
+          {t("nav.back")}: {t("owner.conversations")}
+        </Button>
+      ) : threads.length === 0 ? (
         <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">{t("owner.noConversations")}</p>
       ) : (
-        <ul className="max-h-96 space-y-1 overflow-y-auto rounded-lg border p-2">
+        <ul className="space-y-1 rounded-lg border p-2">
           {threads.map((thread) => (
             <li key={thread.id}>
               <Button
-                variant={thread.id === openId ? "secondary" : "ghost"}
+                variant="ghost"
                 className="h-auto w-full flex-wrap justify-start gap-x-3 whitespace-normal text-start"
-                aria-expanded={thread.id === openId}
-                onClick={() => void openThread(thread)}
+                onClick={() => onOpen(thread.id)}
               >
                 <span>{CHANNEL_NAMES[thread.channel]}</span>
                 <span>•••{thread.who}</span>

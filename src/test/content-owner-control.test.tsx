@@ -43,7 +43,17 @@ vi.mock("@/contexts/LanguageContext", () => ({
 
 vi.mock("@/components/Layout", () => ({ Layout: ({ children }: { children: ReactNode }) => <>{children}</> }));
 vi.mock("@/hooks/use-toast", () => ({ toast: vi.fn() }));
-vi.mock("react-router-dom", () => ({ Link: ({ children }: { children: ReactNode }) => <a href="#">{children}</a> }));
+const route = vi.hoisted(() => ({ search: "view=content" }));
+vi.mock("react-router-dom", async () => {
+  const { useState } = await import("react");
+  return {
+    Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
+    useSearchParams: () => {
+      const [search, setSearch] = useState(route.search);
+      return [new URLSearchParams(search), (next: Record<string, string>) => setSearch(new URLSearchParams(next).toString())];
+    },
+  };
+});
 
 const { default: OwnerControlCenter } = await import("@/pages/admin/OwnerControlCenter");
 
@@ -64,6 +74,7 @@ const proposal = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  route.search = "view=content";
   language.lang = "en"; language.dir = "ltr"; language.dict = en as Record<string, string>;
   tables.support_escalations = [];
   tables.owner_approvals = [];
@@ -152,15 +163,11 @@ describe("proposals are readable without sight", () => {
     expect(live?.getAttribute("aria-atomic")).toBe("true");
   });
 
-  it("marks the detail region as controlled by the review button", async () => {
+  it("moves to the detail heading when a proposal is opened", async () => {
     render(<OwnerControlCenter />);
-    const row = (await screen.findByText("H7K3M")).closest("tr")!;
-    const review = within(row).getByRole("button", { name: en["owner.review"] });
-
-    expect(review.getAttribute("aria-expanded")).toBe("false");
-    expect(review.getAttribute("aria-controls")).toBe("owner-proposal-detail");
-    await click(review);
-    await waitFor(() => expect(review.getAttribute("aria-expanded")).toBe("true"));
+    await openDetail();
+    const heading = await screen.findByRole("heading", { name: en["content.aiProposes"] });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
   it("follows the page direction in Arabic", async () => {
@@ -331,6 +338,7 @@ describe("content approvals stay out of the generic Approvals surface", () => {
   };
 
   beforeEach(() => {
+    route.search = "view=approvals";
     tables.owner_approvals = [contentApproval, escalationApproval];
   });
 
@@ -347,17 +355,17 @@ describe("content approvals stay out of the generic Approvals surface", () => {
   it("excludes it from the Approvals heading count", async () => {
     render(<OwnerControlCenter />);
     await screen.findByText(escalationApproval.title);
-    const heading = document.getElementById("owner-approvals-heading")!;
+    const heading = screen.getByRole("heading", { level: 1 });
     // One escalation, not two.
     expect(heading.textContent).toContain("(1)");
     expect(heading.textContent).not.toContain("(2)");
   });
 
   it("excludes it from the summary-card count", async () => {
+    route.search = "";
     render(<OwnerControlCenter />);
-    await screen.findByText(escalationApproval.title);
     const label = screen.getByText(`${en["owner.pendingCount"]}:`);
-    expect(label.parentElement?.textContent).toContain("1");
+    await waitFor(() => expect(label.parentElement?.textContent).toContain("1"));
   });
 
   it("still lets a customer escalation be reviewed and decided", async () => {
@@ -394,7 +402,31 @@ describe("the existing control centre still works", () => {
     tables.content_proposals = [];
     render(<OwnerControlCenter />);
     expect(await screen.findByText(en["content.noProposals"])).toBeTruthy();
-    // The Phase 4/5 sections are untouched by an empty Phase 7 table.
-    expect(screen.getByText(en["owner.noApprovals"])).toBeTruthy();
+  });
+
+  it("keeps the other screens working with no proposals", async () => {
+    tables.content_proposals = [];
+    route.search = "view=approvals";
+    render(<OwnerControlCenter />);
+    expect(await screen.findByText(en["owner.noApprovals"])).toBeTruthy();
+  });
+});
+
+describe("the owner's app opens one screen at a time", () => {
+  it("lists every screen by name on the home screen", async () => {
+    route.search = "";
+    render(<OwnerControlCenter />);
+    for (const key of ["owner.conversations", "owner.escalations", "owner.approvals", "content.proposals"] as const) {
+      expect(await screen.findByRole("link", { name: new RegExp(`^${en[key]}`) })).toBeTruthy();
+    }
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("gives an opened item the screen, with a way back", async () => {
+    render(<OwnerControlCenter />);
+    await openDetail();
+    expect(screen.queryByRole("table")).toBeNull();
+    await click(screen.getByRole("button", { name: `${en["nav.back"]}: ${en["content.proposals"]}` }));
+    expect(screen.getByRole("table", { name: en["content.proposalsCaption"] })).toBeTruthy();
   });
 });
