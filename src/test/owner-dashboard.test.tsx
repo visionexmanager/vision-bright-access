@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/en";
@@ -241,5 +241,24 @@ describe("whatsapp status reporting", () => {
     // assert one.
     expect(hook).toContain('setWhatsappStatus(ownerNumber ? "CONFIGURED" : "NOT_CONFIGURED")');
     expect(hook).not.toMatch(/setWhatsappStatus\("CONNECTED"\)/);
+  });
+});
+
+describe("a conversation reads like a chat", () => {
+  it("names the person when they gave a name, and sends on Enter", async () => {
+    tables.whatsapp_conversations = [{ id: "c-1", wa_phone: "96170750609", full_name: "Sara", control: "ai",
+      last_message_at: new Date().toISOString() }];
+    tables.whatsapp_messages = [{ id: "m-1", direction: "inbound", body: "Hello there", created_at: new Date().toISOString() }];
+    route.search = "view=inbox";
+    render(<OwnerControlCenter />);
+    const row = await screen.findByRole("button", { name: /Sara/ });
+    await act(async () => { row.click(); });
+
+    expect(await screen.findByRole("heading", { name: /^Sara ?, WhatsApp$/ })).toBeInTheDocument();
+    const box = screen.getByLabelText("Your reply");
+    fireEvent.change(box, { target: { value: "On my way" } });
+    await act(async () => { fireEvent.keyDown(box, { key: "Enter" }); });
+    expect(invoke).toHaveBeenCalledWith("owner-control",
+      { body: { action: "send_reply", channel: "whatsapp", conversation_id: "c-1", text: "On my way" } });
   });
 });

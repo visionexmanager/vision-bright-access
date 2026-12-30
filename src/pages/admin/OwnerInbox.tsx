@@ -9,7 +9,8 @@ type Channel = "whatsapp" | "messenger" | "instagram";
 interface Thread {
   id: string;
   channel: Channel;
-  /** The last four characters only: this screen may be shared or cached. */
+  /** The name they gave, else the last four characters: never the whole
+   *  number, since this screen may be shared or cached. */
   who: string;
   phone: string | null;
   control: "ai" | "human";
@@ -54,6 +55,13 @@ export function OwnerInbox({ announce, chatId, onOpen }: {
   const [failed, setFailed] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const newestInbound = useRef<string | null>(null);
+  const logRef = useRef<HTMLUListElement>(null);
+
+  // Like any chat: the newest message is the one in view.
+  useEffect(() => {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [messages]);
 
   const open = threads.find((thread) => thread.id === chatId) ?? null;
   const openId = open?.id ?? null;
@@ -70,12 +78,13 @@ export function OwnerInbox({ announce, chatId, onOpen }: {
     setFailed(Boolean(whatsapp.error || meta.error));
     const rows: Thread[] = [
       ...((whatsapp.data ?? []) as unknown as Record<string, string>[]).map((row) => ({
-        id: row.id, channel: "whatsapp" as const, who: row.wa_phone.slice(-4), phone: row.wa_phone,
+        id: row.id, channel: "whatsapp" as const,
+        who: row.full_name?.trim() || `•••${row.wa_phone.slice(-4)}`, phone: row.wa_phone,
         control: row.control === "human" ? "human" as const : "ai" as const,
         lastMessageAt: row.last_message_at,
       })),
       ...((meta.data ?? []) as unknown as Record<string, string>[]).map((row) => ({
-        id: row.id, channel: row.channel as Channel, who: row.external_user_id.slice(-4), phone: null,
+        id: row.id, channel: row.channel as Channel, who: `•••${row.external_user_id.slice(-4)}`, phone: null,
         control: row.control === "human" ? "human" as const : "ai" as const,
         lastMessageAt: row.last_message_at,
       })),
@@ -202,8 +211,8 @@ export function OwnerInbox({ announce, chatId, onOpen }: {
                 className="h-auto w-full flex-wrap justify-start gap-x-3 whitespace-normal text-start"
                 onClick={() => onOpen(thread.id)}
               >
+                <span dir="auto" className="font-semibold">{thread.who}</span>
                 <span>{CHANNEL_NAMES[thread.channel]}</span>
-                <span>•••{thread.who}</span>
                 <span className="text-muted-foreground">{controlLabel(thread)}</span>
                 <span className="text-muted-foreground">{new Date(thread.lastMessageAt).toLocaleString()}</span>
               </Button>
@@ -213,38 +222,58 @@ export function OwnerInbox({ announce, chatId, onOpen }: {
       )}
 
       {open && (
-        <div className="mt-4 rounded-lg border p-4">
-          <h3 ref={headingRef} tabIndex={-1} className="mb-2 text-lg font-semibold">
-            {CHANNEL_NAMES[open.channel]} •••{open.who}
-          </h3>
-          <Button size="sm" variant="outline" onClick={() => void toggleControl(open)}>
-            {t(open.control === "human" ? "owner.returnToAi" : "owner.takeOver")}
-          </Button>
+        <div className="mt-3 flex h-[calc(100dvh-13rem)] min-h-96 flex-col overflow-hidden rounded-lg border">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/40 p-3">
+            <h2 ref={headingRef} tabIndex={-1} className="text-lg font-semibold">
+              <bdi>{open.who}</bdi>, {CHANNEL_NAMES[open.channel]}
+            </h2>
+            <Button size="sm" variant="outline" onClick={() => void toggleControl(open)}>
+              {t(open.control === "human" ? "owner.returnToAi" : "owner.takeOver")}
+            </Button>
+          </div>
 
-          <ul className="my-3 max-h-96 space-y-2 overflow-y-auto">
+          {/* Ours on one side, theirs on the other. Who sent it is also in the
+              words, for anyone who cannot see which side it sits on. */}
+          <ul ref={logRef} tabIndex={0} aria-label={t("owner.conversations")} className="flex flex-1 flex-col gap-2 overflow-y-auto p-3">
             {messages.map((message) => (
               <li
                 key={message.id}
-                className={`rounded-md p-2 ${message.direction === "inbound" ? "bg-muted" : "bg-primary/10"}`}
+                className={`max-w-[85%] rounded-2xl px-3 py-2 ${message.direction === "inbound" ? "self-start bg-muted" : "self-end bg-primary/15"}`}
               >
-                <p className="text-sm font-semibold">
-                  {sender(message)}, {new Date(message.created_at).toLocaleString()}
-                </p>
+                <p className="sr-only">{sender(message)}</p>
                 <p dir="auto" className="whitespace-pre-wrap break-words">{message.body}</p>
+                <p className="mt-1 text-end text-xs text-muted-foreground">{new Date(message.created_at).toLocaleString()}</p>
               </li>
             ))}
           </ul>
 
-          <label htmlFor="owner-inbox-reply" className="mb-1 block text-sm font-medium">{t("inbox.reply")}</label>
-          <Textarea
-            id="owner-inbox-reply"
-            dir="auto"
-            maxLength={4000}
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <p className="my-1 text-sm text-muted-foreground">{t("inbox.replyHint")}</p>
-          <Button disabled={sending || !draft.trim()} onClick={() => void send()}>{t("inbox.send")}</Button>
+          <div className="border-t p-3">
+            <label htmlFor="owner-inbox-reply" className="sr-only">{t("inbox.reply")}</label>
+            <div className="flex items-end gap-2">
+              <Textarea
+                id="owner-inbox-reply"
+                dir="auto"
+                rows={1}
+                maxLength={4000}
+                placeholder={t("inbox.reply")}
+                aria-describedby="owner-inbox-hint"
+                className="min-h-11 flex-1"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  // Enter sends, Shift+Enter is a new line. Not while an input
+                  // method is still composing a word.
+                  if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                  // A phone keyboard has no Shift+Enter, so there Enter stays a new line.
+                  if (window.matchMedia?.("(pointer: coarse)").matches) return;
+                  event.preventDefault();
+                  void send();
+                }}
+              />
+              <Button disabled={sending || !draft.trim()} onClick={() => void send()}>{t("inbox.send")}</Button>
+            </div>
+            <p id="owner-inbox-hint" className="mt-1 text-xs text-muted-foreground">{t("inbox.replyHint")}</p>
+          </div>
         </div>
       )}
     </section>
