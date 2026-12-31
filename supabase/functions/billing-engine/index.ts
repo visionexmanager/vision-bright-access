@@ -4,6 +4,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { authorizeTestPayment, createTestSession, cybersourceConfig } from "../_shared/cybersourceSandbox.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -279,6 +280,23 @@ async function handleMigrationReport() {
   return json({ ok: true, data });
 }
 
+// ── Card gateway test (Cybersource sandbox) ───────────────────────────────────
+//
+// Admin only, test host only, no database writes: nothing here can take money
+// or activate a plan. Here rather than in a new function for the ceiling
+// reason given above.
+
+async function handleCardTest(action: string, body: Record<string, unknown>) {
+  const config = cybersourceConfig((name) => Deno.env.get(name));
+  if (!config) return json({ ok: false, error: "The test gateway is off: its keys are not set." });
+  try {
+    if (action === "card_test_session") return json(await createTestSession(config));
+    return json(await authorizeTestPayment(config, body.transient_token));
+  } catch {
+    return json({ ok: false, error: "Cybersource could not be reached." }, 502);
+  }
+}
+
 // ── Entry point ───────────────────────────────────────────────────────────────
 
 serve(async (req) => {
@@ -336,6 +354,11 @@ serve(async (req) => {
       if (action === "set_pricing")     return handleSetPricing(body);
       if (action === "usage_analytics") return handleUsageAnalytics(body);
       return handleMigrationReport();
+    }
+    case "card_test_session":
+    case "card_test_pay": {
+      if (!(await requireAdmin(user.id))) return err("Forbidden", 403);
+      return handleCardTest(action, body);
     }
     // "upgrade" is not reachable from a user JWT either, for the same reason:
     // it inserted an active subscription to any plan the caller named, and
