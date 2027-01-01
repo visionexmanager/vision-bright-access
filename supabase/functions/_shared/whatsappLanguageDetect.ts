@@ -116,8 +116,11 @@ const PATTERNS: Array<[Language, RegExp]> = Object.entries(STOPWORDS).map(
  * into the wrong language, which for somebody who cannot read the original is
  * undetectable.
  */
+/** Links and addresses are not words anybody chose: `com` is also Portuguese. */
+const LINKS_AND_ADDRESSES = /(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|app|io)\b\S*/gi;
+
 export function detectLanguage(text: string): DetectedLanguage | null {
-  const sample = (text ?? "").trim().slice(0, 4_000);
+  const sample = (text ?? "").replace(LINKS_AND_ADDRESSES, " ").trim().slice(0, 4_000);
   // Length only matters where letters are ambiguous. A script with one owner
   // (Hindi, Bengali, Korean, Russian, Japanese, Chinese) or an Urdu/Persian-only
   // letter says its language in two characters; "你好" or "привет" used to be
