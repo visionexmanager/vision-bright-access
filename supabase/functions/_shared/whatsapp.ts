@@ -78,7 +78,8 @@ const LATIN_MARKERS: ReadonlyArray<[SupportedLanguage, RegExp]> = [
  * up invisibly.
  */
 export function detectLanguageCode(text: string): SupportedLanguage {
-  const sample = (text ?? "").slice(0, 400);
+  // A link is not a sentence: `com` and `de` in an address are no language.
+  const sample = (text ?? "").replace(/(?:https?:\/\/|www\.)\S+|\S+@\S+\.\S+/gi, " ").slice(0, 400);
   if (!sample.trim()) return "en";
 
   // ── Scripts that identify a language on their own ──────────────────────
