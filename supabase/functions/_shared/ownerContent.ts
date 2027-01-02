@@ -279,6 +279,17 @@ export function formatProposalMessage(p: ProposalView): string {
   return lines.join("\n");
 }
 
+/**
+ * The post as a WhatsApp Channel reader should see it, and nothing else.
+ *
+ * Meta's API cannot post to a Channel, so the owner forwards or copies this
+ * message by hand: no reference code, no commands, no reasoning.
+ */
+export function formatChannelPost(p: Pick<ProposalView, "hook" | "body" | "hashtags">): string {
+  const tags = (p.hashtags ?? []).map((tag) => (tag.startsWith("#") ? tag : `#${tag}`)).join(" ");
+  return [p.hook ? `*${p.hook}*` : "", p.body, tags].filter(Boolean).join("\n\n");
+}
+
 /** What is waiting, one line each. */
 export function formatContentList(rows: Array<Pick<ProposalView, "proposal_ref" | "platform" | "hook" | "state">>): string {
   if (rows.length === 0) {
