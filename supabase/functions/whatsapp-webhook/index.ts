@@ -1153,13 +1153,14 @@ async function decideWaitingProposal(
   from: string,
   approve: boolean,
   note: string | null,
+  context: ContentCommandContext,
 ): Promise<string | null> {
   const waiting = await decidableProposals(db);
   if (waiting.length === 0) return null;
   // The owner has spoken, so the daily run may send whole proposals again.
   await db.from("whatsapp_conversations").update({ last_message_at: new Date().toISOString() }).eq("wa_phone", from);
   if (waiting.length > 1) return formatWhichProposal(waiting, approve);
-  return await decideProposal(db, waiting[0].proposal_ref, approve, note);
+  return await decideProposal(db, waiting[0].proposal_ref, approve, note, context);
 }
 
 async function handleOwnerCommand(
@@ -1185,7 +1186,7 @@ async function handleOwnerCommand(
   // reference, because there the wrong guess reaches a stranger.
   const bare = parseBareDecision(rawText);
   if (bare) {
-    const decided = await decideWaitingProposal(db, from, bare.approve, bare.note);
+    const decided = await decideWaitingProposal(db, from, bare.approve, bare.note, context);
     if (decided) return decided;
   }
 
@@ -1292,7 +1293,7 @@ async function handleOwnerCommand(
 
   if (contentCommand) return await runContentCommand(db, contentCommand, new Date(), context);
   if (contentProposal) {
-    return await decideProposal(db, contentProposal.proposal_ref, command.kind === "approve", command.note);
+    return await decideProposal(db, contentProposal.proposal_ref, command.kind === "approve", command.note, context);
   }
 
   if (command.kind === "list_pending") return formatPendingList(pending);
@@ -1304,7 +1305,7 @@ async function handleOwnerCommand(
     (command.kind === "approve" || command.kind === "reject") &&
     !command.reference && pending.length === 0
   ) {
-    const decided = await decideWaitingProposal(db, from, command.kind === "approve", command.note);
+    const decided = await decideWaitingProposal(db, from, command.kind === "approve", command.note, context);
     if (decided) return decided;
   }
 

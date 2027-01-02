@@ -296,7 +296,7 @@ describe("a decision with no slash", () => {
     expect(resolver).toContain("if (waiting.length === 0) return null;");
     expect(resolver).toContain("if (waiting.length > 1) return formatWhichProposal");
     // And `/approve` with no reference resolves the same way.
-    expect(handler).toContain("decideWaitingProposal(db, from, command.kind === \"approve\", command.note)");
+    expect(handler).toContain("decideWaitingProposal(db, from, command.kind === \"approve\", command.note, context)");
   });
 
   it("the proposal and the help both say the short answer works", () => {

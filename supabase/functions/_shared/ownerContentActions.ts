@@ -27,6 +27,7 @@ import {
   dailyBriefs,
   explainProposeFailure,
   formatBeirut,
+  formatChannelPost,
   formatContentList,
   formatProposalMessage,
   formatPublishReport,
@@ -165,8 +166,17 @@ export async function decidableProposals(db: Db): Promise<ProposalView[]> {
  * already carries a publishing time is scheduled on the spot, and a platform
  * with no connected account is named as the reason nothing will go out, at the
  * moment the decision is made rather than one command later.
+ *
+ * With a `context` that can send, the owner also gets the post on its own, to
+ * forward to the WhatsApp Channel.
  */
-export async function decideProposal(db: Db, ref: string, approve: boolean, note: string | null): Promise<string> {
+export async function decideProposal(
+  db: Db,
+  ref: string,
+  approve: boolean,
+  note: string | null,
+  context: ContentCommandContext = {},
+): Promise<string> {
   const actor = await ownerActorId(db);
   if (!actor) return "لا يوجد حساب مدير لتسجيل القرار باسمه.";
   const { data, error } = await db.rpc("decide_content_proposal", {
@@ -183,7 +193,43 @@ export async function decideProposal(db: Db, ref: string, approve: boolean, note
   if (!result?.ok) return `الاقتراح ${ref} لم يعد بانتظار قرار (${result?.state ?? result?.error ?? "?"}).`;
   if (!approve) return `❌ رُفض ${ref}. سأتجنب هذا النوع في الاقتراحات القادمة.`;
 
-  return (await carryApprovalForward(db, ref, actor)).join("\n");
+  const lines = await carryApprovalForward(db, ref, actor);
+  if (context.background && context.whatsapp?.token && context.whatsapp.phoneNumberId) {
+    context.background(sendChannelCopy(db, ref, context));
+    lines.push("📣 وببعتلك المنشور برسالة لحاله، لتحوّله على قناة الواتساب.");
+  }
+  return lines.join("\n");
+}
+
+/** Meta refuses a media caption longer than this. */
+const CAPTION_LIMIT = 1024;
+
+/**
+ * One forwardable message: the artwork with the words as its caption, or, when
+ * that cannot be done, the words alone after the artwork. Never thrown: the
+ * approval is already recorded.
+ */
+async function sendChannelCopy(db: Db, ref: string, context: ContentCommandContext): Promise<void> {
+  const wa = context.whatsapp;
+  if (!wa?.token || !wa.phoneNumberId) return;
+  const to = { phoneNumberId: wa.phoneNumberId, token: wa.token, to: wa.to };
+  try {
+    const proposal = await findProposal(db, ref);
+    if (!proposal) return;
+    const post = formatChannelPost(proposal);
+    const fits = post.length <= CAPTION_LIMIT;
+    const media = proposal.media_url
+      ? await sendWhatsAppMediaByLink({
+        ...to,
+        link: proposal.media_url,
+        kind: proposal.media_kind === "video" ? "video" : "image",
+        caption: fits ? post : "صورة المنشور، ونصّه بالرسالة التالية.",
+      })
+      : false;
+    if (!media || !fits) await sendWhatsAppText({ ...to, body: post });
+  } catch (e) {
+    console.error("[owner-content] channel copy failed:", (e as Error)?.message ?? "unknown");
+  }
 }
 
 /**
