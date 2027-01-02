@@ -6760,6 +6760,31 @@ export type Database = {
         }
         Relationships: []
       }
+      free_service_uses: {
+        Row: {
+          day: string
+          service: string
+          subject: string
+          told: boolean
+          used: number
+        }
+        ComputedFields: never
+        Insert: {
+          day: string
+          service: string
+          subject: string
+          told?: boolean
+          used?: number
+        }
+        Update: {
+          day?: string
+          service?: string
+          subject?: string
+          told?: boolean
+          used?: number
+        }
+        Relationships: []
+      }
       freelance_projects: {
         Row: {
           budget_max: number | null
@@ -25322,6 +25347,76 @@ export type Database = {
           },
         ]
       }
+      reader_devices: {
+        Row: {
+          code_hash: string
+          device_hash: string
+          last_seen_at: string
+          license_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash: string
+          device_hash: string
+          last_seen_at?: string
+          license_id: string
+        }
+        Update: {
+          code_hash?: string
+          device_hash?: string
+          last_seen_at?: string
+          license_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reader_devices_license_id_fkey"
+            columns: ["license_id"]
+            isOneToOne: false
+            referencedRelation: "reader_licenses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      reader_licenses: {
+        Row: {
+          code_hash: string | null
+          created_at: string
+          decided_at: string | null
+          expires_at: string | null
+          id: string
+          plan: string
+          price_usd: number
+          reference: string
+          status: string
+          wa_phone: string
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash?: string | null
+          created_at?: string
+          decided_at?: string | null
+          expires_at?: string | null
+          id?: string
+          plan: string
+          price_usd: number
+          reference: string
+          status?: string
+          wa_phone: string
+        }
+        Update: {
+          code_hash?: string | null
+          created_at?: string
+          decided_at?: string | null
+          expires_at?: string | null
+          id?: string
+          plan?: string
+          price_usd?: number
+          reference?: string
+          status?: string
+          wa_phone?: string
+        }
+        Relationships: []
+      }
       realtime_sessions: {
         Row: {
           ended_at: string | null
@@ -25764,6 +25859,31 @@ export type Database = {
           reviewed_by?: string | null
           status?: string
           updated_at?: string
+        }
+        Relationships: []
+      }
+      social_comment_replies: {
+        Row: {
+          comment_id: string
+          created_at: string
+          outcome: string
+          platform: string
+          reply_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comment_id: string
+          created_at?: string
+          outcome?: string
+          platform: string
+          reply_id?: string | null
+        }
+        Update: {
+          comment_id?: string
+          created_at?: string
+          outcome?: string
+          platform?: string
+          reply_id?: string | null
         }
         Relationships: []
       }
@@ -26948,6 +27068,55 @@ export type Database = {
         }
         Relationships: []
       }
+      voice_licenses: {
+        Row: {
+          code_hash: string | null
+          created_at: string
+          decided_at: string | null
+          device_code_hash: string | null
+          device_hash: string | null
+          expires_at: string | null
+          id: string
+          last_seen_at: string | null
+          price_usd: number
+          reference: string
+          status: string
+          trial_device_hash: string | null
+          wa_phone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash?: string | null
+          created_at?: string
+          decided_at?: string | null
+          device_code_hash?: string | null
+          device_hash?: string | null
+          expires_at?: string | null
+          id?: string
+          last_seen_at?: string | null
+          price_usd?: number
+          reference: string
+          status?: string
+          trial_device_hash?: string | null
+          wa_phone?: string | null
+        }
+        Update: {
+          code_hash?: string | null
+          created_at?: string
+          decided_at?: string | null
+          device_code_hash?: string | null
+          device_hash?: string | null
+          expires_at?: string | null
+          id?: string
+          last_seen_at?: string | null
+          price_usd?: number
+          reference?: string
+          status?: string
+          trial_device_hash?: string | null
+          wa_phone?: string | null
+        }
+        Relationships: []
+      }
       voice_room_ai_purchases: {
         Row: {
           price_vx: number
@@ -27203,6 +27372,51 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      voice_words: {
+        Row: {
+          audio: string | null
+          created_at: string
+          decided_at: string | null
+          dialect: string
+          how: string
+          id: string
+          license_id: string
+          status: string
+          word: string
+        }
+        ComputedFields: never
+        Insert: {
+          audio?: string | null
+          created_at?: string
+          decided_at?: string | null
+          dialect: string
+          how?: string
+          id?: string
+          license_id: string
+          status?: string
+          word: string
+        }
+        Update: {
+          audio?: string | null
+          created_at?: string
+          decided_at?: string | null
+          dialect?: string
+          how?: string
+          id?: string
+          license_id?: string
+          status?: string
+          word?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "voice_words_license_id_fkey"
+            columns: ["license_id"]
+            isOneToOne: false
+            referencedRelation: "voice_licenses"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       vs_training_jobs: {
         Row: {
@@ -27513,43 +27727,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      voice_words: {
-        Row: {
-          audio: string | null
-          created_at: string
-          decided_at: string | null
-          dialect: string
-          how: string
-          id: string
-          license_id: string
-          status: string
-          word: string
-        }
-        ComputedFields: never
-        Insert: {
-          audio?: string | null
-          created_at?: string
-          decided_at?: string | null
-          dialect: string
-          how?: string
-          id?: string
-          license_id: string
-          status?: string
-          word: string
-        }
-        Update: {
-          audio?: string | null
-          created_at?: string
-          decided_at?: string | null
-          dialect?: string
-          how?: string
-          id?: string
-          license_id?: string
-          status?: string
-          word?: string
-        }
-        Relationships: []
       }
       vx_coin_orders: {
         Row: {
@@ -29669,6 +29846,10 @@ export type Database = {
         Args: { _buyer_note?: string; _items: Json; _shop_id: string }
         Returns: string
       }
+      create_chat_subscription_order: {
+        Args: { _method: string; _plan_id: string; _wa_phone: string }
+        Returns: Json
+      }
       create_content_proposal: {
         Args: { _actor_id: string; _proposal: Json }
         Returns: Json
@@ -29920,6 +30101,15 @@ export type Database = {
       }
       free_local_describe_take: { Args: { _wa_phone: string }; Returns: Json }
       free_sections: { Args: Record<PropertyKey, never>; Returns: string[] }
+      free_service_release: {
+        Args: { _service: string; _subject: string }
+        Returns: undefined
+      }
+      free_service_take: {
+        Args: { _limit: number; _service: string; _subject: string }
+        Returns: string
+      }
+      free_service_used: { Args: { _subject: string }; Returns: Json }
       fuzzy_search_library_books: {
         Args: { _match_count?: number; _query: string }
         Returns: {
@@ -31201,6 +31391,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      owner_edit_subscription_order: {
+        Args: {
+          _actor_id: string
+          _months?: number
+          _plan_id?: string
+          _reference: string
+        }
+        Returns: Json
+      }
       owner_review_subscription_order: {
         Args: {
           _actor_id: string
@@ -31265,6 +31464,24 @@ export type Database = {
       radio_cleanup_expired: {
         Args: Record<PropertyKey, never>
         Returns: undefined
+      }
+      reader_activate: {
+        Args: { _code: string; _device: string }
+        Returns: Json
+      }
+      reader_decide: {
+        Args: { _actor_id: string; _approve: boolean; _reference: string }
+        Returns: Json
+      }
+      reader_manage: {
+        Args: { _action: string; _actor_id: string; _reference: string }
+        Returns: Json
+      }
+      reader_new_code: { Args: Record<PropertyKey, never>; Returns: string }
+      reader_reissue: { Args: { _wa_phone: string }; Returns: Json }
+      reader_request: {
+        Args: { _plan: string; _wa_phone: string }
+        Returns: Json
       }
       realtime_end: {
         Args: { _failed?: boolean; _reservation_id: string; _user_id: string }
@@ -32031,6 +32248,27 @@ export type Database = {
         }[]
       }
       visit_kids_region: { Args: { _region_slug: string }; Returns: boolean }
+      voice_activate: {
+        Args: { _code: string; _device: string }
+        Returns: Json
+      }
+      voice_decide: {
+        Args: { _actor_id: string; _approve: boolean; _reference: string }
+        Returns: Json
+      }
+      voice_manage: {
+        Args: { _action: string; _actor_id: string; _reference: string }
+        Returns: Json
+      }
+      voice_reissue: { Args: { _wa_phone: string }; Returns: Json }
+      voice_request: {
+        Args: { _plan?: string; _wa_phone: string }
+        Returns: Json
+      }
+      voice_review_word: {
+        Args: { _approve: boolean; _id: string }
+        Returns: Json
+      }
       voice_room_join: {
         Args: {
           _is_admin?: boolean
@@ -32042,6 +32280,19 @@ export type Database = {
         }
         Returns: Json
       }
+      voice_submit_word: {
+        Args: {
+          _audio: string
+          _code: string
+          _device: string
+          _dialect: string
+          _how: string
+          _word: string
+        }
+        Returns: Json
+      }
+      voice_trial: { Args: { _device: string }; Returns: Json }
+      voice_words_approved: { Args: { _license: string }; Returns: number }
       vs_expired_sample_batch: {
         Args: { _limit?: number }
         Returns: {
@@ -32129,14 +32380,6 @@ export type Database = {
           _source: string
           _user_id: string
         }
-        Returns: Json
-      }
-      voice_trial: {
-        Args: { _device: string }
-        Returns: Json
-      }
-      voice_review_word: {
-        Args: { _approve: boolean; _id: string }
         Returns: Json
       }
       vx_revert_wallet_migration: {
